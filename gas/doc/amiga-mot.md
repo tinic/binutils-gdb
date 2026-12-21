@@ -391,3 +391,17 @@ still match. The 030 text difference is +108 bytes. Test the exact
 OPT grammar further. Standalone and combined option lists can behave
 differently in the reference assembler. Do not assume all alternate
 instruction encodings preserve flags, fault behavior or bus accesses.
+
+### Optional PhxAss-style instruction selection
+
+The corpus uses --amiga-phx-opt in addition to -l and --amiga-sdreg=5.
+This is an explicit choice because MOVEM expansion and LSL to ADD
+can affect condition codes. It is disabled in plain --amiga-mot.
+Keep shifts for the initially selected 68060 even when P=68020 is
+encountered later. Default unspecified indexes to word size for
+Amiga syntax. Validate --base-size-default-32 when testing overrides.
+All assemblies, links and smoke cases pass. With 32 local reference
+objects, 19 match contents, 20 match relocation offsets, 21 match
+export values and 19 match sections. All match exported names and
+relocation targets. Base text is 64 bytes larger. Check the remaining
+branches, alignment and non-text section differences independently.

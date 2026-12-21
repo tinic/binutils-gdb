@@ -42,6 +42,9 @@ int amiga_mot;
 static enum m68k_register amiga_near_reg;
 static bool amiga_relax_branches;
 static bool amiga_optimize = true;
+static bool amiga_phx_opt;
+static bool amiga_index_explicit;
+static bool amiga_tune_060;
 
 /* Hunk code ends on a longword boundary.  Only a two-byte tail is
    filled with a NOP.  Odd tails are zero-filled.  */
@@ -1457,6 +1460,42 @@ tc_gen_reloc (asection *section ATTRIBUTE_UNUSED, fixS *fixp)
 static htab_t op_hash;
 
 #ifdef TE_AMIGA
+/* Some legacy optimization settings permit condition-code changes.
+   Never perform these rewrites on the strength of syntax mode alone.  */
+static void
+amiga_phx_encoding (unsigned op)
+{
+  if ((op & 0xff30) == 0xe300 && (op & 0xc0) != 0xc0
+      && !amiga_tune_060)
+    {
+      /* ASL or LSL by one becomes ADD Dn,Dn.  */
+      the_ins.opcode[0] = 0xd000 | ((op & 7) << 9) | (op & 0xc7);
+    }
+  else if ((op == 0x48e7 || op == 0x4cdf) && the_ins.numo == 2)
+    {
+      /* Single and paired MOVEM.L stack transfers.  The predecrement
+	 mask is reversed.  Never split transfers involving SP itself.  */
+      unsigned int mask = (unsigned short) the_ins.opcode[1];
+      unsigned int count = 0;
+      unsigned int words[2];
+      for (unsigned int i = 0; i < 16; ++i)
+	if (mask & (1u << i))
+	  {
+	    unsigned int r = op == 0x48e7 ? 15 - i : i;
+	    if (r == 15 || count == 2)
+	      return;
+	    words[count++] = (op == 0x48e7 ? 0x2f00 | r
+			      : 0x201f | ((r & 7) << 9) | ((r & 8) << 3));
+	  }
+      if (count)
+	{
+	  the_ins.numo = count;
+	  for (unsigned int i = 0; i < count; ++i)
+	    the_ins.opcode[i] = words[i];
+	}
+    }
+}
+
 /* Choose the Motorola spelling's encoding after normal operand checks.
    Do not change the size of an instruction carrying fixups.  */
 static void
@@ -1507,6 +1546,15 @@ amiga_select_encoding (const char *mnemonic)
     }
   if (the_ins.nrel)
     return;
+  if (amiga_phx_opt)
+    amiga_phx_encoding (op);
+  if ((op & 0xf1ff) == 0x203c && the_ins.numo == 3
+      && the_ins.opcode[1] > 0 && the_ins.opcode[1] < 128 && !the_ins.opcode[2])
+    {
+      the_ins.opcode[0] = 0x7000 | (reg << 9) | the_ins.opcode[1];
+      the_ins.opcode[1] = 0x4840 | reg;
+      the_ins.numo = 2;
+    }
   if ((op & 0xfff8) == 0x4280)
     the_ins.opcode[0] = 0x7000 | ((op & 7) << 9); /* CLR.L Dn -> MOVEQ.  */
   else if (((op & 0xf1ff) == 0x207c && the_ins.numo == 3
@@ -3363,6 +3411,15 @@ m68k_ip (char *instring)
 	      add_fix ('B', &opP->disp, 1, -1, opP->disp.baserel);
 	      break;
 	    case 'W':
+#ifdef TE_AMIGA
+	      if (amiga_phx_opt && (the_ins.opcode[0] & 0xf000) == 0x6000
+		  && adds (&opP->disp) && !subs (&opP->disp))
+		{
+		  have_disp = HAVE_LONG_BRANCH (current_architecture);
+		  use_pl = LONG_BRANCH_VIA_COND (current_architecture);
+		  goto var_branch;
+		}
+#endif
 	      add_fix ('w', &opP->disp, 1, 0, opP->disp.baserel);
 	      addword (0);
 	      break;
@@ -4920,6 +4977,11 @@ md_begin (void)
   int i;
 
 #ifdef TE_AMIGA
+  if (amiga_phx_opt && !amiga_mot)
+    as_fatal (_("--amiga-phx-opt requires --amiga-mot"));
+  if (amiga_mot && !amiga_index_explicit)
+    m68k_index_width_default = SIZE_WORD;
+  amiga_tune_060 = cpu_of_arch (current_architecture) == m68060;
   if (amiga_near_reg && !amiga_mot)
     as_fatal (_("--amiga-sdreg requires --amiga-mot"));
   if (amiga_mot && !symbol_find ("__CPU"))
@@ -5744,6 +5806,21 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	if ((S_GET_SEGMENT (fragP->fr_symbol) == segment
 	     && relaxable_symbol (fragP->fr_symbol)))
 	  {
+#ifdef TE_AMIGA
+	    /* Absolute local JMP/JSR can use BRA/BSR.  Explicit PC
+	       addressing has its own fragment type and stays intact.  */
+	    if (amiga_phx_opt && (unsigned char) fragP->fr_opcode[0] == 0x4e
+		&& ((unsigned char) fragP->fr_opcode[1] == 0xba
+		    || (unsigned char) fragP->fr_opcode[1] == 0xfa)
+		&& HAVE_LONG_BRANCH (current_architecture))
+	      {
+		fragP->fr_opcode[0] = ((unsigned char) fragP->fr_opcode[1] == 0xba
+				       ? 0x61 : 0x60);
+		fragP->fr_opcode[1] = 0;
+		fragP->fr_subtype = TAB (BRANCHBWL, BYTE);
+		break;
+	      }
+#endif
 	    fragP->fr_subtype = TAB (ABSTOPCREL, SHORT);
 	  }
 	else
@@ -6372,7 +6449,7 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 	  restore_line_pointer (c);
 	  ++input_line_pointer;
 	  amiga_relax_branches = c == '+';
-	  amiga_optimize = c == '+';
+	  amiga_optimize = amiga_phx_opt || c == '+';
 	  continue;
 	}
 #endif
@@ -8036,6 +8113,8 @@ const struct option md_longopts[] = {
   {"amiga-mot", no_argument, NULL, OPTION_AMIGA_MOT},
 #define OPTION_AMIGA_SDREG (OPTION_MD_BASE + 9)
   {"amiga-sdreg", required_argument, NULL, OPTION_AMIGA_SDREG},
+#define OPTION_AMIGA_PHX_OPT (OPTION_MD_BASE + 10)
+  {"amiga-phx-opt", no_argument, NULL, OPTION_AMIGA_PHX_OPT},
 #endif
   {NULL, no_argument, NULL, 0}
 };
@@ -8055,6 +8134,9 @@ md_parse_option (int c, const char *arg)
       if (!arg || arg[0] < '0' || arg[0] > '7' || arg[1])
 	as_fatal (_("expected address register number 0 to 7"));
       amiga_near_reg = ADDR0 + arg[0] - '0';
+      break;
+    case OPTION_AMIGA_PHX_OPT:
+      amiga_phx_opt = true;
       break;
 #endif
     case 'l':			/* -l means keep external to 2 bit offset
@@ -8115,11 +8197,12 @@ md_parse_option (int c, const char *arg)
       break;
 
     case OPTION_BASE_SIZE_DEFAULT_16:
-      m68k_index_width_default = SIZE_WORD;
-      break;
-
     case OPTION_BASE_SIZE_DEFAULT_32:
-      m68k_index_width_default = SIZE_LONG;
+#ifdef TE_AMIGA
+      amiga_index_explicit = true;
+#endif
+      m68k_index_width_default = (c == OPTION_BASE_SIZE_DEFAULT_16
+				  ? SIZE_WORD : SIZE_LONG);
       break;
 
     case OPTION_DISP_SIZE_DEFAULT_16:
@@ -8237,6 +8320,7 @@ md_show_usage (FILE *stream)
 #ifdef TE_AMIGA
   fprintf (stream, _("--amiga-mot\t\texperimental Amiga Motorola syntax (implies --mri)\n"));
   fprintf (stream, _("--amiga-sdreg=N\t\tset initial small data register A0 to A7\n"));
+  fprintf (stream, _("--amiga-phx-opt\t\tlegacy optimizations that may change flags\n"));
 #endif
 
   /* Get the canonical name for the default target CPU.  */

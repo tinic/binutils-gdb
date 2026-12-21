@@ -120,6 +120,8 @@ absolute offsets.  @code{incdir} appends a search directory and
 Data definitions and reservations are packed.  Use explicit alignment
 directives where required.  A two-byte gap at the end of a code Hunk
 is filled with a NOP.
+An index register without an explicit width defaults to word size.
+Use @code{--base-size-default-32} to override this.
 @code{opt alink}, @code{opt debug} and @code{opt line} produce warnings
 and have no effect.  This mode is incomplete.
 
@@ -127,6 +129,14 @@ and have no effect.  This mode is incomplete.
 With @code{--amiga-mot}, select the initial small data register as
 if @code{near A@var{n}} appeared before the first source line.
 The register number must be from 0 to 7.  There is no default register.
+
+@item --amiga-phx-opt
+With @code{--amiga-mot}, enable experimental legacy optimizations,
+including relaxation of word branches and local jumps, splitting
+short MOVEM stack transfers and replacing some one-bit left shifts
+with additions.  This option can change condition codes and overrides
+@code{opt o-} for instruction selection.  Only use it with code that
+allows these changes.
 
 @cindex @samp{--register-prefix-optional} option, M680x0
 @item --register-prefix-optional

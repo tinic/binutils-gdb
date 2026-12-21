@@ -82,6 +82,24 @@ def check(args, d):
     if "20bc0000 00004e75" not in run(args.objdump, "-s", obj):
         raise ValueError("early CPU zero store changed")
     print("Motorola encodings and CPU-specific zero stores passed")
+    forms.write_text("""\
+ movem.l d0/a3,-(sp)
+ movem.l (sp)+,d0/a3
+ lsl.w #1,d0
+ jsr target
+ nop
+target:
+ rts
+""")
+    for cpu, flags, expected in [
+            ("68030", [], "48e78010 4cdf0801 e3484eba"),
+            ("68030", ["--amiga-phx-opt"], "2f0b2f00 201f265f d0406102"),
+            ("68060", ["--amiga-phx-opt"], "2f0b2f00 201f265f e3486102")]:
+        run(args.assembler, "--amiga-mot", "-m" + cpu, *flags, "-o", obj, forms)
+        dump = run(args.objdump, "-s", obj)
+        if expected not in dump:
+            raise ValueError(dump)
+    print("Optional branch, MOVEM and shift rewrites passed")
     source = here / "amiga-mot-run.s"
     for flags in (["--amiga-sdreg=5"], ["--amiga-mot", "--amiga-sdreg=8"]):
         run(args.assembler, *flags, "-o", obj, source, expected=1)
