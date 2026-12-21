@@ -115,12 +115,16 @@ extern struct relax_type md_relax_table[];
 
 /* We can't do a byte jump to the next instruction, so in that case
    force word mode by faking AIM.  */
+#ifndef M68K_CAN_NOP_BRANCH
+#define M68K_CAN_NOP_BRANCH(F) 0
+#endif
 #define md_prepare_relax_scan(fragP, address, aim, this_state, this_type) \
-  do									  \
-    {								 	  \
-      if (aim == 0 && this_type->rlx_forward == 127)			  \
-        aim = 128;							  \
-    }									  \
+  do                                                                       \
+    {                                                                      \
+      if (aim == 0 && this_type->rlx_forward == 127                        \
+	  && !M68K_CAN_NOP_BRANCH (fragP))                                \
+	aim = 128;                                                         \
+    }                                                                      \
   while (0)
 
 #define DWARF2_LINE_MIN_INSN_LENGTH 2

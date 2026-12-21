@@ -4416,6 +4416,78 @@ parse_repeat_cons (expressionS *exp, unsigned int nbytes);
 #endif
 #endif
 
+#ifdef TE_AMIGA
+/* Handle byte strings in one pass.  MRI's normal chunking rewrites
+   the input between bytes, losing the preceding byte of an escape.  */
+static void
+amiga_dc_bytes (void)
+{
+  char quote = *input_line_pointer++;
+  int previous = -1;
+
+  while (*input_line_pointer && *input_line_pointer != '\n')
+    {
+      unsigned char ch = *input_line_pointer++;
+      expressionS exp = { 0 };
+      if (ch == quote)
+	{
+	  if (*input_line_pointer != quote)
+	    return;
+	  ++input_line_pointer;
+	}
+      else if (ch == '\\')
+	{
+	  int escape = (unsigned char) *input_line_pointer;
+	  if (!escape || escape == '\n')
+	    break;
+	  ++input_line_pointer;
+	  switch (escape)
+	    {
+	    case '\\': case '\'': case '"': ch = escape; break;
+	    case 'b': ch = '\b'; break;
+	    case 'f': ch = '\f'; break;
+	    case 'n': ch = '\n'; break;
+	    case 'r': ch = '\r'; break;
+	    case 't': ch = '\t'; break;
+	    case 'x':
+	      if (!ISXDIGIT (*input_line_pointer))
+		{
+		  as_bad (_("missing hexadecimal escape digits"));
+		  ch = 0;
+		  break;
+		}
+	      ch = hex_value (*input_line_pointer++);
+	      if (ISXDIGIT (*input_line_pointer))
+		ch = 16 * ch + hex_value (*input_line_pointer++);
+	      break;
+	    default:
+	      if (escape >= '0' && escape <= '7')
+		{
+		  ch = escape - '0';
+		  for (int n = 1; n < 3 && *input_line_pointer >= '0'
+		       && *input_line_pointer <= '7'; ++n)
+		    ch = 8 * ch + *input_line_pointer++ - '0';
+		}
+	      else
+		{
+		  /* The legacy assembler repeats the preceding byte and
+		     processes the unknown escape letter as normal text.  */
+		  as_warn (_("unknown escape sequence \\%c"), escape);
+		  ch = previous < 0 ? '\\' : previous;
+		  --input_line_pointer;
+		}
+	      break;
+	    }
+	}
+      exp.X_op = O_constant;
+      exp.X_add_number = ch;
+      emit_expr (&exp, 1);
+      previous = ch;
+    }
+  as_bad (_("unterminated string constant"));
+}
+#endif
+
 /* Worker to do .byte etc statements.
    Clobbers input_line_pointer and checks end-of-line.  */
 
@@ -4454,6 +4526,14 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
   do
     {
       TC_PARSE_CONS_RETURN_TYPE ret = TC_PARSE_CONS_RETURN_NONE;
+#ifdef TE_AMIGA
+      if (amiga_phx_opt && nbytes == 1 && !rva
+	  && (*input_line_pointer == '\'' || *input_line_pointer == '"'))
+	{
+	  amiga_dc_bytes ();
+	  continue;
+	}
+#endif
 #ifdef TC_CONS_FIX_CHECK
       fixS **cur_fix = &frchain_now->fix_tail;
 

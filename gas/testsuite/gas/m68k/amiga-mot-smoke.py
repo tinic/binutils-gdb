@@ -100,6 +100,29 @@ target:
         if expected not in dump:
             raise ValueError(dump)
     print("Optional branch, MOVEM and shift rewrites passed")
+    forms.write_text(r""" opt o+
+ move.l 4(sp),alias-base(a5)
+ move.l 8(sp),other-base(a5)
+ bra.s next
+next:
+ move.l #192,d0
+ lea 8(a0),a0
+ move.l #127,-(sp)
+ cmpa.w #0,a3
+ dc.b 'q\_s','a\nb',0
+base:
+alias:
+ dc.l 0
+other:
+ dc.l 0
+""")
+    run(args.assembler, "--amiga-mot", "--amiga-phx-opt", "-m68030",
+        "-o", obj, forms)
+    dump = run(args.objdump, "-s", obj)
+    if ("2aaf0004 2b6f0008 00047060 d0405088" not in dump
+            or "4878007f 4a8b7171 5f73610a 6200" not in dump):
+        raise ValueError(dump)
+    print("Forward differences, fall-through branches and escapes passed")
     source = here / "amiga-mot-run.s"
     for flags in (["--amiga-sdreg=5"], ["--amiga-mot", "--amiga-sdreg=8"]):
         run(args.assembler, *flags, "-o", obj, source, expected=1)

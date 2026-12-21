@@ -4,7 +4,13 @@
 
 #define TE_AMIGA 1
 /* Preserve the small data register across forward references and FAR.  */
-#define TC_FRAG_TYPE unsigned char
+struct symbol;
+union amiga_frag_data
+{
+  unsigned char near_reg;
+  struct symbol *subtract;
+};
+#define TC_FRAG_TYPE union amiga_frag_data
 #define SUB_SEGMENT_ALIGN(SEG, CHAIN)				\
   (amiga_mot && !(CHAIN)->frch_next && subseg_text_p (SEG)	\
    && !do_not_pad_sections_to_alignment ? 2 : 0)
@@ -15,6 +21,10 @@ extern void amiga_mot_handle_align (struct frag *);
 
 /* Only the opt-in Amiga Motorola dialect accepts quoted MRI filenames.  */
 extern int amiga_mot;
+extern bool amiga_phx_opt;
+#define M68K_CAN_NOP_BRANCH(F) \
+  (amiga_phx_opt && (F)->fr_opcode && ((F)->fr_opcode[0] & 0xf0) == 0x60 \
+   && (F)->fr_opcode[0] != 0x61)
 extern char *amiga_scope_label (char *, int);
 extern void amiga_incdir (int);
 #define TC_MRI_QUOTED_INCLUDES amiga_mot

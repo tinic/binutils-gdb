@@ -137,6 +137,10 @@ short MOVEM stack transfers and replacing some one-bit left shifts
 with additions.  This option can change condition codes and overrides
 @code{opt o-} for instruction selection.  Only use it with code that
 allows these changes.
+It also enables legacy escape processing for @code{dc.b} strings.
+An unknown escape generates a warning and repeats the preceding
+byte before the escape letter.  In the absence of a preceding byte,
+the backslash is retained.
 
 @cindex @samp{--register-prefix-optional} option, M680x0
 @item --register-prefix-optional

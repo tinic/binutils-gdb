@@ -405,3 +405,16 @@ objects, 19 match contents, 20 match relocation offsets, 21 match
 export values and 19 match sections. All match exported names and
 relocation targets. Base text is 64 bytes larger. Check the remaining
 branches, alignment and non-text section differences independently.
+
+### Matching contents checkpoint
+
+32/32 match all section bytes, export names and values, relocation
+types, targets and offsets with the above profile. 30/32 match section
+headers. Remaining differences are an extra empty .text in Last and
+the missing CUSTOM reservation in TMapMain. Base linked code is now
+0x1be44 bytes. Covered cases include a forward difference between
+coincident labels, short branches across CNOP, and optional legacy
+escape processing. Unknown escapes warn in this mode. In a probe
+the reference emitted the previous byte twice for an unknown escape,
+then the unknown letter. This is not a general guarantee about escapes
+at the beginning of a string. Debug output and runtime remain separate.
