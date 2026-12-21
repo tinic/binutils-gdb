@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Exercise the Amiga GAS dialect, GNU ld Hunk output and VolamOS."""
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+
+def run(*cmd, expected=0):
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+    if p.returncode != expected:
+        raise RuntimeError(f"{cmd} returned {p.returncode}, expected {expected}\n"
+                           f"{p.stdout}{p.stderr}")
+    return p.stdout
+
+
+def check(args, d):
+    here = Path(__file__).resolve().parent
+    obj = d / "test.o"
+    exe = d / "test.hunk"
+    source = here / "amiga-mot.s"
+    run(args.assembler, "--amiga-mot", "-m68030", "-o", obj, source)
+    dump = run(args.objdump, "-s", "-j", ".text", obj)
+    lines = [s for s in (here / "amiga-mot.d").read_text().splitlines()
+             if s and not s.startswith("#")]
+    actual = [s for s in dump.splitlines() if s]
+    if len(lines) != len(actual) or any(not re.fullmatch(regex, s)
+                                        for regex, s in zip(lines, actual)):
+        raise ValueError(f"unexpected fixture bytes\n{dump}")
+    relocs = run(args.objdump, "-r", obj)
+    for offset, kind in (("00000022", "DREL16"), ("00000028", "RELOC32")):
+        if not re.search(rf"^{offset}\s+{kind}\s+external\s*$", relocs, re.M):
+            raise ValueError(relocs)
+    symbols = run(args.objdump, "-t", obj)
+    if ("field1" in symbols or "bit1" in symbols
+            or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
+        raise ValueError(symbols)
+    print("Fixture bytes, relocations and absolute symbol visibility passed")
+    source = here / "amiga-mot-run.s"
+    for flags in (["--amiga-sdreg=5"], ["--amiga-mot", "--amiga-sdreg=8"]):
+        run(args.assembler, *flags, "-o", obj, source, expected=1)
+    for cpu in ("68000", "68030", "68060"):
+        run(args.assembler, "--amiga-mot", "--amiga-sdreg=5", "-m" + cpu,
+            "-o", obj, source)
+        run(args.ld, "-m", "amiga_bss", "-T", here / "amiga-mot-run.x",
+            "-o", exe, obj)
+        run(args.volamos, exe, expected=42)
+        print(f"VolamOS returned 42 for -m{cpu}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("assembler", "objdump", "ld", "volamos"):
+        parser.add_argument(name, type=Path)
+    with tempfile.TemporaryDirectory() as tmp:
+        check(parser.parse_args(), Path(tmp))

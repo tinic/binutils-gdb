@@ -306,3 +306,28 @@ The 030 .text is 0x1c560 versus 0x1be44 from the reference objects,
 the largest contributors. Both maps give __BSSLEN = 0x1f3b. The
 reference also contains a four-byte CUSTOM BSS reservation and
 GAS lacks it. No runtime equivalence has been established.
+
+### Small data and emulator checkpoint
+
+Use `--amiga-mot --amiga-sdreg=5` to start with A5 as the small data
+register. The corpus driver now does so to match the Makefile. This
+fixes long absolute displacements where there is no explicit NEAR.
+The first movement references now have DREL16 offsets 2, 8 and 0x14.
+All 32 assemblies and six GNU ld checks still pass. The 030 text gap
+is now 768 bytes (0x1c144 versus 0x1be44).
+
+Run the independent smoke test with four executable paths.
+
+```sh
+python gas/testsuite/gas/m68k/amiga-mot-smoke.py \
+  ../mot-build/gas/as-new m68k-amigaos-objdump m68k-amigaos-ld volamos
+```
+
+It verifies fixture bytes, relocations, visibility, rejected options,
+and a data read/modify/write through A5. All three CPU builds returned
+42 under VolamOS 0.27.0. These are assembler CPU selections, not
+different physical CPUs. The installed default amiga_bss script placed
+___a4_init2 in BSS, eight bytes after the data base in this example.
+That caused DREL16 overflow. The test script deliberately puts both
+symbols in data. The corpus link uses a separate BSS layout with zero
+initialized data. Neither test proves a hardware application will run.

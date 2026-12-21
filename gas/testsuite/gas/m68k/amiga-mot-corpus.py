@@ -68,7 +68,8 @@ def main():
     ndk = args.ndk.resolve(strict=True)
     out = args.out.resolve()
     out.mkdir()
-    flags = {"mot": ["--amiga-mot"], "mri": ["-M"], "default": []}
+    flags = {"mot": ["--amiga-mot", "--amiga-sdreg=5"],
+             "mri": ["-M"], "default": []}
     results = {}
     for variant, cpu, files in [("030", "68030", VARIANT + COMMON),
                                 ("060", "68060", VARIANT),

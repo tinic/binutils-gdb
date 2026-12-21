@@ -4746,6 +4746,8 @@ md_begin (void)
   int i;
 
 #ifdef TE_AMIGA
+  if (amiga_near_reg && !amiga_mot)
+    as_fatal (_("--amiga-sdreg requires --amiga-mot"));
   if (amiga_mot && !symbol_find ("__CPU"))
     {
       int cpu = 0;
@@ -7838,6 +7840,8 @@ const struct option md_longopts[] = {
 #ifdef TE_AMIGA
 #define OPTION_AMIGA_MOT (OPTION_MD_BASE + 8)
   {"amiga-mot", no_argument, NULL, OPTION_AMIGA_MOT},
+#define OPTION_AMIGA_SDREG (OPTION_MD_BASE + 9)
+  {"amiga-sdreg", required_argument, NULL, OPTION_AMIGA_SDREG},
 #endif
   {NULL, no_argument, NULL, 0}
 };
@@ -7852,6 +7856,11 @@ md_parse_option (int c, const char *arg)
     case OPTION_AMIGA_MOT:
       amiga_mot = flag_mri = flag_m68k_mri = 1;
       m68k_comment_chars = "";
+      break;
+    case OPTION_AMIGA_SDREG:
+      if (!arg || arg[0] < '0' || arg[0] > '7' || arg[1])
+	as_fatal (_("expected address register number 0 to 7"));
+      amiga_near_reg = ADDR0 + arg[0] - '0';
       break;
 #endif
     case 'l':			/* -l means keep external to 2 bit offset
@@ -8033,6 +8042,7 @@ md_show_usage (FILE *stream)
 
 #ifdef TE_AMIGA
   fprintf (stream, _("--amiga-mot\t\texperimental Amiga Motorola syntax (implies --mri)\n"));
+  fprintf (stream, _("--amiga-sdreg=N\t\tset initial small data register A0 to A7\n"));
 #endif
 
   /* Get the canonical name for the default target CPU.  */
