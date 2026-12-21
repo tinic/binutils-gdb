@@ -39,6 +39,7 @@ def check(args, d):
         raise ValueError(relocs)
     symbols = run(args.objdump, "-t", obj)
     if ("field1" in symbols or "bit1" in symbols
+            or not re.search(r"^00000005\s+g\s+__MERGED.* packed$", symbols, re.M)
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")

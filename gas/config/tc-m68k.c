@@ -42,6 +42,21 @@ int amiga_mot;
 static enum m68k_register amiga_near_reg;
 static bool amiga_relax_branches;
 
+/* Hunk code ends on a longword boundary.  Only a two-byte tail is
+   filled with a NOP.  Odd tails are zero-filled.  */
+void
+amiga_mot_handle_align (fragS *frag)
+{
+  if (amiga_mot && frag->fr_type == rs_align_code
+      && !frag->fr_next->fr_next
+      && frag->fr_next->fr_address - frag->fr_address - frag->fr_fix == 2)
+    {
+      frag->fr_literal[frag->fr_fix] = 0x4e;
+      frag->fr_literal[frag->fr_fix + 1] = 0x71;
+      frag->fr_var = 2;
+    }
+}
+
 /* Dot labels belong to the most recent ordinary source label.  */
 char *
 amiga_scope_label (char *name, int definition)

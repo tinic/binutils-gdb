@@ -355,3 +355,14 @@ section, type and target. Nine match export values, seven match section
 headers, six match relocation offsets, and two match section contents.
 Text is 252 bytes larger overall. The tool does not compare debug
 records or validate execution. A matching text length is insufficient.
+
+### Packed data checkpoint
+
+The Amiga dialect now disables implicit MRI alignment for DC and DS.
+The fixture requires 01 22 33 04 4e 75 4e 71 for a packed byte, word,
+byte, RTS and Hunk tail, and checks a longword label at BSS offset 5.
+Reference vasm 2.0f with -Fhunk -phxass -m68030 filled one- and
+three-byte code tails with zeros and two-byte tails with 4e71.
+All non-text exports match across 24 base objects. The sine table
+contents now match. Three objects match contents and the base .text
+gap is 204 bytes. The other five object metrics are unchanged.

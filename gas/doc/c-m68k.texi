@@ -117,6 +117,9 @@ Short non-call branches to the next instruction emit a NOP.
 ordinary label.  An @code{org} in an empty BSS section switches to
 absolute offsets.  @code{incdir} appends a search directory and
 @code{incbin} accepts unquoted, single- or double-quoted filenames.
+Data definitions and reservations are packed.  Use explicit alignment
+directives where required.  A two-byte gap at the end of a code Hunk
+is filled with a NOP.
 @code{opt alink}, @code{opt debug} and @code{opt line} produce warnings
 and have no effect.  This mode is incomplete.
 

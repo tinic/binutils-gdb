@@ -185,6 +185,9 @@ symbolS *mri_common_symbol;
    dc.b, ds.b, or dcb.b.  This variable is set to 1 if an alignment
    may be needed.  */
 static int mri_pending_align;
+#ifndef TC_MRI_AUTO_ALIGN
+#define TC_MRI_AUTO_ALIGN 1
+#endif
 
 /* Record the current function so that we can issue an error message for
    misplaced .func,.endfunc, and also so that .endfunc needs no
@@ -3564,7 +3567,7 @@ s_space (int mult)
 
   /* In m68k MRI mode, we need to align to a word boundary, unless
      this is ds.b.  */
-  if (flag_m68k_mri && mult > 1)
+  if (flag_m68k_mri && TC_MRI_AUTO_ALIGN && mult > 1)
     {
       if (now_seg == absolute_section)
 	{
@@ -3731,7 +3734,7 @@ s_space (int mult)
   /* In MRI mode, after an odd number of bytes, we must align to an
      even word boundary, unless the next instruction is a dc.b, ds.b
      or dcb.b.  */
-  if (flag_mri && (bytes & 1) != 0)
+  if (flag_mri && TC_MRI_AUTO_ALIGN && (bytes & 1) != 0)
     mri_pending_align = 1;
 
   demand_empty_rest_of_line ();
@@ -4493,7 +4496,7 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
   /* In MRI mode, after an odd number of bytes, we must align to an
      even word boundary, unless the next instruction is a dc.b, ds.b
      or dcb.b.  */
-  if (flag_mri && nbytes == 1 && (c & 1) != 0)
+  if (flag_mri && TC_MRI_AUTO_ALIGN && nbytes == 1 && (c & 1) != 0)
     mri_pending_align = 1;
 
   input_line_pointer--;		/* Put terminator back into stream.  */

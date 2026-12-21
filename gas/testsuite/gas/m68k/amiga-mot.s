@@ -67,8 +67,15 @@ message	macro
 	move.l	slot.w(a3,d0.w*4),d1
 	far
 	pea	slot
+	dc.b	1
+	dc.w	$2233
+	dc.b	4
+	rts
 	section __MERGED,bss
 slot	ds.l	1
+	ds.b	1
+	xdef	packed
+packed	ds.l	1
 	section constants,bss
 	org	$dff000
 	xdef	custom
