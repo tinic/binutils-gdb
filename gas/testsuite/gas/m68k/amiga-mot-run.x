@@ -8,7 +8,11 @@ SECTIONS
   {
     ___a4_init = 0x7ffe;
     ___a4_init2 = 0x7ffe;
+    _LinkerDB = . + 0x7ffe;
     *(.data)
+    __BSSBAS = .;
+    *(__MERGED)
+    __BSSLEN = ABSOLUTE((. - __BSSBAS) / 4);
   }
   .bss : { *(.bss) }
 }

@@ -4,7 +4,7 @@
 import argparse
 import json
 from pathlib import Path
-import re
+import shutil
 import subprocess
 import sys
 
@@ -17,22 +17,9 @@ VARIANT = ["TMap", "DrawScreen", "3d", "Objects"]
 
 
 def link_suite(ld, out):
-    """Derive a test-only layout from this linker's own default script."""
-    verbose = subprocess.check_output([ld, "-m", "amiga_bss", "--verbose"],
-                                      text=True, timeout=15)
-    parts = re.split(r"^={10,}$", verbose, flags=re.MULTILINE)
-    if len(parts) != 3 or any(parts[1].count(s) != 1
-                              for s in ("*(_*)", "*(.bss)")):
-        raise ValueError("Unrecognized amiga_bss script, inspect ld --verbose")
+    """Use the same test-only Hunk layout as the standalone runtime test."""
     script = out / "corpus.x"
-    # The default text wildcard consumes __MERGED before BSS can claim it.
-    layout = parts[1].replace("*(_*)", "").replace("*(.bss)", """
-    _LinkerDB = . + 0x7ffe;
-    __BSSBAS = .;
-    *(__MERGED)
-    __BSSLEN = ABSOLUTE((. - __BSSBAS) / 4);
-    *(.bss)""")
-    script.write_text(layout)
+    shutil.copyfile(Path(__file__).with_name("amiga-mot-run.x"), script)
     results = {}
     for variant in ("030", "060", "lc060"):
         objects = [out / (variant + "-" + name + ".o") for name in VARIANT]
@@ -48,8 +35,16 @@ def link_suite(ld, out):
                 status = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT,
                                         timeout=30).returncode
             ok = status == 0 and target.is_file() and target.stat().st_size > 0
-            results[key] = dict(linked=ok, status=status)
-            print(key, "linked" if ok else "failed")
+            stable = None
+            if ok and kind == "full":
+                first = target.read_bytes()
+                with (out / (key + ".log")).open("ab") as log:
+                    repeat = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT,
+                                            timeout=30)
+                stable = repeat.returncode == 0 and first == target.read_bytes()
+                ok = ok and stable
+            results[key] = dict(linked=ok, status=status, repeatable=stable)
+            print(key, "linked" if ok else "failed", "repeatable" if stable else "")
     (out / "links.json").write_text(json.dumps(results, indent=2))
     return all(r["linked"] for r in results.values())
 

@@ -3,10 +3,12 @@
 """Compare selected Hunk properties with locally supplied reference objects."""
 import argparse
 from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 
 def inspect(objdump, path):
@@ -69,12 +71,43 @@ def compare(actual, reference):
     return result
 
 
+def compare_links(args, summary):
+    """Link both sets in Makefile order with one GNU ld and layout."""
+    results = {}
+    keys = list(summary)
+    script = Path(__file__).with_name("amiga-mot-run.x")
+    variants = ("030", "060", "lc060") if args.all_variants else ("030",)
+    with tempfile.TemporaryDirectory() as tmp:
+        for variant in variants:
+            names = [k.replace("030-", variant + "-", 1) for k in keys[:4]]
+            names.extend(keys[4:24])
+            for strip in (False, True):
+                key = variant + ("-stripped" if strip else "-full")
+                digests = {}
+                for tag, folder in (("gas", args.corpus), ("ref", args.reference)):
+                    files = names
+                    if tag == "ref" and not args.all_variants:
+                        files = [k.split("-")[-1] for k in names]
+                    target = Path(tmp) / key
+                    cmd = [args.ld, "-m", "amiga_bss", "-T", script]
+                    if strip:
+                        cmd.append("-s")
+                    cmd.extend(["-o", target])
+                    cmd.extend(folder / (k + ".o") for k in files)
+                    subprocess.run(cmd, check=True, timeout=30)
+                    digests[tag] = hashlib.sha256(target.read_bytes()).hexdigest()
+                results[key] = dict(digests, identical=digests["gas"] == digests["ref"])
+                print(key, "identical" if results[key]["identical"] else "different")
+    return results
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for arg in ("objdump", "corpus", "reference", "report"):
         p.add_argument(arg, type=Path)
     p.add_argument("--all-variants", action="store_true",
                    help="require reference objects with the same variant prefixes")
+    p.add_argument("--ld", type=Path, help="compare stripped and full GNU ld output")
     args = p.parse_args()
     summary = json.loads((args.corpus / "summary.json").read_text())
     results = {}
@@ -86,14 +119,18 @@ def main():
                                inspect(args.objdump, args.reference / (ref + ".o")))
     if len(results) != (32 if args.all_variants else 24):
         raise ValueError("Incomplete corpus")
-    with args.report.open("x") as out:
-        json.dump(results, out, indent=2, sort_keys=True)
     ok = True
     for field, value in next(iter(results.values())).items():
         if isinstance(value, bool):
             passed = sum(r[field] for r in results.values())
             print(f"{field} {passed}/{len(results)}")
             ok &= passed == len(results)
+    if args.ld:
+        links = compare_links(args, summary)
+        results["links"] = links
+        ok &= all(link["identical"] for link in links.values())
+    with args.report.open("x") as out:
+        json.dump(results, out, indent=2, sort_keys=True)
     return int(not ok)
 
 

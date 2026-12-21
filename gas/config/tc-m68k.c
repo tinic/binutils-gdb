@@ -46,6 +46,74 @@ bool amiga_phx_opt;
 static bool amiga_index_explicit;
 static bool amiga_tune_060;
 
+/* Relaxation appends fixups after earlier passes.  Restore source
+   address order, grouping external references by first use so the
+   Hunk writer need not swap unrelated records to group them.  */
+struct amiga_ref
+{
+  arelent *reloc;
+  bfd_vma first;
+  unsigned int ordinal;
+};
+
+static hashval_t
+amiga_ref_hash (const void *p)
+{
+  const struct amiga_ref *ref = p;
+  return htab_hash_pointer (*ref->reloc->sym_ptr_ptr) ^ ref->reloc->howto->type;
+}
+
+static int
+amiga_ref_equal (const void *x, const void *y)
+{
+  const struct amiga_ref *a = x, *b = y;
+  return (*a->reloc->sym_ptr_ptr == *b->reloc->sym_ptr_ptr
+	  && a->reloc->howto == b->reloc->howto);
+}
+
+static int
+amiga_ref_order (const void *x, const void *y)
+{
+  const struct amiga_ref *a = x, *b = y;
+  if (a->first != b->first)
+    return a->first < b->first ? -1 : 1;
+  if (a->reloc->address != b->reloc->address)
+    return a->reloc->address < b->reloc->address ? -1 : 1;
+  return (a->ordinal > b->ordinal) - (a->ordinal < b->ordinal);
+}
+
+static void
+amiga_order_relocs (asection *s)
+{
+  unsigned int n = s->reloc_count;
+  if (n < 2)
+    return;
+  struct amiga_ref *refs = XNEWVEC (struct amiga_ref, n);
+  htab_t groups = htab_create (n, amiga_ref_hash, amiga_ref_equal, NULL);
+  for (unsigned int i = 0; i < n; ++i)
+    {
+      refs[i].reloc = s->orelocation[i];
+      refs[i].first = refs[i].reloc->address;
+      refs[i].ordinal = i;
+    }
+  qsort (refs, n, sizeof (*refs), amiga_ref_order);
+  for (unsigned int i = 0; i < n; ++i)
+    if (bfd_is_und_section ((*refs[i].reloc->sym_ptr_ptr)->section)
+	|| bfd_is_com_section ((*refs[i].reloc->sym_ptr_ptr)->section))
+      {
+	void **slot = htab_find_slot (groups, &refs[i], INSERT);
+	if (*slot)
+	  refs[i].first = ((struct amiga_ref *) *slot)->first;
+	else
+	  *slot = &refs[i];
+      }
+  htab_delete (groups);
+  qsort (refs, n, sizeof (*refs), amiga_ref_order);
+  for (unsigned int i = 0; i < n; ++i)
+    s->orelocation[i] = refs[i].reloc;
+  free (refs);
+}
+
 static bool
 amiga_unused_section (asection *candidate)
 {
@@ -74,7 +142,11 @@ amiga_mot_finish_sections (void)
   unsigned int index = 0;
   asection *s;
 
-  if (!amiga_mot || text_section->size)
+  if (!amiga_mot)
+    return;
+  for (s = stdoutput->sections; s; s = s->next)
+    amiga_order_relocs (s);
+  if (text_section->size)
     return;
   for (s = stdoutput->sections; s; s = s->next)
     if ((s->flags & SEC_ALLOC) && s->size)

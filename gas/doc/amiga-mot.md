@@ -432,3 +432,36 @@ Repeatability matters. In the initial GNU ld script with __MERGED
 inside .bss, repeated links of identical input, including reference
 objects, produced differing bytes in the data Hunk. Do not distribute
 those earlier outputs or treat their matching lengths as proof.
+
+### Repeatable GNU ld comparison
+
+The shared test script is now amiga-mot-run.x. It places __MERGED
+after input data and keeps the base symbols together. With this
+corpus __MERGED remains a storage-only Hunk. The driver copies that
+layout to corpus.x and repeats each full link to check reproducibility.
+This supersedes the earlier generated linker script. A separate
+VolamOS program checks that __BSSLEN is measured in longwords, that
+the second word is initially zero and that absolute and A5-relative
+references address the same storage.
+
+Run the complete checks from the repository root, with GNU binutils
+and VolamOS in PATH, a new output directory and the matching local
+32-object reference set. Pass paths to the actual executables for
+the corpus driver (which resolves them before changing directory).
+
+```sh
+t=gas/testsuite/gas/m68k
+python "$t/amiga-mot-smoke.py" "$AS" "$OBJDUMP" "$LD" "$VOLAMOS"
+python "$t/amiga-mot-corpus.py" "$AS" "$SRC" "$NDK" "$OUT" --ld "$LD"
+python "$t/amiga-mot-compare.py" "$OBJDUMP" "$OUT" "$REF" \
+  "$OUT/comparison.json" --all-variants --ld "$LD"
+```
+
+Sorting fixups by address and grouping external references in first-use
+order makes the final GNU ld output identical for both object sets.
+The three unstripped files have lengths 126348, 127688 and 130980.
+The stripped files have lengths 117320, 118660 and 121952. All six
+SHA-256 digests matched pairwise. These are comparisons with the same
+GNU linker, flags and script on both sides. They say nothing about
+vlink output or the application on real hardware. No application or
+reference binaries belong in this repository.

@@ -146,6 +146,33 @@ other:
             "-o", exe, obj)
         run(args.volamos, exe, expected=42)
         print(f"VolamOS returned 42 for -m{cpu}")
+    reserve = d / "merged.s"
+    reserve.write_text(""" section .text,code
+ xref _LinkerDB,__BSSBAS,__BSSLEN
+ move.l a5,-(sp)
+ lea _LinkerDB,a5
+ moveq #10,d0
+ lea __BSSBAS,a0
+ move.l #__BSSLEN,d1
+ cmp.l #2,d1
+ bne.s done
+ tst.l word2(a5)
+ bne.s done
+ move.l #42,4(a0)
+ move.l word2(a5),d0
+done:
+ move.l (sp)+,a5
+ rts
+ section __MERGED,bss
+word1 ds.l 1
+word2 ds.l 1
+""")
+    run(args.assembler, "--amiga-mot", "--amiga-sdreg=5", "--amiga-phx-opt",
+        "-m68030", "-o", obj, reserve)
+    run(args.ld, "-m", "amiga_bss", "-T", here / "amiga-mot-run.x",
+        "-o", exe, obj)
+    run(args.volamos, exe, expected=42)
+    print("VolamOS verified __BSSBAS, __BSSLEN and A5-relative access")
 
 
 if __name__ == "__main__":
