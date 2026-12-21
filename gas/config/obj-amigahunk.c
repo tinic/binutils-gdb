@@ -102,6 +102,17 @@ obj_amiga_frob_symbol (
   sec_ptr sec = S_GET_SEGMENT (sym);
   unsigned int type = amiga_symbol (symbol_get_bfdsym (sym))->type;
 
+#ifdef TE_AMIGA
+  /* Hunk absolute definitions are public.  Keep private EQU, SET and
+     structure offsets out of the file unless a relocation needs them.  */
+  if (amiga_mot && sec == bfd_abs_section_ptr && !S_IS_EXTERNAL (sym)
+      && !symbol_used_in_reloc_p (sym))
+    {
+      *punt = 1;
+      return;
+    }
+#endif
+
   /* Only frob simple symbols this way right now.  */
   if (! (type & ~ (N_TYPE | N_EXT)))
     {

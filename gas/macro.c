@@ -371,7 +371,11 @@ get_any_string (size_t idx, sb *in, sb *out)
 	  sprintf (buf, "%" PRId64, (int64_t) ex.X_add_number);
 	  sb_add_string (out, buf);
 	}
-      else if (in->ptr[idx] == '"'
+      else if ((in->ptr[idx] == '"'
+#ifdef TC_MRI_POSITIONAL_MACROS
+		&& !TC_MRI_POSITIONAL_MACROS
+#endif
+		)
 	       || (in->ptr[idx] == '<' && (flag_macro_alternate || flag_mri))
 	       || (flag_macro_alternate && in->ptr[idx] == '\''))
 	{

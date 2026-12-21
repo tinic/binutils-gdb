@@ -4,6 +4,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -15,6 +16,44 @@ COMMON = """sincos Animations Presentation TMapMain Map c2p1x1_8_c5_bm_040
 VARIANT = ["TMap", "DrawScreen", "3d", "Objects"]
 
 
+def link_suite(ld, out):
+    """Derive a test-only layout from this linker's own default script."""
+    verbose = subprocess.check_output([ld, "-m", "amiga_bss", "--verbose"],
+                                      text=True, timeout=15)
+    parts = re.split(r"^={10,}$", verbose, flags=re.MULTILINE)
+    if len(parts) != 3 or any(parts[1].count(s) != 1
+                              for s in ("*(_*)", "*(.bss)")):
+        raise ValueError("Unrecognized amiga_bss script, inspect ld --verbose")
+    script = out / "corpus.x"
+    # The default text wildcard consumes __MERGED before BSS can claim it.
+    layout = parts[1].replace("*(_*)", "").replace("*(.bss)", """
+    _LinkerDB = . + 0x7ffe;
+    __BSSBAS = .;
+    *(__MERGED)
+    __BSSLEN = ABSOLUTE((. - __BSSBAS) / 4);
+    *(.bss)""")
+    script.write_text(layout)
+    results = {}
+    for variant in ("030", "060", "lc060"):
+        objects = [out / (variant + "-" + name + ".o") for name in VARIANT]
+        objects += [out / ("030-" + name.replace("/", "-") + ".o")
+                    for name in COMMON]
+        for kind, flags in (("partial", ["-r"]),
+                            ("full", ["-m", "amiga_bss", "-T", script])):
+            key = kind + "-" + variant
+            target = out / key
+            cmd = [ld, *flags, "-Map", out / (key + ".map"), "-o", target,
+                   *objects]
+            with (out / (key + ".log")).open("wb") as log:
+                status = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT,
+                                        timeout=30).returncode
+            ok = status == 0 and target.is_file() and target.stat().st_size > 0
+            results[key] = dict(linked=ok, status=status)
+            print(key, "linked" if ok else "failed")
+    (out / "links.json").write_text(json.dumps(results, indent=2))
+    return all(r["linked"] for r in results.values())
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("assembler", type=Path)
@@ -22,6 +61,7 @@ def main():
     p.add_argument("ndk", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument("--mode", choices=["mot", "mri", "default"], default="mot")
+    p.add_argument("--ld", type=Path, help="also test GNU Amiga ld on all variants")
     args = p.parse_args()
     assembler = args.assembler.resolve(strict=True)
     src = args.sorgenti.resolve(strict=True)
@@ -57,7 +97,11 @@ def main():
     (out / "summary.json").write_text(json.dumps(results, indent=2))
     passed = sum(r["assembled"] for r in results.values())
     print(f"{passed}/{len(results)} assembled. Object equivalence is a separate check.")
-    return int(passed != len(results))
+    if passed != len(results):
+        return 1
+    if args.ld:
+        return int(not link_suite(args.ld.resolve(strict=True), out))
+    return 0
 
 
 if __name__ == "__main__":

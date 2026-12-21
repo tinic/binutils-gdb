@@ -285,3 +285,24 @@ Both matched on the first complete build. The exported _custom value
 is absolute 0xdff000. A relocatable link of the 24 base objects fails
 because SOFFSET is exported as an absolute definition by multiple
 modules. Passing assembly is only the first gate.
+
+### Link checkpoint
+
+Private absolute symbols are now omitted unless needed by relocations.
+XDEF and double-colon exports survive. Quoted macro arguments retain
+their delimiters, fixing spurious undefined references to words in
+messages. Append `--ld /path/to/m68k-amigaos-ld` to the corpus command
+to run six checks after successful assembly. All 32 assemblies and
+all six links passed here. Keep each output directory for comparison.
+
+The driver generates corpus.x from the installed GNU ld amiga_bss
+script. It removes the text wildcard that captures __MERGED and
+defines the program's BSS boundaries and base symbol. This is a
+test-specific layout. Default scripts and other linkers need separate
+verification. Review links.json, the logs and the generated maps.
+
+The 030 .text is 0x1c560 versus 0x1be44 from the reference objects,
+1820 bytes larger. Movement (+844), Music (+428) and Text (+228) are
+the largest contributors. Both maps give __BSSLEN = 0x1f3b. The
+reference also contains a four-byte CUSTOM BSS reservation and
+GAS lacks it. No runtime equivalence has been established.

@@ -58,6 +58,10 @@ outer2:
 	ds.b	130
 .further:
 	opt	o-
+message	macro
+	dc.b	\1
+	endm
+	message	"A B!"
 	section constants,bss
 	org	$dff000
 	xdef	custom
