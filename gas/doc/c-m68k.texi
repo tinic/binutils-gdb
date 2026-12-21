@@ -98,6 +98,10 @@ and advance by the specified number of bytes, words and longwords.
 Use @code{ifd} and @code{ifnd} to test symbol definition.  Hunk sections
 accept @code{section name,code}, @code{section name,data} and
 @code{section name,bss}.
+In @code{name macro} definitions, trailing text documents positional
+arguments.  Refer to arguments with @code{\1}, @code{\2}, etc.
+The expansion of @code{\@@} starts with an underscore so it can begin
+a symbol.  Defined macros take precedence over unprefixed pseudo-ops.
 @code{opt alink}, @code{opt debug} and @code{opt line} produce warnings
 and have no effect.  This mode is incomplete.
 

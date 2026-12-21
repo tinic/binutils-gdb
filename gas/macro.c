@@ -395,8 +395,15 @@ get_any_string (size_t idx, sb *in, sb *out)
 	  *in_br = '\0';
 	  while (idx < in->len
 		 && (*in_br || !is_whitespace (in->ptr[idx]))
-		 && in->ptr[idx] != ','
+		 && (in->ptr[idx] != ','
+#ifdef TC_MRI_POSITIONAL_MACROS
+		     || (TC_MRI_POSITIONAL_MACROS && *in_br)
+#endif
+		     )
 		 && (in->ptr[idx] != '<'
+#ifdef TC_MRI_POSITIONAL_MACROS
+		     || TC_MRI_POSITIONAL_MACROS
+#endif
 		     || (! flag_macro_alternate && ! flag_mri)))
 	    {
 	      char tchar = in->ptr[idx];
@@ -826,6 +833,11 @@ macro_expand_body (sb *in, sb *out, formal_entry *formals,
 	      char buffer[12];
 	      src++;
 	      sprintf (buffer, "%u", macro_number);
+#ifdef TC_MRI_POSITIONAL_MACROS
+	      /* A unique suffix can also start a symbol in Amiga macros.  */
+	      if (TC_MRI_POSITIONAL_MACROS)
+		sb_add_char (out, '_');
+#endif
 	      sb_add_string (out, buffer);
 	    }
 	  else if (src < in->len && in->ptr[src] == '+')

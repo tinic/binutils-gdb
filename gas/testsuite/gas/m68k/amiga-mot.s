@@ -9,3 +9,19 @@ total	rs.b	0
 value1	rs.l	2
 value2	rs.b	0
 	dc.w	value1,value2
+WORD	macro	(field, [size])
+	dc.w	\1+1
+	endm
+emit	macro	*value
+	word	\1
+	endm
+	emit	41
+	WoRd	42
+mask	macro
+\@temp	equ	1<<\1
+	dc.w	\@temp
+	endm
+	mask	4
+	mask	5
+	emit	(3<<2)
+	word	(1<<5)

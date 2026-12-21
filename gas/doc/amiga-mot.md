@@ -242,3 +242,15 @@ by this assembler mode.
   dispatch. Also test source diagnostics for malformed quoted includes
   and fix symbol visibility. Keep this checkpoint factual and append
   new evidence after each step.
+
+### Positional macro checkpoint
+
+The macro fixture exercises annotated definitions, nested invocations,
+mixed-case shadowing, unique symbol prefixes and shifts. The local
+assembler now accepts 5/32 cases. The three additional c2p objects
+still differ in .text from the local reference objects. For 1x1 the
+lengths are 888 and 884 bytes. The two 2x variants have equal lengths
+but 22 and 24 differing bytes respectively. Check disassembly and
+relocations before attributing these differences to optimizations.
+The 030 3d log has 33 errors, down from 1400. Investigate NEAR,
+__CPU, empty ELSEIF and CNOP next.

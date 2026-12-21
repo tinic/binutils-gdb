@@ -1222,6 +1222,12 @@ read_a_source_file (const char *name)
 		      /* The MRI assembler uses pseudo-ops without
 			 a period.  */
 		      pop = str_hash_find (po_hash, s);
+#ifdef TC_MRI_POSITIONAL_MACROS
+		      /* NDK headers define macros named BYTE, WORD, etc.  */
+		      if (pop && TC_MRI_POSITIONAL_MACROS && macro_defined
+			  && str_hash_find (macro_hash, s))
+			pop = NULL;
+#endif
 		      if (pop != NULL && pop->poc_handler == NULL)
 			pop = NULL;
 		    }
@@ -2872,7 +2878,11 @@ s_macro (int ignore ATTRIBUTE_UNUSED)
 
   eol = find_end_of_line (input_line_pointer, 0);
   sb_build (&s, eol - input_line_pointer);
-  sb_add_buffer (&s, input_line_pointer, eol - input_line_pointer);
+#ifdef TC_MRI_POSITIONAL_MACROS
+  /* Text after "name MACRO" documents positional arguments.  */
+  if (!TC_MRI_POSITIONAL_MACROS || !line_label)
+#endif
+    sb_add_buffer (&s, input_line_pointer, eol - input_line_pointer);
   input_line_pointer = eol;
 
   if (line_label != NULL)
@@ -2900,6 +2910,9 @@ s_macro (int ignore ATTRIBUTE_UNUSED)
 	}
 
       if (((NO_PSEUDO_DOT || flag_m68k_mri)
+#ifdef TC_MRI_POSITIONAL_MACROS
+	   && !TC_MRI_POSITIONAL_MACROS
+#endif
 	   && str_hash_find (po_hash, macro->name) != NULL)
 	  || (!flag_m68k_mri
 	      && macro->name[0] == '.'
