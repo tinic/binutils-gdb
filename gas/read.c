@@ -1423,9 +1423,16 @@ read_a_source_file (const char *name)
 
 	      if (LOCAL_LABELS_DOLLAR
 		  && *input_line_pointer == '$'
-		  && *(input_line_pointer + 1) == ':')
+		  && (input_line_pointer[1] == ':'
+#ifdef TE_AMIGA
+		      || (amiga_mot && (is_whitespace (input_line_pointer[1])
+					|| is_end_of_stmt (input_line_pointer[1])))
+#endif
+		      ))
 		{
-		  input_line_pointer += 2;
+		  ++input_line_pointer;
+		  if (*input_line_pointer == ':')
+		    ++input_line_pointer;
 
 		  if (dollar_label_defined (temp))
 		    {

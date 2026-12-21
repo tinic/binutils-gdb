@@ -56,7 +56,7 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
-            if args.project != "sample":
+            if args.phx_opt:
                 cmd.append("--amiga-phx-opt")
             for item in defines:
                 cmd.extend(["--defsym", item])
@@ -94,6 +94,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("project", choices=["devpac", "adoom", "doomattack", "sample"])
     p.add_argument("--sample-cpu", default="68000")
+    p.add_argument("--phx-opt", action="store_true",
+                   help="enable optional instruction rewrites, including CCR changes")
     p.add_argument("assembler", type=Path)
     p.add_argument("checkout", type=Path)
     p.add_argument("out", type=Path)

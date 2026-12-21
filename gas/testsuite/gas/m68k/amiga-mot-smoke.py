@@ -75,6 +75,21 @@ def check(args, d):
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")
+    near = d / "near.s"
+    near.write_text(""" section text,code
+ xref ext
+ near a4,-2
+ move.l ext(a4),d0
+ move.l ext+6(a4),d1
+ bra.b 1$
+ nop
+1$ rts
+""")
+    run(args.assembler, "--amiga-mot", "-m68030", "-o", obj, near)
+    dump = run(args.objdump, "-sr", obj)
+    if ("202c0000 222c0006 60024e71 4e754e71" not in dump
+            or len(re.findall(r"^0000000[26]\s+DREL16\s+ext$", dump, re.M)) != 2):
+        raise ValueError(dump)
     cpu = d / "cpu.s"
     cpu.write_text(""" section text,code
  dc.l __CPU

@@ -546,3 +546,29 @@ named sections. The sample count is now 24 of 49 reference successes
 with all three miniupnp cases passing. Bare FPU enables 68881 opcodes.
 ADoom and DoomAttack still have the same acceptance counts. The 53
 upstream comparisons, 32 Breathless objects and six links still match.
+
+### Project object comparison and NEAR
+
+NEAR a4,-2 leaves external and local DREL16 addends unchanged in the
+reference Hunk test. The driver now defaults to ordinary Motorola mode.
+Use --phx-opt to reproduce the earlier application runs. Compare the
+intersection of the accepted cases with fresh report paths.
+
+```sh
+python "$t/amiga-mot-compare.py" "$OBJDUMP" out-a a.json --project reference
+python "$t/amiga-mot-compare.py" "$OBJDUMP" out-d d.json --project reference
+python "$t/amiga-mot-compare.py" "$OBJDUMP" out-i i.json --project devpac
+```
+
+| Tree | Both accepted | Contents equal | Contents equal with --phx-opt |
+|---|---:|---:|---:|
+| DevPac | 274 | 273 | 273 |
+| ADoom | 16 | 9 | 4 |
+| DoomAttack | 28 | 12 | 14 |
+
+Most wrappers emit only the sentinel. Investigate libraries/mui_asm.asmone.i
+which emits code and differs in sections and fixups. The new numeric
+dollar labels omit the colon. Check their scope in longer modules.
+Remaining ADoom failures include OUTPUT, a short branch and c2p_030.s.
+For DoomAttack check OPT 0, branch sizing and the initial CODE section.
+Use a consistent option set per project, never cherry-pick per object.

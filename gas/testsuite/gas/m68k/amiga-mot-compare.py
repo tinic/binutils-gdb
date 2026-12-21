@@ -103,21 +103,40 @@ def compare_links(args, summary):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    for arg in ("objdump", "corpus", "reference", "report"):
-        p.add_argument(arg, type=Path)
+    p.add_argument("objdump", type=Path)
+    p.add_argument("corpus", type=Path)
+    p.add_argument("reference", type=Path, nargs="?")
+    p.add_argument("report", type=Path)
+    p.add_argument("--project", choices=["reference", "devpac"],
+                   help="compare jointly accepted amiga-mot-projects.py cases")
     p.add_argument("--all-variants", action="store_true",
                    help="require reference objects with the same variant prefixes")
     p.add_argument("--ld", type=Path, help="compare stripped and full GNU ld output")
     args = p.parse_args()
+    if args.project and (args.reference or args.all_variants or args.ld):
+        p.error("project mode uses only objdump, corpus and report")
+    if not args.project and not args.reference:
+        p.error("missing reference directory")
     summary = json.loads((args.corpus / "summary.json").read_text())
     results = {}
     for key in summary:
+        if args.project:
+            case = summary[key]
+            if case["gas"]["ok"] and case[args.project]["ok"]:
+                folder = args.corpus / key
+                results[key] = compare(inspect(args.objdump, folder / "gas.o"),
+                                       inspect(args.objdump, folder / (args.project + ".o")))
+            continue
         if not args.all_variants and not key.startswith("030-"):
             continue
         ref = key if args.all_variants else key.split("-")[-1]
         results[key] = compare(inspect(args.objdump, args.corpus / (key + ".o")),
                                inspect(args.objdump, args.reference / (ref + ".o")))
-    if len(results) != (32 if args.all_variants else 24):
+    if args.project:
+        print(f"Jointly accepted {len(results)}/{len(summary)}")
+        if not results:
+            raise ValueError("No jointly accepted objects")
+    elif len(results) != (32 if args.all_variants else 24):
         raise ValueError("Incomplete corpus")
     ok = True
     for field, value in next(iter(results.values())).items():

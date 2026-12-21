@@ -6497,6 +6497,14 @@ amiga_near (int enable)
     {
       amiga_near_reg = ADDR0 + input_line_pointer[1] - '0';
       input_line_pointer += 2;
+      /* For Hunk output the linker assigns the base.  The PhxAss
+	 -2 qualifier does not alter DREL16 addends.  */
+      if (*input_line_pointer == ',')
+	{
+	  ++input_line_pointer;
+	  if (get_absolute_expression () != -2)
+	    as_bad (_("unsupported NEAR qualifier"));
+	}
     }
   else
     {
