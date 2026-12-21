@@ -301,6 +301,13 @@ s_ifc (int arg)
 void
 s_elseif (int arg)
 {
+#ifdef TE_AMIGA
+  if (amiga_mot && is_end_of_stmt (*input_line_pointer))
+    {
+      s_else (0);
+      return;
+    }
+#endif
   if (current_cframe == NULL)
     {
       as_bad (_("\".elseif\" without matching \".if\""));

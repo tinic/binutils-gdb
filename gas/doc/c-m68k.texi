@@ -102,6 +102,12 @@ In @code{name macro} definitions, trailing text documents positional
 arguments.  Refer to arguments with @code{\1}, @code{\2}, etc.
 The expansion of @code{\@@} starts with an underscore so it can begin
 a symbol.  Defined macros take precedence over unprefixed pseudo-ops.
+@code{__CPU} gives the selected classic processor number.
+An empty @code{elseif} acts as @code{else}.  @code{cnop 0,boundary}
+aligns to a power of two from 2 to 65536 and uses NOP words in code.
+@code{near An} selects base-relative relocations for symbolic displacements
+using that register and defaults them to word size.  @code{far} clears
+the selection.
 @code{opt alink}, @code{opt debug} and @code{opt line} produce warnings
 and have no effect.  This mode is incomplete.
 

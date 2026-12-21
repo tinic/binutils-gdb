@@ -25,3 +25,13 @@ mask	macro
 	mask	5
 	emit	(3<<2)
 	word	(1<<5)
+	ifeq	__CPU-68060
+	dc.w	60
+	elseif
+	dc.w	__CPU-68000
+	endc
+	cnop	0,8
+	near	a5
+	move.l	external(a5),d0
+	far
+	move.l	external(a5),d0

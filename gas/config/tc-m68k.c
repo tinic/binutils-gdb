@@ -39,6 +39,7 @@ static void m68k_elf_gnu_attribute (int);
 #ifdef TE_AMIGA
 extern const bfd_target amiga_vec;
 int amiga_mot;
+static enum m68k_register amiga_near_reg;
 #endif
 long
 md_pcrel_from_m68k (fixS *fixP, segT current_section);
@@ -2654,6 +2655,15 @@ m68k_ip (char *instring)
 	    case DISP:
 
 	      nextword = get_num (&opP->disp, 90);
+#ifdef TE_AMIGA
+	      if (amiga_mot && amiga_near_reg && opP->reg == amiga_near_reg
+		  && isvar (&opP->disp))
+		{
+		  opP->disp.baserel = 1;
+		  if (opP->disp.size == SIZE_UNSPEC)
+		    opP->disp.size = SIZE_WORD;
+		}
+#endif
 
 	      /* Convert mode 5 addressing with a zero offset into
 		 mode 2 addressing to reduce the instruction size by a
@@ -4693,6 +4703,26 @@ md_begin (void)
   struct m68k_incant *hack, *slak;
   int i;
 
+#ifdef TE_AMIGA
+  if (amiga_mot && !symbol_find ("__CPU"))
+    {
+      int cpu = 0;
+      switch (cpu_of_arch (current_architecture))
+	{
+	case m68000: cpu = 68000; break;
+	case m68010: cpu = 68010; break;
+	case m68020: cpu = 68020; break;
+	case m68030: cpu = 68030; break;
+	case m68040: cpu = 68040; break;
+	case m68060: cpu = 68060; break;
+	case m68080: cpu = 68080; break;
+	}
+      if (cpu)
+	symbol_table_insert (symbol_create ("__CPU", absolute_section,
+					    &zero_address_frag, cpu));
+    }
+#endif
+
   /* Set up hash tables with 68000 instructions.
      similar to what the vax assembler does.  */
   /* RMS claims the thing to do is take the m68k-opcode.h table, and make
@@ -5892,6 +5922,63 @@ amiga_rs (int width)
   demand_empty_rest_of_line ();
 }
 
+static void
+amiga_near (int enable)
+{
+  if (!enable)
+    amiga_near_reg = 0;
+  else if (TOLOWER (input_line_pointer[0]) == 'a'
+	   && input_line_pointer[1] >= '0' && input_line_pointer[1] <= '7')
+    {
+      amiga_near_reg = ADDR0 + input_line_pointer[1] - '0';
+      input_line_pointer += 2;
+    }
+  else
+    {
+      as_bad (_("expected address register after NEAR"));
+      ignore_rest_of_line ();
+      return;
+    }
+  demand_empty_rest_of_line ();
+}
+
+static void
+amiga_cnop (int unused ATTRIBUTE_UNUSED)
+{
+  offsetT offset = get_absolute_expression ();
+  offsetT boundary;
+  unsigned int power = 0;
+  char nop[] = { 0x4e, 0x71 };
+
+  if (*input_line_pointer != ',')
+    {
+      as_bad (_("expected CNOP offset,boundary"));
+      ignore_rest_of_line ();
+      return;
+    }
+  ++input_line_pointer;
+  boundary = get_absolute_expression ();
+  demand_empty_rest_of_line ();
+  if (offset != 0 || boundary < 2 || boundary > 65536
+      || (boundary & (boundary - 1)) != 0)
+    {
+      as_bad (_("expected CNOP 0,power-of-two from 2 to 65536"));
+      return;
+    }
+  while (boundary > 1)
+    {
+      ++power;
+      boundary >>= 1;
+    }
+  if (bfd_section_flags (now_seg) & SEC_CODE)
+    {
+      do_align (1, NULL, 0, 0);
+      do_align (power, nop, 2, 0);
+    }
+  else
+    do_align (power, NULL, 0, 0);
+}
+
 void
 amiga_m68k_pop_insert (void)
 {
@@ -5899,6 +5986,9 @@ amiga_m68k_pop_insert (void)
     {
       {"ifd", s_ifdef, 0},
       {"ifnd", s_ifdef, 1},
+      {"near", amiga_near, 1},
+      {"far", amiga_near, 0},
+      {"cnop", amiga_cnop, 0},
       {"rsreset", amiga_rs, 0},
       {"rsset", amiga_rs, -1},
       {"rs.b", amiga_rs, 1},

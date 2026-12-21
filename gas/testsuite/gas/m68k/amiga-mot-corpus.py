@@ -40,7 +40,7 @@ def main():
                    "-m" + cpu, "-I", ndk, "--defsym", "CHEATS=1",
                    "--defsym", "DEVMODE=1"]
             if variant == "060":
-                cmd += ["--defsym", "USEFPU=1"]
+                cmd += ["-m68881", "--defsym", "USEFPU=1"]
             cmd += ["-o", obj, name + ".asm"]
             with (out / (key + ".log")).open("wb") as log:
                 try:

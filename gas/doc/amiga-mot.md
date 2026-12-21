@@ -254,3 +254,14 @@ but 22 and 24 differing bytes respectively. Check disassembly and
 relocations before attributing these differences to optimizations.
 The 030 3d log has 33 errors, down from 1400. Investigate NEAR,
 __CPU, empty ELSEIF and CNOP next.
+
+### CPU, alignment and relocation checkpoint
+
+17/32 assemble after adding the CPU conditional, empty ELSEIF, CNOP
+with zero offset and NEAR/FAR for address-register displacements.
+The 060 FPU test now enables the GAS coprocessor switch explicitly.
+In the fixture, objdump -r reports DREL16 at 0x22 and RELOC32 at 0x28
+after FAR. The first two references in Animations match DREL16 and
+the expected addends. Its immediate zero stores still differ from
+the optimized reference. Check indexed operands and nonzero CNOP
+offsets separately.
