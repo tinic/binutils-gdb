@@ -1223,7 +1223,11 @@ amiga_handle_cdb_hunk (
       len = HUNK_VALUE (tmp) << 2; /* Length of section */
       if (!is_load)
 	{
-	  hunk_attribute=HUNK_ATTRIBUTE (tmp);
+	  /* GNU tools put memory flags in the size word.  Motorola
+	     assemblers also emit them in the record type instead.  */
+	  hunk_attribute = HUNK_ATTRIBUTE (tmp);
+	  if (!hunk_attribute)
+	    hunk_attribute = HUNK_ATTRIBUTE (hunk_type);
 	  hunk_attribute=(hunk_attribute==HUNK_ATTR_CHIP)?MEMF_CHIP:
 			 (hunk_attribute==HUNK_ATTR_FAST)?MEMF_FAST:0;
 	}
@@ -2266,7 +2270,9 @@ amiga_write_object_contents (
 
       /* Write out unit header */
       n[0]=HUNK_UNIT;
-      if (!write_longs (n, 1, abfd) || !write_name (abfd, abfd->filename, 0))
+      const char *unit = AMIGA_DATA (abfd)->unit_name;
+      if (!write_longs (n, 1, abfd)
+	  || !write_name (abfd, unit ? unit : abfd->filename, 0))
 	return false;
 
       unsigned i;

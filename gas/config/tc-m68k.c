@@ -6572,6 +6572,7 @@ amiga_m68k_pop_insert (void)
       {"ifd", s_ifdef, 0},
       {"ifnd", s_ifdef, 1},
       {"machine", amiga_machine, 0},
+      {"idnt", obj_amiga_idnt, 0},
       {"mc68000", amiga_machine, 68000},
       {"mc68010", amiga_machine, 68010},
       {"mc68020", amiga_machine, 68020},

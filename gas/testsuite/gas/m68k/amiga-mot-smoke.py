@@ -88,6 +88,27 @@ def check(args, d):
     dump = run(args.objdump, "-s", obj)
     if "000109be 000109c8 000109b4 abcdabcd" not in dump:
         raise ValueError(dump)
+    memory = d / "memory.s"
+    memory.write_text(""" idnt test_module
+ section text,code_c
+ nop
+ section points,Data_C
+ dc.l 5
+ section buffer,bss_f
+ ds.l 1
+""")
+    run(args.assembler, "--amiga-mot", "-o", obj, memory)
+    # HUNK_UNIT, then three named hunks. GNU stores memory flags on sizes.
+    expected = bytes.fromhex("""
+        000003e7 00000003 74657374 5f6d6f64 756c6500
+        000003e8 00000001 74657874 000003e9 40000001 4e714e71 000003f2
+        000003e8 00000002 706f696e 74730000 000003ea 40000001 00000005 000003f2
+        000003e8 00000002 62756666 65720000 000003eb 80000001 000003f2
+    """)
+    if obj.read_bytes() != expected:
+        raise ValueError("incorrect unit or chip/fast memory records")
+    memory.write_text(" section buf,bss_c\n section buf,bss_f\n")
+    run(args.assembler, "--amiga-mot", "-o", obj, memory, expected=1)
     bss = d / "reserve.s"
     bss.write_text(""" section regs,bss
  org $1000

@@ -515,3 +515,15 @@ EQUR and angle-bracket includes. Re-run the three dedicated probes and
 the ten sample checkouts after each change. Add small original tests,
 then compare object contents and relocations for accepted cases.
 Keep expanding the verified project list beyond the first 30.
+
+### IDNT and memory placement
+
+IDNT now sets HUNK_UNIT independently of the output path. CODE_C,
+DATA_C, BSS_C and the corresponding _F types request chip or fast RAM.
+GAS keeps the GNU flag placement on the size word for existing linkers.
+BFD also accepts flags on the record type when absent from the size.
+A local BFD readback of both objects returned chip, chip, fast for the
+three smoke sections. The two encodings differ bytewise. This brings
+DevPac to 270 shared successes and the ten samples to 21. ADoom and
+DoomAttack counts are unchanged. All 53 baseline inputs, 32 Breathless
+objects and six links still match.
