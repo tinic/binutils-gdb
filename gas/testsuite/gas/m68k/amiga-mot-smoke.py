@@ -75,6 +75,21 @@ def check(args, d):
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")
+    restore = d / "restore.s"
+    restore.write_text(""" movem.l a6,-(sp)
+ movem.l (sp)+,a6
+ movem.l a2-a3,-(sp)
+ movem.l (sp)+,a2-a3
+ movem.l d2/d4,-(sp)
+ movem.l (sp)+,d2/d4
+ movem.l d3,-(sp)
+ movem.l (sp)+,d3
+""")
+    run(args.assembler, "--amiga-mot", "-m68030", "-o", obj, restore)
+    dump = run(args.objdump, "-s", obj)
+    if ("48e70002 2c5f48e7 0030245f 265f48e7" not in dump
+            or "28004cdf 001448e7 10004cdf 00084e71" not in dump):
+        raise ValueError(dump)
     branches = d / "branches.s"
     branches.write_text(""" output ignored_name
  section text,code
@@ -101,6 +116,13 @@ target rts
     if "203c0000 000141e8 00046000 00044e71" not in dump:
         raise ValueError(dump)
     split = d / "split.s"
+    split.write_text(" section .text\n dc.l 1\n section other\n dc.l 2\n")
+    run(args.assembler, "--amiga-mot", "-o", obj, split)
+    dump = run(args.objdump, "-h", obj)
+    for name in (".text", "other"):
+        if not re.search(r"^\s*\d+\s+" + re.escape(name)
+                         + r"\s+00000004.*\n.*\bCODE\b", dump, re.M):
+            raise ValueError(dump)
     split.write_text(" dc.l 1\n section .text,code\n dc.l 2\n")
     run(args.assembler, "--amiga-mot", "-o", obj, split)
     for name, value in (("CODE", "00000001"), (".text", "00000002")):

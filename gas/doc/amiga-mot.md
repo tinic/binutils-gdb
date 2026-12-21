@@ -615,3 +615,14 @@ filename. All 30 initial commit pins are still present. Next verify
 the projects' native include directories and entry points, then add
 focused driver cases for diagnostics, audio, system libraries and demos.
 Keep the 70 generic probes separately for longitudinal comparison.
+
+### Named sections and register restores
+
+SECTION with a name alone selects a named code section. Default
+MOVEM.L postincrement stack restores of one or two address registers
+use MOVEA, preserving CCR. Reference encodings were checked for
+68000, 020, 030, 040 and 060. Data registers and pushes still require
+explicit --amiga-phx-opt for this rewrite. All six object comparisons
+now match on 13/19 ADoom and 25/38 DoomAttack inputs. Reusing the same
+section name for two different types remains unsupported. The baseline,
+DevPac, Breathless and VolamOS checks still pass.

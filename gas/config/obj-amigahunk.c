@@ -328,7 +328,15 @@ static void obj_amiga_section(int push) {
 	if (name == NULL)
 		return;
 #ifdef TE_AMIGA
-	if (amiga_mot && *input_line_pointer == ',')
+	if (amiga_mot && *input_line_pointer != ',')
+	  {
+	    /* SECTION without a type still names an explicit code hunk.  */
+	    demand_empty_rest_of_line ();
+	    amiga_select_section (name, SEC_ALLOC | SEC_LOAD | SEC_RELOC
+				  | SEC_CODE, MEMF_ANY);
+	    return;
+	  }
+	if (amiga_mot)
 	  {
 	    char *kind;
 	    char delim;

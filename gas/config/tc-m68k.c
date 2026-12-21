@@ -1592,12 +1592,16 @@ tc_gen_reloc (asection *section ATTRIBUTE_UNUSED, fixS *fixp)
 static htab_t op_hash;
 
 #ifdef TE_AMIGA
-/* Some legacy optimization settings permit condition-code changes.
-   Never perform these rewrites on the strength of syntax mode alone.  */
+/* Restoring address registers with MOVEA preserves the CCR.  All other
+   rewrites here require the explicit legacy optimization option.  */
 static void
 amiga_phx_encoding (unsigned op)
 {
   unsigned reg = (op >> 9) & 7;
+
+  if (!amiga_phx_opt
+      && (op != 0x4cdf || the_ins.numo != 2 || (the_ins.opcode[1] & 0xff)))
+    return;
 
   if ((op & 0xf1ff) == 0x203c && the_ins.numo == 3 && !the_ins.opcode[1]
       && the_ins.opcode[2] >= 128 && the_ins.opcode[2] <= 254
@@ -1697,8 +1701,7 @@ amiga_select_encoding (const char *mnemonic)
     }
   if (the_ins.nrel)
     return;
-  if (amiga_phx_opt)
-    amiga_phx_encoding (op);
+  amiga_phx_encoding (op);
   if ((op & 0xf1ff) == (0x41e8 | reg) && the_ins.numo == 2
       && the_ins.opcode[1] && the_ins.opcode[1] >= -8 && the_ins.opcode[1] <= 8)
     {
