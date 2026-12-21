@@ -109,6 +109,26 @@ def check(args, d):
         raise ValueError("incorrect unit or chip/fast memory records")
     memory.write_text(" section buf,bss_c\n section buf,bss_f\n")
     run(args.assembler, "--amiga-mot", "-o", obj, memory, expected=1)
+    redefine = d / "redefine.s"
+    redefine.write_text("""LABEL macro
+ dc.l 1
+ endm
+Label macro
+ dc.l 2
+ endm
+ code
+ LABEL
+ Label
+ data_f
+ dc.l 3
+ bss_c
+ ds.l 2
+""")
+    run(args.assembler, "--amiga-mot", "-o", obj, redefine)
+    dump = run(args.objdump, "-hs", obj)
+    if ("00000002 00000002" not in dump or "CODE" not in dump
+            or "DATA_F" not in dump or "BSS_C" not in dump):
+        raise ValueError(dump)
     bss = d / "reserve.s"
     bss.write_text(""" section regs,bss
  org $1000

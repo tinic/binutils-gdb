@@ -259,6 +259,44 @@ obj_amiga_section_name ()
 
 
 #ifdef TE_AMIGA
+static void
+amiga_select_section (const char *name, flagword flags, int memory)
+{
+  segT seg;
+
+  seg = subseg_new (name, 0);
+  if (seg_info (seg)->stab_seen)
+    {
+      flagword mask = SEC_CODE | SEC_DATA | SEC_LOAD;
+      if ((bfd_section_flags (seg) & mask) != (flags & mask)
+	  || (memory != MEMF_ANY
+	      && amiga_per_section (seg)->attribute != memory))
+	as_bad (_("conflicting types for section '%s'"), name);
+      return;
+    }
+  if (!bfd_set_section_flags (seg, flags))
+    as_bad (_("cannot set flags for section '%s'"), name);
+  if (memory != MEMF_ANY)
+    amiga_per_section (seg)->attribute = memory;
+  seg_info (seg)->bss = flags == SEC_ALLOC;
+  seg_info (seg)->stab_seen = 1;
+}
+
+void
+obj_amiga_short_section (int index)
+{
+  static const char *const names[] =
+    { "CODE", "DATA", "BSS", "CODE_C", "DATA_C", "BSS_C",
+      "CODE_F", "DATA_F", "BSS_F" };
+  static const flagword flags[] =
+    { SEC_ALLOC | SEC_LOAD | SEC_RELOC | SEC_CODE,
+      SEC_ALLOC | SEC_LOAD | SEC_RELOC | SEC_DATA, SEC_ALLOC };
+  static const int memory[] = { MEMF_ANY, MEMF_CHIP, MEMF_FAST };
+
+  demand_empty_rest_of_line ();
+  amiga_select_section (names[index], flags[index % 3], memory[index / 3]);
+}
+
 void
 obj_amiga_idnt (int unused ATTRIBUTE_UNUSED)
 {
@@ -286,7 +324,6 @@ static void obj_amiga_section(int push) {
 	    flagword flags = SEC_ALLOC;
 	    int memory = MEMF_ANY;
 	    size_t len;
-	    segT seg;
 
 	    ++input_line_pointer;
 	    SKIP_WHITESPACE ();
@@ -315,22 +352,7 @@ static void obj_amiga_section(int push) {
 	      }
 	    restore_line_pointer (delim);
 	    demand_empty_rest_of_line ();
-	    seg = subseg_new (name, 0);
-	    if (seg_info (seg)->stab_seen)
-	      {
-		flagword mask = SEC_CODE | SEC_DATA | SEC_LOAD;
-		if ((bfd_section_flags (seg) & mask) != (flags & mask)
-		    || (memory != MEMF_ANY
-			&& amiga_per_section (seg)->attribute != memory))
-		  as_bad (_("conflicting types for section '%s'"), name);
-		return;
-	      }
-	    if (!bfd_set_section_flags (seg, flags))
-	      as_bad (_("cannot set flags for section '%s'"), name);
-	    if (memory != MEMF_ANY)
-	      amiga_per_section (seg)->attribute = memory;
-	    seg_info (seg)->bss = flags == SEC_ALLOC;
-	    seg_info (seg)->stab_seen = 1;
+	    amiga_select_section (name, flags, memory);
 	    return;
 	  }
 #endif

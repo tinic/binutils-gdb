@@ -49,7 +49,10 @@ def probe(args, root, case):
         source = root / name
         includes.append(args.ndk)
     result = {}
-    for kind in ("gas", "reference"):
+    kinds = ["gas", "reference"]
+    if args.project == "devpac" and args.reference:
+        kinds.append("devpac")
+    for kind in kinds:
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
@@ -61,7 +64,9 @@ def probe(args, root, case):
             continue
         else:
             cmd = [args.reference, "-quiet", "-Fhunk"]
-            if args.project != "sample":
+            if kind == "devpac":
+                cmd.append("-devpac")
+            elif args.project != "sample":
                 cmd.append("-phxass")
             if args.project in ("adoom", "doomattack"):
                 cmd.extend(["-nosym", "-ldots"])

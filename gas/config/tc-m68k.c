@@ -6314,6 +6314,13 @@ s_data2 (int ignore ATTRIBUTE_UNUSED)
 static void
 s_bss (int ignore ATTRIBUTE_UNUSED)
 {
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    {
+      obj_amiga_short_section (2);
+      return;
+    }
+#endif
   /* We don't support putting frags in the BSS segment, we fake it
      by marking in_bss, then looking at s_skip for clues.  */
 
@@ -6564,6 +6571,13 @@ amiga_machine (int cpu)
   as_bad (_("unsupported Amiga processor"));
 }
 
+static void
+amiga_fpu (int unused ATTRIBUTE_UNUSED)
+{
+  demand_empty_rest_of_line ();
+  current_architecture |= m68881;
+}
+
 void
 amiga_m68k_pop_insert (void)
 {
@@ -6572,6 +6586,15 @@ amiga_m68k_pop_insert (void)
       {"ifd", s_ifdef, 0},
       {"ifnd", s_ifdef, 1},
       {"machine", amiga_machine, 0},
+      {"fpu", amiga_fpu, 0},
+      {"code", obj_amiga_short_section, 0},
+      {"data", obj_amiga_short_section, 1},
+      {"code_c", obj_amiga_short_section, 3},
+      {"data_c", obj_amiga_short_section, 4},
+      {"bss_c", obj_amiga_short_section, 5},
+      {"code_f", obj_amiga_short_section, 6},
+      {"data_f", obj_amiga_short_section, 7},
+      {"bss_f", obj_amiga_short_section, 8},
       {"idnt", obj_amiga_idnt, 0},
       {"mc68000", amiga_machine, 68000},
       {"mc68010", amiga_machine, 68010},

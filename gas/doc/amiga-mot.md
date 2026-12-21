@@ -527,3 +527,22 @@ three smoke sections. The two encodings differ bytewise. This brings
 DevPac to 270 shared successes and the ten samples to 21. ADoom and
 DoomAttack counts are unchanged. All 53 baseline inputs, 32 Breathless
 objects and six links still match.
+
+### DevPac reference modes and abbreviated sections
+
+The header driver now runs both vasm -phxass (reference) and -devpac
+(devpac). The latter accepted 274 of 287, exactly the same set as GAS.
+The former accepted 271. The three extra cases use trailing C comments
+in cgxvideo.i and blit.i, or a macro argument with spaces in palette.i.
+All three assemblers or modes rejected the same remaining 13, including
+missing prerequisites, a missing devices/ahi.i and six failures rooted
+in datatypesclass.i. Keep raw probes separate from future wrappers
+that supply the expected prerequisites.
+
+The case-insensitive LABEL and Label definitions now warn and replace
+the prior definition in Amiga mode. Both invocations emit the newer
+body as in vasm. CODE, DATA and BSS and their _C and _F forms select
+named sections. The sample count is now 24 of 49 reference successes
+with all three miniupnp cases passing. Bare FPU enables 68881 opcodes.
+ADoom and DoomAttack still have the same acceptance counts. The 53
+upstream comparisons, 32 Breathless objects and six links still match.

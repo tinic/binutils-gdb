@@ -699,6 +699,13 @@ define_macro (sb *in, sb *label, size_t (*get_line) (sb *))
     name.ptr[idx] = TOLOWER (name.ptr[idx]);
   if (!error)
     {
+#ifdef TE_AMIGA
+      if (amiga_mot && str_hash_find (macro_hash, macro->name))
+	{
+	  as_warn (_("redefining macro `%s'"), macro->name);
+	  str_hash_delete (macro_hash, macro->name);
+	}
+#endif
       if (str_hash_insert (macro_hash, macro->name, macro, 0) != NULL)
 	error = _("Macro `%s' was already defined");
     }
