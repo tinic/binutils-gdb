@@ -38,6 +38,7 @@ static void m68k_elf_gnu_attribute (int);
 
 #ifdef TE_AMIGA
 extern const bfd_target amiga_vec;
+int amiga_mot;
 #endif
 long
 md_pcrel_from_m68k (fixS *fixP, segT current_section);
@@ -5860,6 +5861,58 @@ s_fopt (int ignore ATTRIBUTE_UNUSED)
   demand_empty_rest_of_line ();
 }
 
+#ifdef TE_AMIGA
+/* RS assigns the previous structure offset to the field.  No bytes or
+   padding are emitted, even for a word following an odd-sized field.  */
+static void
+amiga_rs (int width)
+{
+  static valueT offset;
+  offsetT count;
+
+  if (width == 0)
+    {
+      offset = 0;
+      demand_empty_rest_of_line ();
+      return;
+    }
+  count = get_absolute_expression ();
+  if (width < 0)
+    offset = count;
+  else
+    {
+      if (line_label != NULL)
+	{
+	  S_SET_SEGMENT (line_label, absolute_section);
+	  S_SET_VALUE (line_label, offset);
+	  symbol_set_frag (line_label, &zero_address_frag);
+	}
+      offset += (valueT) count * width;
+    }
+  demand_empty_rest_of_line ();
+}
+
+void
+amiga_m68k_pop_insert (void)
+{
+  static const pseudo_typeS extra[] =
+    {
+      {"ifd", s_ifdef, 0},
+      {"ifnd", s_ifdef, 1},
+      {"rsreset", amiga_rs, 0},
+      {"rsset", amiga_rs, -1},
+      {"rs.b", amiga_rs, 1},
+      {"rs.w", amiga_rs, 2},
+      {"rs.l", amiga_rs, 4},
+      {NULL, NULL, 0}
+    };
+
+  pop_insert (md_pseudo_table);
+  if (amiga_mot)
+    pop_insert (extra);
+}
+#endif
+
 /* The structure used to handle the MRI OPT pseudo-op.  */
 
 struct opt_action
@@ -5970,6 +6023,15 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 
       c = get_symbol_name (&s);
 
+#ifdef TE_AMIGA
+      if (amiga_mot && strcasecmp (s, "o") == 0 && (c == '+' || c == '-'))
+	{
+	  restore_line_pointer (c);
+	  ++input_line_pointer;
+	  as_warn (_("Amiga OPT O%c has no effect yet"), c);
+	  continue;
+	}
+#endif
       for (i = 0, o = opt_table; i < OPTCOUNT; i++, o++)
 	{
 	  if (strcasecmp (s, o->name) == 0)
@@ -5995,6 +6057,15 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 	}
       if (i >= OPTCOUNT)
 	{
+#ifdef TE_AMIGA
+	  /* These control the Amiga assembler's output, not the CPU.
+	     Never silently promise metadata we do not yet emit.  */
+	  if (amiga_mot && t && (strcasecmp (s, "alink") == 0
+				 || strcasecmp (s, "debug") == 0
+				 || strcasecmp (s, "line") == 0))
+	    as_warn (_("Amiga OPT %s has no effect yet"), s);
+	  else
+#endif
 	  as_bad (_("option `%s' not recognized"), s);
 	  restore_line_pointer (c);
 	}
@@ -7616,6 +7687,10 @@ const struct option md_longopts[] = {
   {"disp-size-default-32", no_argument, NULL, OPTION_DISP_SIZE_DEFAULT_32},
 #define OPTION_PCREL (OPTION_MD_BASE + 7)
   {"pcrel", no_argument, NULL, OPTION_PCREL},
+#ifdef TE_AMIGA
+#define OPTION_AMIGA_MOT (OPTION_MD_BASE + 8)
+  {"amiga-mot", no_argument, NULL, OPTION_AMIGA_MOT},
+#endif
   {NULL, no_argument, NULL, 0}
 };
 const size_t md_longopts_size = sizeof (md_longopts);
@@ -7625,6 +7700,11 @@ md_parse_option (int c, const char *arg)
 {
   switch (c)
     {
+#ifdef TE_AMIGA
+    case OPTION_AMIGA_MOT:
+      amiga_mot = flag_mri = flag_m68k_mri = 1;
+      break;
+#endif
     case 'l':			/* -l means keep external to 2 bit offset
 				   rather than 16 bit one.  */
       flag_short_refs = 1;
@@ -7801,6 +7881,10 @@ md_show_usage (FILE *stream)
 {
   const char *default_cpu = TARGET_CPU;
   int i;
+
+#ifdef TE_AMIGA
+  fprintf (stream, _("--amiga-mot\t\texperimental Amiga Motorola syntax (implies --mri)\n"));
+#endif
 
   /* Get the canonical name for the default target CPU.  */
   if (*default_cpu == 'm')

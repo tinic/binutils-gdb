@@ -1,0 +1,244 @@
+# Amiga Motorola syntax in m68k GAS
+
+**Experimental.** The goal is full, tested Devpac and PhxAss source
+compatibility for Amiga development. Preserve the existing GNU and MRI
+interfaces. Allow programmers to assemble original sources, including
+NDK headers and macro packages, without rewriting files. The first
+switch is `--amiga-mot`. It currently enables MRI plus a small, explicitly
+selected set of extensions. It is not a finished assembler dialect.
+
+## Working agreement
+
+Before each work session check the branch, remotes and tree for safety.
+**Always pull AmigaPorts upstream before doing development.** In the
+original checkout origin is AmigaPorts/binutils-gdb and tinic is
+tinic/binutils-gdb. On a fresh clone verify these names before use.
+Work only on `work/amiga-mot` in the fork. Preserve work from other
+sessions. Do not force push, open a PR, repeat branch cleanup, or change
+the default toolchain. A simultaneous edit or merge conflict is a reason
+to pause and report the conflict.
+
+```sh
+git status -sb
+git remote -v
+git pull --no-rebase --no-edit origin amiga-2.47
+git fetch tinic work/amiga-mot
+git merge --ff-only FETCH_HEAD
+```
+
+The original upstream base was 0f83cca59cfa3c82f19dfc48ca78c458ba57757d.
+Use a clean worktree. If a fresh remote update and an upstream merge
+diverge, resolve the situation explicitly before proceeding. Keep a
+single reviewed line of development. Each heartbeat should leave a
+reproducible test, one coherent improvement, and an updated checkpoint.
+Verify any push with `git ls-remote --heads tinic refs/heads/work/amiga-mot`.
+Never include external application sources, proprietary tools, SDK
+headers or built objects in commits. Write new, minimal tests.
+
+## What counts as 100%
+
+Start with an inventory of language features, supported versions and
+command-line modes. Track Devpac and PhxAss separately when semantics
+differ. Use documented behaviors and independently written fixtures.
+Record the reference version, target CPU, options and source revision
+for every comparison. Distinguish the original assemblers from vasm's
+compatibility modes. A vasm comparison alone cannot establish either
+original assembler's behavior for every input.
+
+For each supported combination track these checks independently.
+
+1. Source acceptance, including call-site diagnostics, intentionally
+   rejected inputs and invalid operand/CPU combinations. No dropped
+   statements, unbounded includes or hidden warnings.
+2. Object semantics including section order, names, types, alignment,
+   memory attributes, sizes, contents, symbol binding, values, addends,
+   relocation kind, width, offset and destination. Include debug records.
+   Show all differences. Classify padding or optional metadata explicitly.
+3. Unmodified build success with the established linker first. Compare
+   map, section placement and executable behavior. GNU ld parity is a
+   separate experiment to keep assembler failures attributable.
+4. Run correctness checks under an appropriate emulator and on real
+   hardware where required. Compare observable output or frame checksums
+   on identical inputs. Compare timing and size separately from correctness.
+5. No regressions in the ordinary m68k GAS, MRI, compiler-generated
+   assembly, existing Amiga Hunk tests, and non-Amiga configurations
+   affected by shared parser edits. Run the native DejaGNU tests on
+   suitable hosts and keep build/test evidence.
+
+Full compatibility requires every agreed feature and corpus gate to
+pass, including negative tests. A successful return code is one metric.
+Expand the corpus when a new incompatibility appears. Do not claim
+unrestricted universal compatibility from a finite sample.
+
+## Build and reproduce
+
+Use a separate build directory. From a checkout named binutils-check
+with the build directory next to it, the original configure command was
+
+```sh
+mkdir ../mot-build
+cd ../mot-build
+bash ../binutils-check/configure --target=m68k-amigaos --disable-nls \
+  --disable-werror --disable-gdb --disable-gprof --disable-sim \
+  --disable-ld --disable-binutils --disable-gprofng --disable-gold --disable-shared
+make -j8 MAKEINFO=true all-gas
+```
+
+This builds only GAS and its dependencies. Provide GNU make, a C
+compiler, flex, bison, m4 and ordinary Unix build tools. On the first
+Windows host, use MSYS2 bash. The existing sibling mot-tools directory
+holds local build prerequisites. For incremental runs in that shell
+
+```sh
+cd /c/Users/turo/work/mot-build
+export PATH="$PWD/../mot-tools/usr/bin:$PWD/../app/bin:$PATH"
+export BISON_PKGDATADIR="$PWD/../mot-tools/usr/share/bison"
+make -C gas -j8 MAKEINFO=true
+gas/as-new.exe --version
+```
+
+The source checkout is sparse with LF checkout enabled. Some upstream
+files have CRLF in Git. Avoid repository-wide line ending changes.
+From the source root run the following with the build and installed
+Amiga binutils on PATH. On Windows the MSYS2 usr/bin directory must be
+on PATH for the locally built executable. In PowerShell pass the .exe
+suffix to Python. Use fresh output directories for each run.
+
+```sh
+t=gas/testsuite/gas/m68k
+as=../mot-build/gas/as-new.exe
+"$as" --amiga-mot -m68030 -o ../mot-build/rs.o "$t/amiga-mot.s"
+m68k-amigaos-objdump -s -j .text ../mot-build/rs.o
+python3 "$t/amiga-mot-corpus.py" "$as" ../Breathless/Sorgenti \
+  ../app/m68k-amigaos/ndk-include ../mot-build/corpus-next
+```
+
+The corpus script exits nonzero until every job assembles. Read the
+per-file logs and summary.json. Use `--mode mri` and `--mode default`
+for controls. Each child has a five second timeout. Check slow machines
+for false timeouts. The list mirrors Breathless Sorgenti/Makefile
+revision 668521bd038312dd870250d3371c88d4484ca1b1. It contains 20
+common 030 objects and four variant objects for each of 030, 060 with
+USEFPU, and LC060. Those are 32 unique assembly jobs, not 72 independent
+objects. The driver sets CHEATS and DEVMODE as in that Makefile. Keep
+the source read-only. Verify the list against the Makefile if updating
+the revision. Preserve the target's link order. The runner does not
+invoke a third-party makefile, linker, or game.
+
+## Implementation roadmap
+
+### 1. Establish the baseline and compatibility harness
+
+- Keep accepted jobs, diagnostic counts, timeouts and object matches
+  separate. Capture the GAS version, compiler triple and NDK revision.
+- Add a portable Hunk comparison tool or normalize output from objdump,
+  nm and raw section extraction. Check differences at the first failing
+  section/offset. Reject truncated or malformed output.
+- Add independent minimal fixtures for every known issue. Include mixed
+  case, LF/CRLF, optional whitespace, comments, quoted names, local
+  paths with spaces, missing includes and recursive include diagnostics.
+- Add Linux and Windows checks using generated fixtures and an optional
+  local corpus job without redistributing any SDK or application.
+
+### 2. Source reader and symbols
+
+- Keep generic reader changes behind small target hooks. MRI supplies a
+  starting grammar. Do not assume all its assumptions apply to Amiga.
+- Test labels with and without colons, double-colon exports, dotted
+  labels, temporary scope, numeric labels, equals assignments and
+  reassignment, EQU/SET, case handling, XDEF/XREF and forward references.
+- Match expression precedence, hexadecimal/binary constants, character
+  strings, unary operators, current location and comment rules. Avoid
+  converting valid filenames or literals with the wrong quote rules.
+- Audit command-line defines, local symbols and absolute equates.
+  Command-line constants must not leak into every Hunk as public symbols.
+
+### 3. NDK macros and conditional assembly
+
+- First reduce the errors from funcdef.i, exec/types.i and exec/alerts.i
+  to small original fixtures. Test a macro definition with trailing
+  commentary, a macro named BYTE/WORD/LONG/STRUCT shadowing a pseudo-op,
+  positional references, omitted parameters, macro invocation suffixes,
+  concatenation and unique local labels. Keep ordinary GAS precedence.
+- Check nested IF(D/ND), IFEQ/IFNE, ELSE/ENDC, IFC/IFNC, REPT/ENDR,
+  exit directives, includes and predefined __CPU values. Validate both
+  taken and skipped branches, including inactive includes.
+- Verify RSRESET/RSSET and RS sizes, overflow, negative counts, duplicate
+  labels, alignment policy, nested structures and references in macros.
+  Match NDK offsets against independently verified expectations.
+
+### 4. Sections, data and metadata
+
+- Implement CODE/DATA/BSS and chip/fast variants, common declarations,
+  repeated sections and section attributes. Test arbitrary names such
+  as __MERGED, TABLES and CUSTOM. Do not infer type from the name alone.
+- Cover DC, DCB, DS, strings, binary includes, alignment, EVEN and CNOP
+  with both offset and boundary. Compare executable padding to the
+  selected reference. Do not normalize away a real code or data difference.
+- Replace provisional OPT warnings with verified semantics for options
+  that influence object output, debug info, listings and optimization.
+  Keep unsupported requests visible and test failure behavior.
+
+### 5. Effective addresses, CPUs and optimization
+
+- Build an instruction/operand matrix for 68000 through 68060, including
+  applicable FPU/MMU instructions, encodings, register lists and mixed
+  address syntax. Cover explicit sizes, branch bounds and relaxation.
+- Support NEAR/FAR and chosen base registers including A5 and the Audio
+  interrupt's A1. Handle external small-data references and explicit
+  overrides. Check addends on same-hunk, cross-hunk and undefined targets.
+- AmigaPorts already generates base-relative relocations. In the initial
+  030 probe, foo(a5) produced RELOC32, foo.w(a5) produced RELOC16, and
+  foo.W(a5) produced DREL16. Preserve those GNU behaviors outside the
+  new mode. An unqualified Amiga source operand needs a semantic decision,
+  not a blanket textual substitution.
+- Test the effects of optimizations on flags, branch reach, alignment
+  and address-sensitive code. Separate mandatory compatibility from
+  optional code quality choices and preserve explicit disable controls.
+
+### 6. Link, execute, expand and release
+
+- Establish reference maps for all three Breathless targets. Validate
+  _LinkerDB, __BSSBAS and __BSSLEN and the units expected by the startup
+  clear loop. A scratch GNU ld script linked the original 24 vasm objects
+  after changing the __MERGED placement and base symbols. That was not a
+  validated replacement for vlink. The stock amiga_bss script can consume
+  __MERGED via its underscore wildcard before it reaches BSS.
+- Add unrelated applications, assembly-only libraries, mixed C/assembly
+  builds and a second independent Devpac-oriented corpus. Include
+  NDK macros, chip memory, interrupt code and CPU-specific workloads.
+- Only after object and execution checks pass, evaluate command-line
+  compatibility or a small option adapter for existing build systems.
+  Keep Amiga-specific policy in one place, document option conflicts,
+  and prepare an upstream-quality patch series for user review.
+
+## Checkpoint 1
+
+The opt-in flag, single/double-quoted includes, comma spacing, IFD/IFND,
+basic RS offsets, typed sections and initial OPT diagnostics are present.
+ALINK, DEBUG, LINE and O+/O- warn that they have no effect. The MRI
+parser still owns many semantics. The integrated DejaGNU fixture was
+run manually with the local assembler. Its expected .text hex is
+`00000001 00050009 000c0014`. A single-quoted include followed by a
+double-quoted include and an IFND emitted `00010002 00030004`. Conflicting
+BSS and CODE declarations were rejected. Plain MRI rejected the new
+RS fixture. The full DejaGNU suite remains to be run.
+
+With the local Windows build, 2/32 original assembly jobs assembled
+with warnings, 30 failed and none timed out in the final first run.
+The 030 jobs were sincos and Last. The original installed toolchain had
+accepted 0/24 030 sources in default GAS and MRI modes. The new results
+are source acceptance only. No complete executable has been produced
+by this assembler mode.
+
+- sincos has 11,280 bytes in .text. The first 11,278 bytes and exported
+  table offsets match the reference. The final two bytes are zero in
+  GAS versus a NOP in the reference. CHEATS and DEVMODE are extra
+  absolute symbols. Compare actual contents rather than only lengths.
+- Last now produces a four-byte uninitialized __MERGED and LastBSSdata
+  at offset zero. Extra symbols and an empty .text still differ.
+- The most useful next step is macro compatibility for the NDK, including
+  shadowing built-in pseudo-ops. Add regression fixtures before changing
+  dispatch. Also test source diagnostics for malformed quoted includes
+  and fix symbol visibility. Keep this checkpoint factual and append
+  new evidence after each step.

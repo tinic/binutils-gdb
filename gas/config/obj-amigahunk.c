@@ -251,6 +251,45 @@ static void obj_amiga_section(int push) {
 	char const * name = obj_amiga_section_name();
 	if (name == NULL)
 		return;
+#ifdef TE_AMIGA
+	if (amiga_mot && *input_line_pointer == ',')
+	  {
+	    char *kind;
+	    char delim;
+	    flagword flags = SEC_ALLOC;
+	    segT seg;
+
+	    ++input_line_pointer;
+	    SKIP_WHITESPACE ();
+	    delim = get_symbol_name (&kind);
+	    if (strcasecmp (kind, "code") == 0)
+	      flags |= SEC_LOAD | SEC_RELOC | SEC_CODE;
+	    else if (strcasecmp (kind, "data") == 0)
+	      flags |= SEC_LOAD | SEC_RELOC | SEC_DATA;
+	    else if (strcasecmp (kind, "bss") != 0)
+	      {
+		as_bad (_("unsupported Amiga section type '%s'"), kind);
+		restore_line_pointer (delim);
+		ignore_rest_of_line ();
+		return;
+	      }
+	    restore_line_pointer (delim);
+	    demand_empty_rest_of_line ();
+	    seg = subseg_new (name, 0);
+	    if (seg_info (seg)->stab_seen)
+	      {
+		flagword mask = SEC_CODE | SEC_DATA | SEC_LOAD;
+		if ((bfd_section_flags (seg) & mask) != (flags & mask))
+		  as_bad (_("conflicting types for section '%s'"), name);
+		return;
+	      }
+	    if (!bfd_set_section_flags (seg, flags))
+	      as_bad (_("cannot set flags for section '%s'"), name);
+	    seg_info (seg)->bss = flags == SEC_ALLOC;
+	    seg_info (seg)->stab_seen = 1;
+	    return;
+	  }
+#endif
 	ignore_rest_of_line ();
 	--input_line_pointer;
 

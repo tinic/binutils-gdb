@@ -4,6 +4,13 @@
 
 #define TE_AMIGA 1
 
+/* Only the opt-in Amiga Motorola dialect accepts quoted MRI filenames.  */
+extern int amiga_mot;
+#define TC_MRI_QUOTED_INCLUDES amiga_mot
+#define TC_MRI_COMMA_SPACE amiga_mot
+extern void amiga_m68k_pop_insert (void);
+#define md_pop_insert() amiga_m68k_pop_insert ()
+
 #define LOCAL_LABELS_DOLLAR 1
 #define LOCAL_LABELS_FB 1
 

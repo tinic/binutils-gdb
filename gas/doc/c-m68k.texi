@@ -88,6 +88,19 @@ can.)  If you use this option, the references are only one word wide (16 bits).
 This may be useful if you want the object file to be as small as possible, and
 you know that the relevant symbols are always less than 17 bits away.
 
+@cindex @samp{--amiga-mot} option, M680x0
+@item --amiga-mot
+On AmigaOS, enable experimental Motorola source compatibility based
+on MRI mode.  @code{include} accepts single- and double-quoted names.
+@code{rsreset} clears the structure offset and @code{rsset} sets it.
+@code{rs.b}, @code{rs.w} and @code{rs.l} define absolute offsets
+and advance by the specified number of bytes, words and longwords.
+Use @code{ifd} and @code{ifnd} to test symbol definition.  Hunk sections
+accept @code{section name,code}, @code{section name,data} and
+@code{section name,bss}.
+@code{opt alink}, @code{opt debug} and @code{opt line} produce warnings
+and have no effect.  This mode is incomplete.
+
 @cindex @samp{--register-prefix-optional} option, M680x0
 @item --register-prefix-optional
 For some configurations, especially those where the compiler normally

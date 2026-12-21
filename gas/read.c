@@ -1512,6 +1512,10 @@ mri_comment_field (char *stopcp)
 
   for (s = input_line_pointer;
        ((!is_end_of_stmt (*s) && !is_whitespace (*s))
+#ifdef TC_MRI_COMMA_SPACE
+	|| (TC_MRI_COMMA_SPACE && is_whitespace (*s)
+	    && s > input_line_pointer && s[-1] == ',')
+#endif
 	|| inquote);
        s++)
     {
@@ -6642,6 +6646,28 @@ s_include (int arg ATTRIBUTE_UNUSED)
     {
       SKIP_WHITESPACE ();
       i = 0;
+#ifdef TC_MRI_QUOTED_INCLUDES
+      if (TC_MRI_QUOTED_INCLUDES
+	  && (*input_line_pointer == '\'' || *input_line_pointer == '"'))
+	{
+	  int quote = *input_line_pointer++;
+	  char *start = input_line_pointer;
+
+	  while (!is_end_of_stmt (*input_line_pointer)
+		 && *input_line_pointer != quote)
+	    ++input_line_pointer;
+	  if (*input_line_pointer != quote)
+	    {
+	      as_bad (_("unterminated quoted include filename"));
+	      ignore_rest_of_line ();
+	      return;
+	    }
+	  i = input_line_pointer - start;
+	  obstack_grow (&notes, start, i);
+	  ++input_line_pointer;
+	}
+      else
+#endif
       while (!is_end_of_stmt (*input_line_pointer)
 	     && !is_whitespace (*input_line_pointer))
 	{
