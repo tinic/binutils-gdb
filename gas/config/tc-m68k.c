@@ -6682,6 +6682,8 @@ amiga_m68k_pop_insert (void)
       {"data_f", obj_amiga_short_section, 7},
       {"bss_f", obj_amiga_short_section, 8},
       {"idnt", obj_amiga_module_name, 0},
+      {"equr", s_reg, 1},
+      {"xref", s_globl, 0},
       {"output", obj_amiga_module_name, 1},
       {"mc68000", amiga_machine, 68000},
       {"mc68010", amiga_machine, 68010},
@@ -6958,7 +6960,7 @@ opt_list_symbols (int arg ATTRIBUTE_UNUSED, int on)
 /* Handle the MRI REG pseudo-op.  */
 
 static void
-s_reg (int ignore ATTRIBUTE_UNUSED)
+s_reg (int single)
 {
   char *s;
   int c;
@@ -6981,6 +6983,7 @@ s_reg (int ignore ATTRIBUTE_UNUSED)
 
   s = input_line_pointer;
   while (ISALNUM (*input_line_pointer)
+	 || (single && *input_line_pointer == '_')
 #ifdef REGISTER_PREFIX
 	 || *input_line_pointer == REGISTER_PREFIX
 #endif
@@ -7003,7 +7006,21 @@ s_reg (int ignore ATTRIBUTE_UNUSED)
 
   *input_line_pointer = c;
 
-  if (rop.mode == REGLST)
+  /* EQUR aliases one register, including in addressing modes.  MRI
+     REG instead uses a complemented mask for MOVEM register lists.  */
+  if (single)
+    {
+      if (rop.mode != DREG && rop.mode != AREG && rop.mode != FPREG)
+	{
+	  as_bad (_("expected one register for EQUR"));
+	  if (flag_mri)
+	    mri_comment_end (stop, stopc);
+	  ignore_rest_of_line ();
+	  return;
+	}
+      mask = 0;
+    }
+  else if (rop.mode == REGLST)
     mask = rop.mask;
   else if (rop.mode == DREG)
     mask = 1 << (rop.reg - DATA0);
@@ -7028,7 +7045,7 @@ s_reg (int ignore ATTRIBUTE_UNUSED)
     }
 
   S_SET_SEGMENT (line_label, reg_section);
-  S_SET_VALUE (line_label, ~mask);
+  S_SET_VALUE (line_label, single ? (int) rop.reg : ~mask);
   symbol_set_frag (line_label, &zero_address_frag);
 
   if (flag_mri)

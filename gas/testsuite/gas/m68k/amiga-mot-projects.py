@@ -10,6 +10,14 @@ import subprocess
 
 
 def cases(project, root, cpu):
+    if project == "luett":
+        # Eight distinct object inputs (8l and 8d are shared) and two libraries.
+        for stem in ("luett", "luette"):
+            for suffix in ("", "n", "8f", "8p"):
+                yield f"src/{stem}{suffix}.asm", "68000", []
+        for name in ("luett8l", "luett8d"):
+            yield f"src/{name}.asm", "68000", []
+        return
     for path in sorted(root.rglob("*")):
         if not path.is_file() or ".git" in path.parts:
             continue
@@ -40,6 +48,8 @@ def probe(args, root, case):
     includes = [root, (root / name).parent]
     if args.project == "doomattack":
         includes.append(root / "plugins/Include")
+    elif args.project == "luett":
+        includes = [root / "include", root / "src"]
     if args.project == "devpac":
         source = folder / "probe.s"
         if any(c in name for c in '"\r\n'):
@@ -70,6 +80,8 @@ def probe(args, root, case):
             cmd = [args.reference, "-quiet", "-Fhunk"]
             if kind == "devpac":
                 cmd.append("-devpac")
+            elif args.project == "luett":
+                cmd.extend(["-wfail", "-x", "-kick1hunks"])
             elif args.project != "sample":
                 cmd.append("-phxass")
             if args.project in ("adoom", "doomattack"):
@@ -96,7 +108,7 @@ def probe(args, root, case):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("project", choices=["devpac", "adoom", "doomattack", "sample"])
+    p.add_argument("project", choices=["devpac", "adoom", "doomattack", "sample", "luett"])
     p.add_argument("--sample-cpu", default="68000")
     p.add_argument("--phx-opt", action="store_true",
                    help="enable optional instruction rewrites, including CCR changes")
@@ -113,7 +125,7 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     subdir = {"adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
-              "sample": "."}
+              "sample": ".", "luett": "."}
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()

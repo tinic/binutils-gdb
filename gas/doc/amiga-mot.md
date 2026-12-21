@@ -650,3 +650,34 @@ the branch option at the instruction instead of consulting the final
 source setting. ADoom matches 14/19 and DoomAttack matches 32/38 on
 all six properties. The 274 DevPac, 53 upstream and 32 Breathless
 comparisons, six links and VolamOS smoke tests still pass.
+
+### Register aliases and recipe-specific font objects
+
+EQUR now aliases a single register for instruction and address operands.
+REG remains a register mask. XREF symbols defined in the same source
+are exported. A final SUB byte is ignored in Amiga source files, with
+an embedded SUB preserved. All six cnvogelg/romdisk standalone probes
+now match every object comparison, including the included rnc_1.s
+fragment. Generic probes across the ten checkouts are at 27 shared
+successes out of 49 reference successes in 70 cases.
+
+Use the pinned checkouts in the [shortlist](amiga-mot-samples.md).
+
+```sh
+python "$t/amiga-mot-projects.py" sample "$AS" "$ROMDISK" out-rom --reference "$REF_AS" --ndk "$NDK"
+python "$t/amiga-mot-projects.py" luett "$AS" "$LUETT" out-font --reference "$REF_AS" --ndk "$NDK"
+python "$t/amiga-mot-compare.py" "$OBJDUMP" out-rom rom.json --project reference
+python "$t/amiga-mot-compare.py" "$OBJDUMP" out-font font.json --project reference
+```
+
+The luett profile follows the Makefile's include paths, -kick1hunks,
+-wfail and -x. All eight distinct object targets match. GAS also
+accepts both aggregate library inputs. Reference warning 86 on symbols
+declared external then defined becomes fatal under -wfail. Keep these
+two discrepancies and the generic missing-include failures visible.
+No font executable, driver link or hardware behavior was tested.
+
+ADoom stays at 14/19 matching objects, DoomAttack at 32/38. All 53
+upstream comparisons, 274 DevPac wrappers, 32 Breathless objects,
+six links and VolamOS fixtures passed. Investigate structure offsets
+in c2p_030.s and fall-through branches in r_engine.asm next.

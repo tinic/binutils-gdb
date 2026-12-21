@@ -75,6 +75,17 @@ def check(args, d):
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")
+    aliases = d / "aliases.s"
+    aliases.write_bytes(b" xref entry\nsrc_ptr equr a2\nptr equr src_ptr\n"
+                        b"result_reg equr d3\nentry move.l (ptr)+,result_reg\n"
+                        b" dc.b 'A\x1aB',0\n rts\n\x1a")
+    run(args.assembler, "--amiga-mot", "-o", obj, aliases)
+    dump = run(args.objdump, "-st", obj)
+    if ("261a411a 42004e75" not in dump
+            or not re.search(r"^00000000\s+g\s+CODE.* entry$", dump, re.M)):
+        raise ValueError(dump)
+    aliases.write_text("pair equr d0/d1\n nop\n")
+    run(args.assembler, "--amiga-mot", "-o", obj, aliases, expected=1)
     empty = d / "empty.s"
     empty.write_text(""" section offsets
  xdef exported

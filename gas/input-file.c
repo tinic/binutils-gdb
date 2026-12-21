@@ -224,6 +224,18 @@ input_file_get (char *buf, size_t buflen)
     return 0;
 
   size = fread (buf, sizeof (char), buflen, f_in);
+#ifdef TE_AMIGA
+  /* Some legacy text files end with SUB.  If it falls exactly on a
+     buffer boundary, look ahead so an embedded byte is never lost.  */
+  if (amiga_mot && size && buf[size - 1] == '\032')
+    {
+      int next = getc (f_in);
+      if (next != EOF)
+	ungetc (next, f_in);
+      else if (feof (f_in))
+	--size;
+    }
+#endif
   if (ferror (f_in))
     as_bad (_("can't read from %s: %s"), file_name, xstrerror (errno));
   return size;
