@@ -12,7 +12,12 @@ union amiga_frag_data
     unsigned char near_reg;
     bool relax_branches;
   } absolute;
-  struct symbol *subtract;
+  struct
+  {
+    struct symbol *subtract;
+    bool baserel;
+    bool source;
+  } displacement;
 };
 #define TC_FRAG_TYPE union amiga_frag_data
 #define SUB_SEGMENT_ALIGN(SEG, CHAIN)				\
@@ -27,10 +32,11 @@ extern void amiga_mot_finish_sections (void);
 
 /* Only the opt-in Amiga Motorola dialect accepts quoted MRI filenames.  */
 extern int amiga_mot;
+extern bool amiga_spaces;
 extern bool amiga_phx_opt;
 #define M68K_CAN_NOP_BRANCH(F) \
-  (amiga_phx_opt && (F)->fr_opcode && ((F)->fr_opcode[0] & 0xf0) == 0x60 \
-   && (F)->fr_opcode[0] != 0x61)
+  ((F)->fr_opcode && ((F)->fr_opcode[0] & 0xf0) == 0x60 \
+   && (F)->fr_opcode[0] != 0x61 && (F)->tc_frag_data.absolute.relax_branches)
 extern char *amiga_scope_label (char *, int);
 extern void amiga_incdir (int);
 #define TC_MRI_QUOTED_INCLUDES amiga_mot

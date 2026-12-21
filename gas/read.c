@@ -1559,6 +1559,10 @@ mri_comment_field (char *stopcp)
 	|| (TC_MRI_COMMA_SPACE && is_whitespace (*s)
 	    && s > input_line_pointer && s[-1] == ',')
 #endif
+#ifdef TE_AMIGA
+	|| (amiga_spaces && is_whitespace (*s)
+	    && !(s[1] == '*' && is_whitespace (s[2])))
+#endif
 	|| inquote);
        s++)
     {

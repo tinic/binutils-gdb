@@ -75,6 +75,38 @@ def check(args, d):
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")
+    forward = d / "forward.s"
+    forward.write_text(""" section text,code
+ near a4
+ xref ext
+ move.l d0,first(a4)
+ move.l first(a0),later(a3)
+ move.l first(a0),ext(a4)
+ move.l d1,ext(a4)
+first equ 0
+later equ 8
+""")
+    run(args.assembler, "--amiga-mot", "-m68030", "-l", "-o", obj, forward)
+    dump = run(args.objdump, "-sr", obj)
+    if ("28802750 00082950 00002941 00004e71" not in dump
+            or len(re.findall(r"^0000000[8c]\s+DREL16\s+ext$", dump, re.M)) != 2):
+        raise ValueError(dump)
+    addresses = d / "addresses.s"
+    addresses.write_text(""" section text,code
+ xref ext
+ movea.l #tgt,a0
+ move.l #tgt+2,a1
+ move.l #ext,a2
+ movea.l #tgt-2,a3
+tgt nop
+ rts
+""")
+    run(args.assembler, "--amiga-mot", "-m68030", "-o", obj, addresses)
+    dump = run(args.objdump, "-sr", obj)
+    if ("41fa0010 43fa000e 45f90000 000047fa" not in dump
+            or "00004e71 4e754e71" not in dump
+            or not re.search(r"^0000000a\s+RELOC32\s+ext$", dump, re.M)):
+        raise ValueError(dump)
     fields = d / "fields.s"
     fields.write_text(r"""offset set 0
 reserve macro
@@ -147,10 +179,12 @@ entry rts
  move.l d1,(a0)+ * Save register
  move.w d0,slot + 2
 slot dc.l 0
+ dc.l 1 | 2 | 16
 """)
     run(args.assembler, "--amiga-mot", "--amiga-spaces", "-o", obj, spaces)
     dump = run(args.objdump, "-sr", obj)
-    if ("700c20c1 33c00000 000c0000 00004e71" not in dump
+    if ("700c20c1 33c00000 000c0000 00000000" not in dump
+            or "0010 00134e71" not in dump
             or not re.search(r"^00000006\s+RELOC32\s+text$", dump, re.M)):
         raise ValueError(dump)
     absolute = d / "absolute.s"
@@ -196,6 +230,13 @@ distant move.l (4 + 2,a1),d0
     dump = run(args.objdump, "-s", obj)
     if "660000ca" not in dump or "20290006" not in dump:
         raise ValueError(dump)
+    branches.write_text(" beq.w nearby\n nop\nnearby rts\n")
+    for flags, expected in (([], "67000004 4e714e75"),
+                            (["--amiga-phx-branches"], "67024e71 4e754e71")):
+        run(args.assembler, "--amiga-mot", "-m68030", *flags, "-o", obj, branches)
+        dump = run(args.objdump, "-s", obj)
+        if expected not in dump:
+            raise ValueError(dump)
     unoptimized = d / "unoptimized.s"
     unoptimized.write_text(""" opt 0
  move.l #1,d0

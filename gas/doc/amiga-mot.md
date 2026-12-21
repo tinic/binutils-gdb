@@ -690,3 +690,15 @@ c2p_030.s and removes its missing operand warning. ADoom now matches
 15/19 on all six comparisons. DoomAttack remains at 32/38. The
 upstream, DevPac, Luett, generic sample, Breathless and VolamOS results
 are unchanged. Check local MOVEA.L immediates in amiga_music.s next.
+
+### Branches, addresses and forward fields
+
+PhxAss branch mode now relaxes word branches and handles branches to
+the following label, preserving calls. Local MOVEA.L symbol immediates
+use the LEA relaxation path. With -l, zero forward structure fields in
+MOVE operands can fold to register indirect. External A4 displacements
+retain DREL16. The spaces option also covers MRI data expressions.
+
+All 38 DoomAttack and 18 of 19 ADoom reference successes now match all
+six checks. c2p8_040_amlaukka.s has forward label differences used as
+MOVEA immediates. Other regression results are unchanged.
