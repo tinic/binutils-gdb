@@ -4,6 +4,7 @@
 import argparse
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import tempfile
 
@@ -16,7 +17,38 @@ def run(*cmd, expected=0):
     return p.stdout
 
 
+def compare_baseline(args, d):
+    """Compare default GNU and MRI fixtures, including negative tests."""
+    root = Path(__file__).resolve().parent.parent
+    obj = d / "baseline.o"
+    for mode in ("m68k", "mri"):
+        count = accepted = 0
+        for src in sorted((root / mode).glob("*.s")):
+            if src.name.startswith("amiga-mot"):
+                continue
+            desc = src.with_suffix(".d")
+            spec = desc.read_text(errors="replace") if desc.exists() else ""
+            options = re.search(r"^#as:[ \t]*(.*)$", spec, re.M)
+            flags = shlex.split(options[1]) if options else []
+            if mode == "mri" and "-M" not in flags:
+                flags.append("-M")
+            results = []
+            for binary in (args.baseline, args.assembler):
+                obj.unlink(missing_ok=True)
+                p = subprocess.run([binary.resolve(), *flags, "-o", obj, src.name],
+                                   cwd=src.parent, capture_output=True, timeout=15)
+                results.append((p.returncode, p.stdout, p.stderr,
+                                obj.read_bytes() if obj.exists() else None))
+            if results[0] != results[1] or p.returncode not in (0, 1):
+                raise ValueError(f"baseline mismatch for {src} {flags}")
+            count += 1
+            accepted += p.returncode == 0
+        print(f"{mode} baseline matched on {count} inputs ({accepted} accepted)")
+
+
 def check(args, d):
+    if args.baseline:
+        compare_baseline(args, d)
     here = Path(__file__).resolve().parent
     obj = d / "test.o"
     exe = d / "test.hunk"
@@ -43,6 +75,19 @@ def check(args, d):
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")
+    cpu = d / "cpu.s"
+    cpu.write_text(""" section text,code
+ dc.l __CPU
+ mc68040
+ dc.l __CPU
+ machine 68020
+ dc.l __CPU
+ blk.w 2,$abcd
+""")
+    run(args.assembler, "--amiga-mot", "-m68030", "-o", obj, cpu)
+    dump = run(args.objdump, "-s", obj)
+    if "000109be 000109c8 000109b4 abcdabcd" not in dump:
+        raise ValueError(dump)
     bss = d / "reserve.s"
     bss.write_text(""" section regs,bss
  org $1000
@@ -177,6 +222,7 @@ word2 ds.l 1
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", type=Path, help="unmodified upstream assembler")
     for name in ("assembler", "objdump", "ld", "volamos"):
         parser.add_argument(name, type=Path)
     with tempfile.TemporaryDirectory() as tmp:

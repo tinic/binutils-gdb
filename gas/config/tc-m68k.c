@@ -45,6 +45,7 @@ static bool amiga_optimize = true;
 bool amiga_phx_opt;
 static bool amiga_index_explicit;
 static bool amiga_tune_060;
+static symbolS *amiga_cpu_symbol;
 
 /* Relaxation appends fixups after earlier passes.  Restore source
    address order, grouping external references by first use so the
@@ -5165,8 +5166,11 @@ md_begin (void)
 	case m68080: cpu = 68080; break;
 	}
       if (cpu)
-	symbol_table_insert (symbol_create ("__CPU", absolute_section,
-					    &zero_address_frag, cpu));
+	{
+	  amiga_cpu_symbol = symbol_create ("__CPU", absolute_section,
+					    &zero_address_frag, cpu);
+	  symbol_table_insert (amiga_cpu_symbol);
+	}
     }
 #endif
 
@@ -6533,6 +6537,33 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
     do_align (power, NULL, 0, 0);
 }
 
+/* MACHINE and MC68xxx change the instruction set from this line on.
+   Keep a caller-supplied __CPU untouched.  */
+static void
+amiga_machine (int cpu)
+{
+  const struct m68k_cpu *arch;
+
+  if (!cpu)
+    {
+      offsetT n = get_absolute_expression ();
+      if (n >= 68000 && n <= 68080)
+	cpu = n;
+    }
+  demand_empty_rest_of_line ();
+  for (arch = m68k_archs; arch->name; ++arch)
+    if (cpu && atoi (arch->name) == cpu)
+      {
+	current_architecture = arch->arch;
+	control_regs = arch->control_regs;
+	amiga_tune_060 = cpu == 68060;
+	if (amiga_cpu_symbol)
+	  S_SET_VALUE (amiga_cpu_symbol, cpu);
+	return;
+      }
+  as_bad (_("unsupported Amiga processor"));
+}
+
 void
 amiga_m68k_pop_insert (void)
 {
@@ -6540,6 +6571,17 @@ amiga_m68k_pop_insert (void)
     {
       {"ifd", s_ifdef, 0},
       {"ifnd", s_ifdef, 1},
+      {"machine", amiga_machine, 0},
+      {"mc68000", amiga_machine, 68000},
+      {"mc68010", amiga_machine, 68010},
+      {"mc68020", amiga_machine, 68020},
+      {"mc68030", amiga_machine, 68030},
+      {"mc68040", amiga_machine, 68040},
+      {"mc68060", amiga_machine, 68060},
+      {"mc68080", amiga_machine, 68080},
+      {"blk.b", s_space, 1},
+      {"blk.w", s_space, 2},
+      {"blk.l", s_space, 4},
       {"near", amiga_near, 1},
       {"far", amiga_near, 0},
       {"cnop", amiga_cnop, 0},
