@@ -43,6 +43,19 @@ def check(args, d):
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")
+    bss = d / "reserve.s"
+    bss.write_text(""" section regs,bss
+ org $1000
+ xdef first,second
+first ds.l 1
+second ds.w 2
+""")
+    run(args.assembler, "--amiga-mot", "-o", obj, bss)
+    dump = run(args.objdump, "-ht", obj)
+    if (".text" in dump or not re.search(r"regs\s+00000008", dump)
+            or not re.search(r"^00001004\s+g\s+\*ABS\*.* second$", dump, re.M)):
+        raise ValueError(dump)
+    print("BSS-only layout and absolute ORG reservations passed")
     quotes = d / "quotes.s"
     quotes.write_text("""\
  section .text,code

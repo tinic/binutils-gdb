@@ -18,6 +18,8 @@ union amiga_frag_data
 #define HANDLE_ALIGN(SEC, FRAG) amiga_mot_handle_align (FRAG)
 struct frag;
 extern void amiga_mot_handle_align (struct frag *);
+#define tc_frob_file_after_relocs() amiga_mot_finish_sections ()
+extern void amiga_mot_finish_sections (void);
 
 /* Only the opt-in Amiga Motorola dialect accepts quoted MRI filenames.  */
 extern int amiga_mot;

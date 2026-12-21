@@ -418,3 +418,17 @@ escape processing. Unknown escapes warn in this mode. In a probe
 the reference emitted the previous byte twice for an unknown escape,
 then the unknown letter. This is not a general guarantee about escapes
 at the beginning of a string. Debug output and runtime remain separate.
+
+### All six object comparisons pass
+
+Last now drops unused implicit sections. A BSS-only probe also checks
+that the first real Hunk receives exported absolute symbols. ORG
+followed by DS now preserves both absolute values and BSS reservations.
+The CUSTOM section in TMapMain has size 4. All six measured properties
+match on all 32 local reference objects. This does not cover local
+symbols, debug hunks, full-file identity, other assemblers or hardware.
+
+Repeatability matters. In the initial GNU ld script with __MERGED
+inside .bss, repeated links of identical input, including reference
+objects, produced differing bytes in the data Hunk. Do not distribute
+those earlier outputs or treat their matching lengths as proof.

@@ -46,6 +46,52 @@ bool amiga_phx_opt;
 static bool amiga_index_explicit;
 static bool amiga_tune_060;
 
+static bool
+amiga_unused_section (asection *candidate)
+{
+  if (candidate->size || candidate->reloc_count)
+    return false;
+  for (unsigned int i = 0; i < bfd_get_symcount (stdoutput); i++)
+    if (stdoutput->outsymbols[i]->section == candidate)
+      return false;
+  for (asection *s = stdoutput->sections; s; s = s->next)
+    for (unsigned int i = 0; i < s->reloc_count; ++i)
+      {
+	arelent *r = s->orelocation[i];
+	if (r->sym_ptr_ptr && *r->sym_ptr_ptr
+	    && (*r->sym_ptr_ptr)->section == candidate)
+	  return false;
+      }
+  return true;
+}
+
+/* The Hunk writer places absolute symbols in section zero.  Skip empty
+   implicit sections before the first real Hunk, retaining referenced
+   sections and keeping an anchor for a file with no allocated data.  */
+void
+amiga_mot_finish_sections (void)
+{
+  unsigned int index = 0;
+  asection *s;
+
+  if (!amiga_mot || text_section->size)
+    return;
+  for (s = stdoutput->sections; s; s = s->next)
+    if ((s->flags & SEC_ALLOC) && s->size)
+      break;
+  if (!s)
+    return;
+  while ((s = stdoutput->sections) != NULL
+	 && (s == text_section || s == data_section || s == bss_section)
+	 && amiga_unused_section (s))
+    {
+      bfd_section_list_remove (stdoutput, s);
+      stdoutput->section_count--;
+    }
+  for (s = stdoutput->sections; s; s = s->next)
+    s->index = index++;
+}
+
 /* Hunk code ends on a longword boundary.  Only a two-byte tail is
    filled with a NOP.  Odd tails are zero-filled.  */
 void

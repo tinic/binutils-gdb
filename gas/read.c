@@ -185,6 +185,9 @@ symbolS *mri_common_symbol;
    dc.b, ds.b, or dcb.b.  This variable is set to 1 if an alignment
    may be needed.  */
 static int mri_pending_align;
+#ifdef TE_AMIGA
+static segT amiga_org_bss;
+#endif
 #ifndef TC_MRI_AUTO_ALIGN
 #define TC_MRI_AUTO_ALIGN 1
 #endif
@@ -3083,10 +3086,13 @@ s_org (int ignore ATTRIBUTE_UNUSED)
      means to create an absolute section at a given address.  We can't
      support that--use a linker script instead.  */
 #ifdef TE_AMIGA
-  if (amiga_mot && !seg_not_empty_p (now_seg)
+  if (amiga_mot && now_seg != absolute_section
+      && seg_info (now_seg)->bss && !seg_not_empty_p (now_seg)
       && !(bfd_section_flags (now_seg) & (SEC_CODE | SEC_LOAD)))
     {
+      segT bss = now_seg;
       s_struct (0);
+      amiga_org_bss = bss;
       return;
     }
 #endif
@@ -3687,6 +3693,16 @@ s_space (int mult)
 	    {
 	      if (val.X_op != O_constant || val.X_add_number != 0)
 		as_warn (_("ignoring fill value in absolute section"));
+#ifdef TE_AMIGA
+	      /* An ORG in a Hunk BSS changes symbol values, but DS
+		 still reserves the requested number of bytes there.  */
+	      if (amiga_mot && amiga_org_bss && !need_pass_2)
+		{
+		  subseg_set (amiga_org_bss, 0);
+		  *frag_var (rs_fill, 1, 1, 0, NULL, total, NULL) = 0;
+		  subseg_set (absolute_section, 0);
+		}
+#endif
 	      abs_section_offset += total;
 	      goto getout;
 	    }
@@ -4024,6 +4040,10 @@ s_struct (int ignore ATTRIBUTE_UNUSED)
 {
   char *stop = NULL;
   char stopc = 0;
+
+#ifdef TE_AMIGA
+  amiga_org_bss = NULL;
+#endif
 
   if (flag_mri)
     stop = mri_comment_field (&stopc);
