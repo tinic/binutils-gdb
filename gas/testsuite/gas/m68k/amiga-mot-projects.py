@@ -58,6 +58,8 @@ def probe(args, root, case):
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
             if args.project in ("adoom", "doomattack"):
                 cmd.append("--amiga-phx-branches")
+            if args.project == "doomattack":
+                cmd.append("--amiga-spaces")
             if args.phx_opt:
                 cmd.append("--amiga-phx-opt")
             for item in defines:

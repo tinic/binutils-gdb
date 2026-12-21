@@ -75,6 +75,33 @@ def check(args, d):
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")
+    spaces = d / "spaces.s"
+    spaces.write_text(""" section text,code
+ move.l #3*4,d0
+ move.l d1,(a0)+ * Save register
+ move.w d0,slot + 2
+slot dc.l 0
+""")
+    run(args.assembler, "--amiga-mot", "--amiga-spaces", "-o", obj, spaces)
+    dump = run(args.objdump, "-sr", obj)
+    if ("700c20c1 33c00000 000c0000 00004e71" not in dump
+            or not re.search(r"^00000006\s+RELOC32\s+text$", dump, re.M)):
+        raise ValueError(dump)
+    absolute = d / "absolute.s"
+    absolute.write_text(""" opt 0
+ lea target,a0
+ move.l 4,d0
+ move.l 0(a2),d1
+ move.l d2,0(a1)
+target bra.s done
+ nop
+done rts
+""")
+    run(args.assembler, "--amiga-mot", "--amiga-phx-branches", "-o", obj, absolute)
+    dump = run(args.objdump, "-s", obj)
+    if ("41f90000 00142039 00000004 222a0000" not in dump
+            or "23420000 60000004 4e714e75" not in dump):
+        raise ValueError(dump)
     restore = d / "restore.s"
     restore.write_text(""" movem.l a6,-(sp)
  movem.l (sp)+,a6

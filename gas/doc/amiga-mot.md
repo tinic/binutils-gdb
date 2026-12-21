@@ -626,3 +626,15 @@ explicit --amiga-phx-opt for this rewrite. All six object comparisons
 now match on 13/19 ADoom and 25/38 DoomAttack inputs. Reusing the same
 section name for two different types remains unsupported. The baseline,
 DevPac, Breathless and VolamOS checks still pass.
+
+### Spaced operands and OPT 0 addressing
+
+The DoomAttack driver pairs vasm -spaces with --amiga-spaces. This
+keeps spaces in instruction operands, including the addend in a
+reference like slot + 2, and handles trailing whitespace and spaced
+asterisk comments. This switch does not change macro or directive
+parsing. OPT 0 keeps unsized absolute addresses long, retains zero
+displacements and emits word branches for Bcc.S and Bcc.B as observed
+in PhxAss mode. All 38 DoomAttack relocation target sets match and
+30 objects match on all six checks. ADoom stays at 13/19. All baseline,
+Breathless, DevPac and VolamOS checks passed.

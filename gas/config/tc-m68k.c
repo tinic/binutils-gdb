@@ -43,6 +43,7 @@ static enum m68k_register amiga_near_reg;
 static bool amiga_relax_branches;
 static bool amiga_optimize = true;
 static bool amiga_opt_zero;
+static bool amiga_spaces;
 bool amiga_phx_opt;
 static bool amiga_index_explicit;
 static bool amiga_tune_060;
@@ -3039,7 +3040,8 @@ m68k_ip (char *instring)
 
 	      nextword = get_num (&opP->disp, 90);
 #ifdef TE_AMIGA
-	      if (amiga_phx_opt && s[1] == 'd' && the_ins.nfrag == 0
+	      if (amiga_phx_opt && !amiga_opt_zero
+		  && s[1] == 'd' && the_ins.nfrag == 0
 		  && opP->reg >= ADDR0 && opP->reg <= ADDR7
 		  && opP->disp.size == SIZE_UNSPEC
 		  && op (&opP->disp) == O_subtract && offs (&opP->disp) == 0)
@@ -3061,6 +3063,9 @@ m68k_ip (char *instring)
 		 mode 2 addressing to reduce the instruction size by a
 		 word.  */
 	      if (! isvar (&opP->disp)
+#ifdef TE_AMIGA
+		  && !amiga_opt_zero
+#endif
 		  && (nextword == 0)
 		  && (opP->disp.size == SIZE_UNSPEC)
 		  && (opP->reg >= ADDR0)
@@ -3418,6 +3423,10 @@ m68k_ip (char *instring)
 
 	    case ABSL:
 	      nextword = get_num (&opP->disp, 90);
+#ifdef TE_AMIGA
+	      if (amiga_opt_zero && opP->disp.size == SIZE_UNSPEC)
+		opP->disp.size = SIZE_LONG;
+#endif
 	      switch (opP->disp.size)
 		{
 		default:
@@ -3577,6 +3586,9 @@ m68k_ip (char *instring)
 	    {
 	    case 'B':
 #ifdef TE_AMIGA
+	      /* PhxAss OPT 0 uses word displacements even for .S/.B.  */
+	      if (amiga_opt_zero && (the_ins.opcode[0] & 0xf000) == 0x6000)
+		goto amiga_word_branch;
 	      if (amiga_relax_branches && adds (&opP->disp)
 		  && !subs (&opP->disp))
 		{
@@ -3589,6 +3601,7 @@ m68k_ip (char *instring)
 	      break;
 	    case 'W':
 #ifdef TE_AMIGA
+	    amiga_word_branch:
 	      if (amiga_phx_opt && !amiga_opt_zero
 		  && (the_ins.opcode[0] & 0xf000) == 0x6000
 		  && adds (&opP->disp) && !subs (&opP->disp))
@@ -4883,6 +4896,18 @@ md_assemble (char *str)
 	  if (is_whitespace (*s) && ! inquote)
 	    {
 #ifdef TE_AMIGA
+	      if (amiga_spaces && fields == 1 && !depth)
+		{
+		  char *next = s + 1;
+		  while (is_whitespace (*next))
+		    ++next;
+		  if (!*next || (*next == '*' && is_whitespace (next[1])))
+		    {
+		      *s = '\0';
+		      break;
+		    }
+		  continue;
+		}
 	      if (amiga_mot && (depth || (s > str && s[-1] == ',')))
 		continue;
 #endif
@@ -5177,6 +5202,8 @@ md_begin (void)
     as_fatal (_("--amiga-phx-opt requires --amiga-mot"));
   if (amiga_relax_branches && !amiga_mot)
     as_fatal (_("--amiga-phx-branches requires --amiga-mot"));
+  if (amiga_spaces && !amiga_mot)
+    as_fatal (_("--amiga-spaces requires --amiga-mot"));
   if (amiga_mot && !amiga_index_explicit)
     m68k_index_width_default = SIZE_WORD;
   amiga_tune_060 = cpu_of_arch (current_architecture) == m68060;
@@ -8466,6 +8493,8 @@ const struct option md_longopts[] = {
   {"amiga-phx-opt", no_argument, NULL, OPTION_AMIGA_PHX_OPT},
 #define OPTION_AMIGA_PHX_BRANCHES (OPTION_MD_BASE + 11)
   {"amiga-phx-branches", no_argument, NULL, OPTION_AMIGA_PHX_BRANCHES},
+#define OPTION_AMIGA_SPACES (OPTION_MD_BASE + 12)
+  {"amiga-spaces", no_argument, NULL, OPTION_AMIGA_SPACES},
 #endif
   {NULL, no_argument, NULL, 0}
 };
@@ -8491,6 +8520,9 @@ md_parse_option (int c, const char *arg)
       break;
     case OPTION_AMIGA_PHX_BRANCHES:
       amiga_relax_branches = true;
+      break;
+    case OPTION_AMIGA_SPACES:
+      amiga_spaces = true;
       break;
 #endif
     case 'l':			/* -l means keep external to 2 bit offset
@@ -8676,6 +8708,7 @@ md_show_usage (FILE *stream)
   fprintf (stream, _("--amiga-sdreg=N\t\tset initial small data register A0 to A7\n"));
   fprintf (stream, _("--amiga-phx-opt\t\tlegacy optimizations that may change flags\n"));
   fprintf (stream, _("--amiga-phx-branches\tallow explicit short branches to grow\n"));
+  fprintf (stream, _("--amiga-spaces\t\tallow spaces in instruction operands\n"));
 #endif
 
   /* Get the canonical name for the default target CPU.  */
