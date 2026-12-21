@@ -62,6 +62,13 @@ message	macro
 	dc.b	\1
 	endm
 	message	"A B!"
+	near	a3
+	pea	slot
+	move.l	slot.w(a3,d0.w*4),d1
+	far
+	pea	slot
+	section __MERGED,bss
+slot	ds.l	1
 	section constants,bss
 	org	$dff000
 	xdef	custom

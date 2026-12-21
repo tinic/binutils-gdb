@@ -818,6 +818,9 @@ static void m68k_init_arch (void);
 #define PCREL1632	7	/* 16-bit or 32-bit PC-relative.  */
 #define PCINDEX		8	/* PC + displacement + index. */
 #define ABSTOPCREL	9	/* Absolute relax down to 16-bit PC-relative.  */
+#ifdef TE_AMIGA
+#define ABSTOSD		11	/* Absolute to small data displacement.  */
+#endif
 
 /* This relaxation is required for branches where there is no long
    branch and we are in pcrel mode.  We generate a bne/beq pair.  */
@@ -891,6 +894,12 @@ relax_typeS md_relax_table[] =
   { 32767, -32768,  2, TAB (BRANCHBWPL, LONG) },
   {     0,	0,  10, 0 },
   {     1,	1,  0, 0 },
+#ifdef TE_AMIGA
+  { 0, 0, 0, 0 },
+  { 0, 0, 2, 0 },		/* ABSTOSD is always a word.  */
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
+#endif
 };
 
 /* These are the machine dependent pseudo-ops.  These are included so
@@ -2802,6 +2811,11 @@ m68k_ip (char *instring)
 	    case BASE:
 	      nextword = 0;
 	      baseo = get_num (&opP->disp, 90);
+#ifdef TE_AMIGA
+	      if (amiga_mot && amiga_near_reg && opP->reg == amiga_near_reg
+		  && isvar (&opP->disp))
+		opP->disp.baserel = 1;
+#endif
 	      if (opP->mode == POST || opP->mode == PRE)
 		outro = get_num (&opP->odisp, 90);
 	      /* Figure out the `addressing mode'.
@@ -4673,6 +4687,13 @@ md_assemble (char *str)
 			      the_ins.reloc[m].baserel);
 	  fixP->fx_pcrel_adjust = the_ins.reloc[m].pcrel_fix;
 	}
+#ifdef TE_AMIGA
+      if (the_ins.fragb[n].fragty == TAB (ABSTOPCREL, SZ_UNDEF))
+	{
+	  frag_grow (FRAG_VAR_SIZE);
+	  frag_now->tc_frag_data = amiga_near_reg;
+	}
+#endif
       (void) frag_var (rs_machine_dependent, FRAG_VAR_SIZE, 0,
 		       the_ins.fragb[n].fragty,
 		       the_ins.fragb[n].fadd, the_ins.fragb[n].foff, to_beg_P);
@@ -5434,6 +5455,16 @@ md_convert_frag_1 (fragS *fragP)
       fixP->fx_pcrel_adjust = 2;
       fragP->fr_fix += 4;
       break;
+#ifdef TE_AMIGA
+    case TAB (ABSTOSD, SHORT):
+      gas_assert ((fragP->fr_opcode[1] & 0x3f) == 0x3a);
+      fragP->fr_opcode[1] = ((fragP->fr_opcode[1] & ~0x3f)
+			     | (0x28 + fragP->tc_frag_data - ADDR0));
+      fixP = fix_new (fragP, fragP->fr_fix, 2, fragP->fr_symbol,
+		      fragP->fr_offset, 0, BFD_RELOC_NONE, 1);
+      fragP->fr_fix += 2;
+      break;
+#endif
     case TAB (ABSTOPCREL, SHORT):
       fixP = fix_new (fragP, fragP->fr_fix, 2, fragP->fr_symbol,
 		      fragP->fr_offset, 1, RELAX_RELOC_PC16, 0);
@@ -5548,6 +5579,15 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 
     case TAB (ABSTOPCREL, SZ_UNDEF):
       {
+#ifdef TE_AMIGA
+	if (amiga_mot && fragP->tc_frag_data
+	    && !strcmp (segment_name (S_GET_SEGMENT (fragP->fr_symbol)),
+			"__MERGED"))
+	  {
+	    fragP->fr_subtype = TAB (ABSTOSD, SHORT);
+	    break;
+	  }
+#endif
 	if ((S_GET_SEGMENT (fragP->fr_symbol) == segment
 	     && relaxable_symbol (fragP->fr_symbol)))
 	  {

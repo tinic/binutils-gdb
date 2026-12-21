@@ -30,9 +30,13 @@ def check(args, d):
                                         for regex, s in zip(lines, actual)):
         raise ValueError(f"unexpected fixture bytes\n{dump}")
     relocs = run(args.objdump, "-r", obj)
-    for offset, kind in (("00000022", "DREL16"), ("00000028", "RELOC32")):
-        if not re.search(rf"^{offset}\s+{kind}\s+external\s*$", relocs, re.M):
-            raise ValueError(relocs)
+    expected = [("00000022", "DREL16", "external"),
+                ("00000028", "RELOC32", "external"),
+                ("000000d2", "DREL16", "__MERGED"),
+                ("000000d8", "DREL16", "__MERGED"),
+                ("000000dc", "RELOC32", "__MERGED")]
+    if sorted(re.findall(r"^(\w{8})\s+(\S+)\s+(\S+)", relocs, re.M)) != expected:
+        raise ValueError(relocs)
     symbols = run(args.objdump, "-t", obj)
     if ("field1" in symbols or "bit1" in symbols
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):

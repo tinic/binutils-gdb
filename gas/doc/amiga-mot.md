@@ -331,3 +331,27 @@ ___a4_init2 in BSS, eight bytes after the data base in this example.
 That caused DREL16 overflow. The test script deliberately puts both
 symbols in data. The corpus link uses a separate BSS layout with zero
 initialized data. Neither test proves a hardware application will run.
+
+### Object comparison checkpoint
+
+Use the existing GAS -l flag for short references in this corpus.
+Indexed operands now honor NEAR, and relaxable absolute references
+into __MERGED retain the register in effect at the point of use.
+The fixture checks forward references to a BSS symbol under A3
+and again after FAR. All 32 assemblies and six links passed.
+
+```sh
+python gas/testsuite/gas/m68k/amiga-mot-compare.py \
+  m68k-amigaos-objdump CORPUS REFERENCE NEW-REPORT.json
+```
+
+Use a new report path. The default reference directory should contain
+24 base objects named by module, including Music.o. With --all-variants
+provide 32 objects with the same prefixed names as the corpus driver.
+The comparison returns nonzero when selected properties differ. A
+self-comparison passed all six checks for 32 objects. Against the local
+base references, 24 match exported names and relocation counts by
+section, type and target. Nine match export values, seven match section
+headers, six match relocation offsets, and two match section contents.
+Text is 252 bytes larger overall. The tool does not compare debug
+records or validate execution. A matching text length is insufficient.

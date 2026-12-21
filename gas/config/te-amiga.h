@@ -3,6 +3,8 @@
  */
 
 #define TE_AMIGA 1
+/* Preserve the small data register across forward references and FAR.  */
+#define TC_FRAG_TYPE unsigned char
 
 /* Only the opt-in Amiga Motorola dialect accepts quoted MRI filenames.  */
 extern int amiga_mot;
