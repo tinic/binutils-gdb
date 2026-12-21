@@ -137,7 +137,7 @@ amiga_unused_section (asection *candidate)
 }
 
 /* The Hunk writer places absolute symbols in section zero.  Skip empty
-   implicit sections before the first real Hunk, retaining referenced
+   sections before the first real Hunk, retaining referenced
    sections and keeping an anchor for a file with no allocated data.  */
 void
 amiga_mot_finish_sections (void)
@@ -156,7 +156,6 @@ amiga_mot_finish_sections (void)
       if (!seg_info (text_section)->stab_seen
 	  && !bfd_get_section_by_name (stdoutput, "CODE"))
 	bfd_rename_section (text_section, "CODE");
-      return;
     }
   for (s = stdoutput->sections; s; s = s->next)
     if ((s->flags & SEC_ALLOC) && s->size)
@@ -164,7 +163,7 @@ amiga_mot_finish_sections (void)
   if (!s)
     return;
   while ((s = stdoutput->sections) != NULL
-	 && (s == text_section || s == data_section || s == bss_section)
+	 && (s->flags & SEC_ALLOC)
 	 && amiga_unused_section (s))
     {
       bfd_section_list_remove (stdoutput, s);
@@ -1686,6 +1685,15 @@ amiga_select_encoding (const char *mnemonic)
 	case 0x0c00: base = 0xb000; break;
 	default: return;
 	}
+      if (amiga_optimize && base == 0xb000 && !the_ins.nrel
+	  && the_ins.operands[0].disp.exp.X_op == O_constant
+	  && the_ins.operands[0].disp.exp.X_add_number == 0)
+	{
+	  /* TST produces the same flags as subtracting zero.  */
+	  the_ins.opcode[0] = 0x4a00 | (op & 0xc7);
+	  the_ins.numo = 1;
+	  return;
+	}
       if (TOLOWER (mnemonic[base == 0x8000 ? 2 : 3]) != 'i')
 	the_ins.opcode[0] = base | ((op & 7) << 9) | (op & 0xc0) | 0x3c;
       return;
@@ -1702,6 +1710,16 @@ amiga_select_encoding (const char *mnemonic)
     }
   if (the_ins.nrel)
     return;
+  /* MOVEA.W and CMPA.W sign extend the immediate to 32 bits.  */
+  if (((op & 0xf1ff) == 0x207c || (op & 0xf1ff) == 0xb1fc)
+      && the_ins.numo == 3
+      && the_ins.opcode[1] == (the_ins.opcode[2] < 0 ? -1 : 0))
+    {
+      op ^= (op & 0x8000) ? 0x0100 : 0x1000;
+      the_ins.opcode[0] = op;
+      the_ins.opcode[1] = the_ins.opcode[2];
+      the_ins.numo = 2;
+    }
   amiga_phx_encoding (op);
   if ((op & 0xf1ff) == (0x41e8 | reg) && the_ins.numo == 2
       && the_ins.opcode[1] && the_ins.opcode[1] >= -8 && the_ins.opcode[1] <= 8)
@@ -5120,7 +5138,9 @@ md_assemble (char *str)
       if (the_ins.fragb[n].fragty == TAB (ABSTOPCREL, SZ_UNDEF))
 	{
 	  frag_grow (FRAG_VAR_SIZE);
-	  frag_now->tc_frag_data.near_reg = amiga_near_reg;
+	  frag_now->tc_frag_data.absolute.near_reg = amiga_near_reg;
+	  frag_now->tc_frag_data.absolute.relax_branches
+	    = amiga_phx_opt || amiga_relax_branches;
 	}
       else if (the_ins.fragb[n].fragty == TAB (AMIGA_DISP, SHORT))
 	frag_now->tc_frag_data.subtract = subs (&the_ins.operands[1].disp);
@@ -5922,7 +5942,7 @@ md_convert_frag_1 (fragS *fragP)
     case TAB (ABSTOSD, SHORT):
       gas_assert ((fragP->fr_opcode[1] & 0x3f) == 0x3a);
       fragP->fr_opcode[1] = ((fragP->fr_opcode[1] & ~0x3f)
-			     | (0x28 + fragP->tc_frag_data.near_reg - ADDR0));
+			     | (0x28 + fragP->tc_frag_data.absolute.near_reg - ADDR0));
       fixP = fix_new (fragP, fragP->fr_fix, 2, fragP->fr_symbol,
 		      fragP->fr_offset, 0, BFD_RELOC_NONE, 1);
       fragP->fr_fix += 2;
@@ -6064,7 +6084,7 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
     case TAB (ABSTOPCREL, SZ_UNDEF):
       {
 #ifdef TE_AMIGA
-	if (amiga_mot && fragP->tc_frag_data.near_reg
+	if (amiga_mot && fragP->tc_frag_data.absolute.near_reg
 	    && !strcmp (segment_name (S_GET_SEGMENT (fragP->fr_symbol)),
 			"__MERGED"))
 	  {
@@ -6078,7 +6098,8 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 #ifdef TE_AMIGA
 	    /* Absolute local JMP/JSR can use BRA/BSR.  Explicit PC
 	       addressing has its own fragment type and stays intact.  */
-	    if (amiga_phx_opt && (unsigned char) fragP->fr_opcode[0] == 0x4e
+	    if (fragP->tc_frag_data.absolute.relax_branches
+		&& (unsigned char) fragP->fr_opcode[0] == 0x4e
 		&& ((unsigned char) fragP->fr_opcode[1] == 0xba
 		    || (unsigned char) fragP->fr_opcode[1] == 0xfa)
 		&& HAVE_LONG_BRANCH (current_architecture))

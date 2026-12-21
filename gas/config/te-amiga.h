@@ -7,7 +7,11 @@
 struct symbol;
 union amiga_frag_data
 {
-  unsigned char near_reg;
+  struct
+  {
+    unsigned char near_reg;
+    bool relax_branches;
+  } absolute;
   struct symbol *subtract;
 };
 #define TC_FRAG_TYPE union amiga_frag_data

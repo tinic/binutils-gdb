@@ -281,6 +281,18 @@ amiga_select_section (const char *name, flagword flags, int memory)
 	as_bad (_("conflicting types for section '%s'"), name);
       return;
     }
+  /* Move a GNU placeholder only if a later section already has
+     material.  Preserve the first hunk for absolute exports.  */
+  if ((seg == text_section || seg == data_section || seg == bss_section)
+      && !seg_not_empty_p (seg))
+    for (segT next = seg->next; next; next = next->next)
+      if (seg_info (next)
+	  && (seg_info (next)->stab_seen || seg_not_empty_p (next)))
+	{
+	  bfd_section_list_remove (stdoutput, seg);
+	  bfd_section_list_append (stdoutput, seg);
+	  break;
+	}
   if (!bfd_set_section_flags (seg, flags))
     as_bad (_("cannot set flags for section '%s'"), name);
   if (memory != MEMF_ANY)

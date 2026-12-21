@@ -75,6 +75,47 @@ def check(args, d):
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")
+    empty = d / "empty.s"
+    empty.write_text(""" section offsets
+ xdef exported
+exported equ -30
+ section .text,code
+ nop
+""")
+    run(args.assembler, "--amiga-mot", "-o", obj, empty)
+    dump = run(args.objdump, "-t", obj)
+    if not re.search(r"^ffffffe2\s+g\s+\*ABS\*.* exported$", dump, re.M):
+        raise ValueError(dump)
+    data_first = d / "data-first.s"
+    data_first.write_text(""" section .data,data
+ dc.l entry
+ section .text,code
+entry rts
+""")
+    run(args.assembler, "--amiga-mot", "-o", obj, data_first)
+    dump = run(args.objdump, "-hr", obj)
+    if (not re.search(r"^\s*0\s+\.data\s+00000004", dump, re.M)
+            or not re.search(r"^\s*1\s+\.text\s+00000004", dump, re.M)
+            or not re.search(r"^00000000\s+RELOC32\s+\.text$", dump, re.M)):
+        raise ValueError(dump)
+    constants = d / "constants.s"
+    constants.write_text(""" cmpa.l #256,a1
+ cmp.l #-1,a2
+ cmpa.l #32768,a3
+ cmp.l #0,d0
+ cmpi.w #0,d1
+ cmp.b #0,d2
+ cmp.l #0,a0
+ movea.l #464,a1
+ move.l #0,a2
+ move.l #-2,a3
+""")
+    for cpu, tail in (("68000", "4a414a02 b0fc0000 327c01d0 95ca367c"),
+                      ("68030", "4a414a02 4a88327c 01d095ca 367cfffe")):
+        run(args.assembler, "--amiga-mot", "-m" + cpu, "-o", obj, constants)
+        dump = run(args.objdump, "-s", obj)
+        if "b2fc0100 b4fcffff b7fc0000 80004a80" not in dump or tail not in dump:
+            raise ValueError(dump)
     spaces = d / "spaces.s"
     spaces.write_text(""" section text,code
  move.l #3*4,d0

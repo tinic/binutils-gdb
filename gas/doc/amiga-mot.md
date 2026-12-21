@@ -638,3 +638,15 @@ displacements and emits word branches for Bcc.S and Bcc.B as observed
 in PhxAss mode. All 38 DoomAttack relocation target sets match and
 30 objects match on all six checks. ADoom stays at 13/19. All baseline,
 Breathless, DevPac and VolamOS checks passed.
+
+### Section ordering and immediate widths
+
+Preallocated sections now follow first use when a later section is
+already populated. Empty unreferenced leading hunks no longer hide
+absolute exports. Regression fixtures cover data before text with a
+relocation, an empty LVO section, signed word limits for MOVEA and
+CMPA, and compare-to-zero conversions. Local jump relaxation records
+the branch option at the instruction instead of consulting the final
+source setting. ADoom matches 14/19 and DoomAttack matches 32/38 on
+all six properties. The 274 DevPac, 53 upstream and 32 Breathless
+comparisons, six links and VolamOS smoke tests still pass.
