@@ -4871,13 +4871,16 @@ md_assemble (char *str)
       int fields = 0;
       int infield = 0;
       int inquote = 0;
+#ifdef TE_AMIGA
+      unsigned int depth = 0;
+#endif
 
       for (s = str; *s != '\0'; s++)
 	{
 	  if (is_whitespace (*s) && ! inquote)
 	    {
 #ifdef TE_AMIGA
-	      if (amiga_mot && s > str && s[-1] == ',')
+	      if (amiga_mot && (depth || (s > str && s[-1] == ',')))
 		continue;
 #endif
 	      if (infield)
@@ -4898,6 +4901,10 @@ md_assemble (char *str)
 #ifdef TE_AMIGA
 	      if (amiga_mot)
 		{
+		  if (!inquote && *s == '(')
+		    ++depth;
+		  else if (!inquote && *s == ')' && depth)
+		    --depth;
 		  if (*s == inquote)
 		    inquote = 0;
 		  else if (!inquote && (*s == '\'' || *s == '"'))
@@ -5165,6 +5172,8 @@ md_begin (void)
 #ifdef TE_AMIGA
   if (amiga_phx_opt && !amiga_mot)
     as_fatal (_("--amiga-phx-opt requires --amiga-mot"));
+  if (amiga_relax_branches && !amiga_mot)
+    as_fatal (_("--amiga-phx-branches requires --amiga-mot"));
   if (amiga_mot && !amiga_index_explicit)
     m68k_index_width_default = SIZE_WORD;
   amiga_tune_060 = cpu_of_arch (current_architecture) == m68060;
@@ -6621,7 +6630,8 @@ amiga_m68k_pop_insert (void)
       {"code_f", obj_amiga_short_section, 6},
       {"data_f", obj_amiga_short_section, 7},
       {"bss_f", obj_amiga_short_section, 8},
-      {"idnt", obj_amiga_idnt, 0},
+      {"idnt", obj_amiga_module_name, 0},
+      {"output", obj_amiga_module_name, 1},
       {"mc68000", amiga_machine, 68000},
       {"mc68010", amiga_machine, 68010},
       {"mc68020", amiga_machine, 68020},
@@ -8451,6 +8461,8 @@ const struct option md_longopts[] = {
   {"amiga-sdreg", required_argument, NULL, OPTION_AMIGA_SDREG},
 #define OPTION_AMIGA_PHX_OPT (OPTION_MD_BASE + 10)
   {"amiga-phx-opt", no_argument, NULL, OPTION_AMIGA_PHX_OPT},
+#define OPTION_AMIGA_PHX_BRANCHES (OPTION_MD_BASE + 11)
+  {"amiga-phx-branches", no_argument, NULL, OPTION_AMIGA_PHX_BRANCHES},
 #endif
   {NULL, no_argument, NULL, 0}
 };
@@ -8473,6 +8485,9 @@ md_parse_option (int c, const char *arg)
       break;
     case OPTION_AMIGA_PHX_OPT:
       amiga_phx_opt = true;
+      break;
+    case OPTION_AMIGA_PHX_BRANCHES:
+      amiga_relax_branches = true;
       break;
 #endif
     case 'l':			/* -l means keep external to 2 bit offset
@@ -8657,6 +8672,7 @@ md_show_usage (FILE *stream)
   fprintf (stream, _("--amiga-mot\t\texperimental Amiga Motorola syntax (implies --mri)\n"));
   fprintf (stream, _("--amiga-sdreg=N\t\tset initial small data register A0 to A7\n"));
   fprintf (stream, _("--amiga-phx-opt\t\tlegacy optimizations that may change flags\n"));
+  fprintf (stream, _("--amiga-phx-branches\tallow explicit short branches to grow\n"));
 #endif
 
   /* Get the canonical name for the default target CPU.  */

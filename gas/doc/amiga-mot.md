@@ -586,3 +586,21 @@ and 12 match all six comparisons. ADoom has 16 accepted and 9 matches.
 The 53 baseline inputs, 32 Breathless objects, six links and VolamOS
 fixture runs passed again. Next investigate explicit short branches
 with forward local labels and per-source optimization settings.
+
+### Explicit short branches and project acceptance
+
+The reference accepts a BNE.S over 200 bytes in PhxAss mode, emitting
+6600 00ca. DevPac mode rejects it. The ADoom and DoomAttack drivers
+enable --amiga-phx-branches independently of --amiga-phx-opt. Strict
+short branches remain the default. OUTPUT warns and leaves the output
+path under caller control. Spaces inside parentheses no longer start
+the MRI comment field.
+
+All 19 reference-accepted ADoom cases assemble. The other four fail
+on both sides. Two use MULTIPASS and _eval, one needs devpac:system.gs,
+and MIDI_Instruments.s uses ASEG and OBJFILE. All 38 DoomAttack cases
+assemble. All six object checks agree on 9/19 and 14/38 respectively.
+Compare the first differing instruction and its fixups next, especially
+in the 020 and 040 converters. Keep shared failures visible.
+The 274 DevPac comparisons still match. The ten extra repositories
+remain at 24 shared successes in 70 standalone probes.

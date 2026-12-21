@@ -56,6 +56,8 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project in ("adoom", "doomattack"):
+                cmd.append("--amiga-phx-branches")
             if args.phx_opt:
                 cmd.append("--amiga-phx-opt")
             for item in defines:

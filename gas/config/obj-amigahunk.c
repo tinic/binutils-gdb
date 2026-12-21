@@ -305,15 +305,19 @@ obj_amiga_short_section (int index)
 }
 
 void
-obj_amiga_idnt (int unused ATTRIBUTE_UNUSED)
+obj_amiga_module_name (int output)
 {
   const char *name = obj_amiga_section_name ();
 
   if (!name || !*name)
-    as_bad (_("missing IDNT name"));
+    as_bad (_("missing %s name"), output ? "OUTPUT" : "IDNT");
   else
     {
-      AMIGA_DATA (stdoutput)->unit_name = name;
+      /* The output stream is already open.  Never redirect it.  */
+      if (output)
+	as_warn (_("ignoring OUTPUT name, use -o to choose the object file"));
+      else
+	AMIGA_DATA (stdoutput)->unit_name = name;
       demand_empty_rest_of_line ();
     }
 }

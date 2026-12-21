@@ -75,6 +75,19 @@ def check(args, d):
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")
+    branches = d / "branches.s"
+    branches.write_text(""" output ignored_name
+ section text,code
+ bne.s distant
+ ds.b 200
+distant move.l (4 + 2,a1),d0
+""")
+    run(args.assembler, "--amiga-mot", "-m68030", "-o", obj, branches, expected=1)
+    run(args.assembler, "--amiga-mot", "--amiga-phx-branches", "-m68030",
+        "-o", obj, branches)
+    dump = run(args.objdump, "-s", obj)
+    if "660000ca" not in dump or "20290006" not in dump:
+        raise ValueError(dump)
     unoptimized = d / "unoptimized.s"
     unoptimized.write_text(""" opt 0
  move.l #1,d0
