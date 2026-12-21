@@ -1,0 +1,758 @@
+repository,revision,sources,includes,recipes,search_queries
+0xABADCAFE/ancient-amigaos-exng,ceb17ef81b0358ec6052ec999443ca15bdd8ebff,105,172,1,0 7
+0xABADCAFE/ancient-extropia-amiga68k,be56f2c66d92e556518ea2e35441977ca2fc4a7b,119,8,0,0 7
+4489/4489_byteloader,b9330e330e49c2af6955d1fcab572d4b047f5e21,0,1,0,0 7
+4489/tar-ilyad,fa9601ceb1d048a9d60c46ed761c0eb4f01da387,1,0,1,0 7
+8bitbubsy/pt23f,89716dce1dfd2478b9939fdcb1560ae618ea8433,3,0,0,0 7
+a-dietrich/Amiga-Music,9afa7de8e29487a71d2e70f293fead433f76b3c5,1,0,0,0 7
+abassouk/simple-forth,cf8a27e54e106718cb53ea407f40f9c75f1a15f4,8,0,0,0 7
+AdamKeher/xfd-native,73e7bb47fd4b0fdf71b5901d5221204d7ebdb519,9,15,1,4
+adamsmasher/amigaide,4e54f5856c8864d77badc4e6beb51d76e92108f8,5,8,0,0 7
+Agrigaatti/Alien-Breed-3D-I,5f6d7b9da6a94e05e240fb4ede5b6d40c372ee0f,61,258,0,0 7
+Agrigaatti/Alien-Breed-3D-I-P96-RTG-Experiment,974b460d6f72764f01aa2a737f7652a86bdea38c,102,261,10,0 7
+ahammerton/robocop-arcade-to-amiga,5c69fcdd06e17d75a71eb8f27ad60d716d593803,8,0,0,0 1 4 7
+AidanHolmes/magazine,882b0e48bc8d9a6d2fa6c138a50f8048f9a76391,1,0,1,4
+ajjimeno/amiga-asm-space-adventures,10fea015a1d9f4a3255a454ad27bc9d0905848ce,9,0,0,0 7
+akustikrausch/protracker4,b311eb0ba2c89719d5b725ba8eff892284a23800,62,6,2,0 1 4 7
+AlbertVeli/hello_amiga,398fe19810937534ce9e75b69526f7f9e2bb8f05,4,1,2,0 1 7
+alexalkis/library,479c3bb6f32fc683cfe151622f8ac37a5e27e6d8,2,5,1,0 1 7
+alexalkis/stars,3ea8c38ffe4ad4761598043f0ea1ad4e59891013,1,0,1,0 7
+alimede/c2p.library,8b3c04874a2a4927f916662f8b5e11ce352781ec,32,2,1,0 7
+alpine9000/amiga_examples,fd81af3cca204ba543dac8ef697aa41839b80155,147,50,38,0 1 7
+alpine9000/blockyskies,08de70af9bfb9f89ac4401996b72e01762ddbfd4,28,16,8,0 1 7
+Am0rph1s/Nau_amiga,4f9bc41530395201f9677f437e6cb2271aa77203,6,0,1,0 7
+amberport/ambermoon-atari,59f40a1336d9cdaa1df39b1cce5c57093dc0a960,76,22,1,1
+AmiBlitz/AmiBlitz3,43c6ed110372f6b520eb7bf43cc8e6abf3a22e0c,14,1,0,0 7
+amicoders/recursos,73f986c928c7493cc9ea722bb2234d1a4339e46b,2,1,0,0 7
+AmiDARK/e-Grimoire,976c05257d9379042e124654ff865818c33228f7,123,472,0,2 6
+Amiga68000/Cube3D.Amiga.68000,491aa210d340d0cc25edbacc4d22e3d2e092a96c,1,0,0,0 7
+Amiga68000/Rubiks.Amiga.68000,1476ea2bdabfab2d34eb92e3a4f375f34b35857e,1,0,0,0 7
+Amiga68000/Scroll,a189db3313c7fdbfe36efc250d0c0a5e65b69362,4,0,0,0 7
+amigadev/agaos,0462dd88f0888e8437e4187d54bd4ea5284c5509,41,1,2,0 7
+amigadev/trackloader,53679d83aeb1e4f686849cae0ca87e271cdb115e,3,1,1,0 7
+amigaforyou/Amiga_Mouse_Wheel_Driver,43bc953991f17cf6c96a3ca5688b281ca1c78e91,1,0,0,0 1 4 7
+AmigaPorts/ksc_Uptime,3143b76868846853cccc924d4f2e1698e1af82c6,1,0,0,0 7
+AmigaSchool/fblit,9882495890a4a353f15f2c6da1deed2e6c238cbe,43,3,0,0 7
+andre-bits/Amiga-GUI-Background-Changer,fab405e8749b8aa8515752d62e4bf522718d7a85,4,0,1,0 1 4 7
+AndreasScholl/Amiga,f3c1735720fab683e63f5e6e6bf06a88e75e3f2d,9,40,0,0 7
+andremichelle/ProTracker,95f93f223ef482abb314ad259240753bcd1b7eba,2,0,3,4
+andrewbx/amiga,9a195aff79f2b377f65d87813fdd130d13060f3a,3,1,0,0 7
+andrzej79/DirectoryOpus4x,afd85f85ce9c44b0370c27cb5fbbbf4314b0c41d,10,2,10,3 4
+angree/sf2000-uae-amiga-emulator,49c7d1bf88fb75ed13da598d835ebf90e3e4f116,5,0,3,0 7
+AnimaInCorpore/chorensha,4c24388ff350f3003641b556c90ff83ba9ac1471,34,1,2,1
+anthea176/AMOSPro-AGA-Extension,4460eb4ee8b0f4f6954de31d1fc77cb22c3285bc,474,0,0,0 7
+AntonioDrusin/amiga_demo_019,b6e9598c0458083cf84b11096c22fffe8474eb67,7,3,0,0 7
+AntonioDrusin/amiga_demo_base,c762aaa473e40859272625fe42333aed125a4495,4,1,1,0 7
+AOZ-Studio/AMOS-Professional-Official,533b4b1f5acd604814513f78e02c7b4796cb0531,99,106,1,0 7
+ap29600/aoc23,cc3891075e567e029a1bf399b4f7e439b5367c56,8,40,9,0 7
+apcro/Amiga-Demos,86dd8b065e90de15dda00b2b786dc00d38530b91,6,0,0,0 7
+apolkosnik/AP68030,9a5b88aafc00cde8db1b6ee8bfbe58982c042101,20,1,0,4
+apolkosnik/AP68060,eacdb8dee0c64608c7ac7fe802c9ede6354560d9,44,0,0,4
+apolkosnik/chorensha,40fec7d06b53f067408b3570cdf09011f76d25bd,35,1,1,0 7
+apolkosnik/maestix,4d2cceed79dd1132e213a2952afb521c3a174b34,18,11,1,0 7
+appblue/amiga-demo-framework,a3e19a2ebf5b155c1d4c6939a8d087feb886c8a4,16,185,3,0 7
+appblue/convex-vectors,e67de83d332e9c660cb82a1aa5909e469d7edfcf,1,0,0,0 7
+appblue/gelly-vectors,76c80ebdedf2b9df0a50c380746172c08d10b9fe,1,0,0,0 7
+arnaud-carre/ldos,9eb7d694e30856c66d1529fad9c73545ff2638ca,15,2,2,0 7
+arnaud-carre/LSPlayer,a6f9868b0c624560e9931882bf7a999ab15d179d,6,0,0,0 7
+arttu76/enhanced-whd-slaves,ac678e6e8bfc25242296411e8368f407d9879d1d,14,5,0,0 1 7
+asimilon/AmigaDemoTemplate,66a21087c23f881e736bee176f351e536f12ede3,1,43,0,0 7
+askeksa/Ikadalawampu,55bf1f2bad79de150c47a45bb616c310a7d8533e,15,0,0,0 7
+askeksa/NoCpuChallenge,c9a143fb8d31eff53d386ee51a46c96c71e983e5,2,0,0,0 7
+asm198x/asm198x,6af508fe5d183987e023dc61cb150dda609853ac,13,2,0,4
+asokero/amix-040-060-port,fbe3846cf089594ed69daa0b81d894f931a456a7,109,0,0,0 7
+ataribaby42/elite-source-code-atarist,60d9ba6c772a5e417b3222feae9662cb33671aea,2,3,6,1 4
+ataribaby42/hlipa-source-code-amiga,7f07c835c65c66cc9cd9df8e7cbcd431fca4fa5e,15,4,1,0 4 7
+ataribaby42/m1-tank-platoon-atarist-amiga,7ff191e8220ec33dc4b73e294c5ac53ee818ae89,5,0,1,4
+atornblad/amiga-demos,0747d23648d069ad6b6b2eb7b490ca1f9fe30b8a,6,0,0,0 7
+Attackwave/m68k,d168b87c904c53b5654243ec0affb2dcc9268c12,33,4,0,2 3
+axewater/amigademos,39f40474b63999cc737608c4f1c747c6a702da61,6,0,3,0 7
+AxisOxy/Planet-Rocklobster,3eba7836b18aca13ddbf2c9b579ba926d0aa8b86,46,186,1,0 1 7
+azha2005/amimusic,a5aee50d42beecf73c20c9357f8990af76134926,5,3,1,4
+azha2005/amivideo,6ee639cdc2b8d7b323b4e74bbd410822858a8614,4,3,1,4
+b0nefish/amiga,5d64217de8c757a4173b8b6db5e8d5bfed74a5f7,99,0,0,0 7
+b0nefish/amiga500-game-engine,edbe9859fa815bbdaf7b43f1555dd4ca9737845f,1,0,1,0 7
+b3lial/amiga-chunky-planar-example,747db97335e38bc4158129497e962a5aa42e6161,3,0,1,0 1 7
+b3lial/amiga-rotation-demo,58188d2384f9e1d1c8266ee1c7a378f2fdd4fddf,2,0,1,0 1 7
+Bedroomcoders/Amiga-Assembler-Examples,90b9ed5edca54cffdf646f64ee312cb436a73fd9,2,2,0,0 7
+Bedroomcoders/Apollo-V4-Assembler-Examples,01fdb715a0178d60428d0e4a66ab256b8dda4913,5,0,0,0 7
+Bedroomcoders/Transfusion,c089badeeae6d9c897e04e94ef3c9e1fdef80c16,2,2,0,0 7
+benbaker76/SWOS-RE,c8fc8c26112479f352cf475cb661d51aef754a45,13,0,2,0 1 2 4 7
+Bensakone/Vertex,7f3a8d96571658e14012aa66bd78207ea5a69861,2,3,1,0 7
+biegomar/amiga_assembly,bd232650f8465a2ad3ab38d69f1d0d6c232bccfc,1,0,0,0 1 4 7
+Bippym/Overflow,86d6951bf5ffb5fd6ddf1110895dd9b204b1c5b4,17,1,0,0 7
+bisc67/monster,e86dff325ee065001cd1e890dd4dcd1d2fbc2d28,2,0,0,0 7
+bitshifters/chipo-django3,479583d19203ae7a7e84496ede98365e724852c1,34,1,1,1
+BlitterStudio/host-tools,db52172b370bd6972b3b4f54c2e629ee1329a0e9,4,7,3,4
+BLTSIZE/Amiga,13410960e1034e55fcd8d455e71f87269699382d,28,0,0,0 7
+Bnbjaj/Amigahermes,00fbdd1900c79615057324eb2a66da18ca00f094,1,0,1,0 4 6 7
+boingball/MintVID-PiStorm,a1613cc46fa74b899d7009fb260ebfc6fbba5ac7,115,3,9,1
+bronxc/amiga-playground-1,23b1b1488f50ee50ced3c3e950831e7924111377,99,36,1,0 1 4 7
+bronxwhq/amiga,59fbb3886ba9bf735322f1ceffb0cad07c37f7dd,5,1,0,0 7
+bubeck/rings-of-medusa,2b56a8836aa447faa5c6cc2c1ac3f12e5b0ea374,18,0,1,0 7
+C4ptFuture/cdtv-cardram,a8b75b4453ff8c29310c7041169c573e124126c5,1,2,1,1
+C4ptFuture/cdtv-mcheader,2d17f71026bf4f1e7152130585783a3468dc7e34,1,2,1,1
+C64HexCoder/AmigaC,ac63cf8461a7d5e7bec01c2447288655dd123c1b,3,0,1,0 7
+c64portal/Blitz-Basic-tests,9b4ef40d9bca9a24842dd3dc44e4bc41628bc63a,1,0,0,0 7
+cahirwpz/4k,572116305c69977ef1e63eebd4179372ead54db9,5,3,1,0 7
+captainjarrett-collab/marvin-app,8b7f9833f9b9d655ffabcde80c93928daac73a9c,1,0,0,2
+casiopea2000/amiga_open,7b49f4c8d44dbbc70c51a8d3b6c6c66af8dfbb65,2,0,0,0 7
+casiopea2000/AMIGA_PRACTICAS,7e506b4e73ac30ae1c4de826e35836e6f140d16a,37,4,0,0 7
+cdyk/amigacoding,8772eff6411cd42f4a3dad7e84fc7701d767c207,7,0,0,0 1 7
+chaossource/menace-reverse-engineering,c0f83f0657d7dffd03a5f5b4f7ad36a3a15282eb,11,0,1,0 7
+chiptunes-swift/uade,7169a46e777d19957cd7ff8ac31843203e725ddc,212,29,3,0 7
+christopheKohler/MelODees3,7d19c0f052e42eb9154a8fe2f540f667934603dd,18,5,0,0 7
+ChuckyGang/DiagROM,6a4d161744d139c8be331f79fe3999bd5d8f1a7b,3,0,0,0 7
+ChuckyGang/DiagROMV2,7d7b1658274c5e73a99819bd392accfb26de956c,19,6,2,0 7
+cityxen/RelayTracker,7b6ce73c04803d681f8ee01912166b96c1929a1a,6,0,1,0 7
+cityxen/ThankYou,fc8b676e2696903e5041a748f65dc6e1693ec7f6,12,0,0,0 7
+cnvogelg/romdisk,8c5b2fcb0e57424f8c73f27c0ad235df3c0fb879,6,0,2,0 1 7
+cobour/a100,536e10ba9e174bb15cb1ae2b3c7fcc46909e3cb6,35,22,0,0 7
+cobour/amiga,7879f26c37166d6bf38abf9cbf69f292835f1ed2,56,35,1,0 7
+code198x/code-samples,3e64d4a1f00ae3547dfcaafe11c09eb108c03094,2648,2866,1377,1
+codeEbooks/Amiga_Assembly,90acadede461a90c98150d8799a30189432d68b4,284,1,3,0 1 4 7
+codeEbooks/Starbraze2_AMIGA,9f7f5ba579db6c05e68bc110da859f48c027d3a5,582,103,0,0 1 4 7
+coder-au/game2d,aade3fa49db736d89fc3b61ec4290338435bb765,2,0,1,0 7
+coderMaff/bipc64,4fc299bd458fc1bf02af54ecd9120fa6172e80bc,9,0,0,0 7
+conradv5379/TicTacToe,45d70cf349b47dd5939ac7c7ebca4dd5fa6dcb81,4,0,1,0 7
+coppersoft/amigainvaders,ef5515f84eb44aa59cb0d7d60644fb808c693e5e,6,0,0,0 1 4 7
+coppersoft/rana,debb0bc36a21aeac6e694724552d007ef44a8a46,20,0,0,0 1 4 7
+Cortexa-LLC/vasm-ext,e4d5ce22c2cbc26cbf508ac679c829dd4d7ea859,128,3,1,2 4
+cosmicr/anotherx16,f15c671f4f1dbf8e4280c25923f48fb5a8e3784e,16,15,1,0 7
+CrownParkComputing/BattleSquadron2026,3f5a29f32c9269d675ff879e6d07cc5ba4903998,3,0,2,4
+csatoat/Amiga500,ab506bc724f1e8dacdec03f66857464792b64512,1,0,0,0 7
+cschlote/amiga_mc68060sp,542cbbf6e079127b97b835ad7d78b6b4a986394b,27,16,5,0 7
+cstrotm/f68k,abf6c38b09b1b3f549e60cd3b8b1a45001464a86,3,0,1,0 7
+cybermats/vscode-hatari,f987915565a6ae93660fcf00f31a3500c0a72b10,4,1,1,4
+danamini/aura-tunnel-amiga,0d35d6d3de72e9f680db1de434325a604ee86bdd,10,0,1,0 1 7
+darius600/nanomig-hrm-tests,73b491f2293ab87276d2e73e245a8a15efb7e4bc,1811,156,289,4
+darkodraskovic/assembly-m68k,54fdfaec00ca8c5fc13d8721ab9d53465e89c1b9,34,5,1,0 7
+davepoo/Menace-Amiga-Format,2c799b69ca83ab5f27a6d6c7c26f49e9a8f94d97,17,2,0,0 1 2 4 7
+davidhill99/TurboCAT4,bf78740580454729922625e26eff075c94f3bb32,2,0,0,4
+deadguy500/MiscAmiga,452c9100573919532bb81659738db3246517db33,4,0,0,0 7
+DeliTrackerCom/dArc,402562152e34de35afa91afe75fb714d825e84f6,1,0,0,0 7
+delwall/duke3d-vamped,530f0fab74f04abd17be64ad129b358f3dbf011a,1,0,4,4
+denis2342/D68k,3e7baff032e8f10b119ae779ca7999badcb826fb,16,0,0,0 7
+denis2342/Rogue,ec43278d0c011f0a95b66379a670f74225d4b8d6,32,1,0,0 7
+devpack/amiga-rom-template,bb985ad94c2592a7536bd6dd1066c46606ac1e07,1,0,1,0 7
+devpack/amiga-vasm-template,f62b09831d4f6d501bd17704a863558ecd92f086,1,0,1,0 1 7
+devpack/delight-genesia-amiga,35366bd3673afa49746e6e7aba4041aab222aada,2,1,0,0 7
+dirkwhoffmann/vAmigaTS,119af0adc097a93ce5b6d3bfd30f72efd44f0fa8,3130,114,438,0 7
+diWhizZ/AmBoid,6e04e82d6831e0edd39ae727e04e4a574a154e5a,2,0,1,4
+djayuffe/aga-hyperdrive-engine,4de9b07af1b91124b7eed5e038e382b89a678c38,1,1,1,4
+djayuffe/aurora-grid-a1200,38722214edaf5604ff0bff6879abb48253bb0c80,2,1,1,4
+djayuffe/neon-vectors-amiga-cracktro,d0ac6aedbeb40ff3e8c1db0f9157a501cf0dffe9,11,1,1,4
+djayuffe/neon-vectors-amiga-cracktro-aga-v5,60b5ce1908f312f94b5a974174a69d1d29d39092,4,1,1,4
+djayuffe/neon-vectors-crimson,6987db83f4038d0d22d4494e3cdcb10871b26649,2,1,1,0 1 4 7
+djh0ffman/KnightmareAmiga,920dc94a7925594b9891a35bf3fc9fba97d28d29,98,41,1,0 7
+djh0ffman/PT1210,98555b225bc35b961b5c18510a9ffe659acd6a94,9,1,0,0 7
+djh0ffman/TTE_Circumvent,b0998c674d1b785d6333160c29f7d1f5400c186a,92,251,0,0 7
+djh0ffman/TTEBootblock,291898750cd3069c5ab256401b23f08b10f4d824,3,40,0,0 7
+djh0ffman/TTELoader,28e7ef19f869f2f4138ed2ab247ac4c9691962d0,4,40,0,0 7
+djvernon/Amiga68000source,5dd728c85d3691f6e7809b189707ba3f2e1bc835,302,96,0,0 2 7
+dkt64/amiga-intro-decrunch-20,f032c464f6236d00c05fc8e3088a35ec2d6906d7,3,44,1,0 7
+dma-concept/amiga_wip_lock_9001,8baedcea347f7a409a5f1b223ba9a36dd18b4730,1,0,0,0 7
+dmcoles/EVO,e8f5dad2a79aea6ac0063a142ee1f3da8d4775ce,1,0,12,0 1 7
+dprophete/amiga-code,30e6a13fc3338523cb6fa528efa2fc3455d75017,15,40,0,0 7
+drDragonSmoke/K240-Bugfix,fcadb092b3b46dd132dbd42637022c42c2a45e61,1,0,0,0 1 4 7
+drslem/Spb-Eph-Amiga-4k,521a7506da51644b775ddef94f95ad98c8823f0b,3,4,0,0 7
+DutchRetroGuy/AmigaAudioMixer,e132dc03bf19e761aa18c39fe477765770709fde,32,56,1,0 7
+DutchRetroGuy/AmigaCoding,1ee09dd4fa7c1fc9a76afb7b8cea12d01020d0c5,3,3,1,0 7
+dvdjg/RetroReverse,2b69cc07560a7ae80b53266adf18cbfa2be0dcf0,19,0,16,0 7
+dverite/adebug-amiga,4dc370c86b62273405b996f736ad8b7118a83a7e,20,0,1,0 2 7
+dverite/assemble-amiga,8870160bd3a5bab6d516cbf8521ec200b695f59e,28,0,1,0 2 7
+DW0RKiN/Copper-Fade,3ec2172e9aa732ab57e6eff355e2010821978c90,2,0,0,0 7
+E-Penguin/blitz_pretracker,7f7c3db5ba4229b2e865abfc0b3bae104faad9f9,1,1,0,0 1 2 4 7
+earok/chocolate_blitzbasic2,38380b5e9eb384135bec7a6e5aaf34da437bd837,2,0,0,0 2 7
+earok/close-and-run-amiga68k,1c9a4b700e7ea8d87d15ecb860a64d4afaf06aa1,2,0,0,0 7
+earok/GloomAmiga,179b8762c3754594dde9c40f2b3ef1fcaee028e4,20,0,0,0 7
+el-visio/rpn68k,d130c92adbd44d73259db900f762fbae272363ee,1,8,0,0 7
+Eleas/99-Bottles-of-Beer-on-the-Amiga,5a559b7a4860dfb791ed0822ff65658d29a924fe,1,0,0,0 7
+elmerucr/E64-II-ROM-ASM,c1b17af756cdae04b14952a9fda2b8a6b8965fb7,6,4,1,0 1 4 7
+elmerucr/E64-Moira-ROM,d0ef976390c7ef1f907f9527f2632dd20d2a34fb,9,1,1,4
+ELMGames/AmigaGameEngine,81566bf770223042a84adc306ce1ac86e78c6421,94,8,0,0 1 4 7
+elwis/amigacode,002de0d2f56fb90c1c7e9065d1ef35aec4034dc6,17,81,3,0 7
+emartisoft/amiga_asm_tutorials,d0948a6807f18f528accb1ed260b441e797f8f4b,19,2,0,0 7
+emmanuel-marty/unzx0_68000,c807773edffae8b12155a980d8031ef7701ccfa1,2,0,0,0 7
+endofexclusive/asdf,9855b4dfdeaf7355d97389ef3d93bbe881137591,2,0,69,3
+enema-combatant/amiga-ball-demo,5d37782feec2de224e1bfdece0d9495620fcb084,2,0,1,0 7
+equinoxestudios-git/a1200v,04abda27fcdf4290dceefff6ff39db6962955d11,2,1,1,1 4
+ericde45/Jag_NorthStar,2f6dee99ca88d43708233ae345c147c682d44b66,1,0,0,0 7
+ericde45/JAG_WoD,b39f4f8d3561888b29640f52496e0bbb432e31e4,46,4,0,0 7
+ericde45/LSP_ARM250,47006a864040efb5926ed73a74043de145cf329a,8,0,0,1
+erique/amiga-dev-template,ee68f759066796d87fde6e5be6499dbc9f9fbc23,1,0,1,4
+erique/human68k-gcc,a6fd54b5e092ec274db2db6fa5614042ccbfb798,5,0,1,4
+erique/playsid.library,76445fbbe2780f1d7d69c55727697ef565af635b,2,3,1,0 7
+erique/the_loop_test,f3d252fd594e683bfe1288396fd9422980a20230,9,1,5,1 4
+ErkMkd/AmigaASM,205c33b172ad90bb73a55580b131efc7e5c4d997,18,14,0,0 7
+Estrayk/Atari800-Amiga060,86037fd76a2378e7dbc102e6699475b769a1ea49,57,14,2,4
+evirob1/blacktiger-aga,1e7736a4c2cf657094fbfb0660b220d386c97051,13,1,1,4
+f4goh/amiga,75fe3bd91642af1ccca8c5729bc94a3741cf0202,580,418,38,0 7
+Farbfinsternis/bassm,1eaa481c9c42ba6f06f2ac8e38d241682e74d90e,24,0,0,4
+Francis-Smith/AmigaCTest,4af9fc48bd07262794975e1fea867e5b79e91304,3,0,1,0 7
+fredrik-m-j/MeetBall,3a3e882d542e35e0d6005d8f0be7c60facde34c4,67,90,0,0 7
+fredsa/amiga-1000-kickdev,81626fbc3c0e1fcc6aed7ec9478bcad0bce95015,1,1,0,0 7
+from-zero-to-demo/amiga,e010781f616090a25df79ca90fc6ad263e0f3726,111,0,0,0 7
+fstarred/amiga-playground,dc11fc86aab8cd9405aeb0e752e2905833eefbe8,153,1,0,0 7
+futureretrofusion/FRF-WHDLoad-Fixes,4229bf224b49897428aef93087db28ca10ba5898,1,0,0,0 1 4 7
+futureretrofusion/ProTracker-FRF,a50a8a4b1cf0d7b91b9be198a5f8763995475317,3,0,0,0 1 4 7
+georgjz/amiga-project-template,883e3e679b1b5370e5f646bdc917b54171892cba,1,0,1,0 1 7
+gfazioli/amiga-assembly-library,b0104843f89ab75f7dc72e7fe0ba852952216577,12,0,0,2
+gfazioli/Assembly-Library,0286cf25d70afb0431fc32573c9cb311b10b1f9f,12,4,0,0 2 7
+gidouin/amiga-stuff,529ee020180b0956a26e28ced634f14708afece6,11,0,0,0 7
+gillham/p8p8,ca86743b0b58f06fca573f781d40abe7111050ef,2,0,1,4
+gitnewcomer/twintris,e11ac431eb2ec1893b1dbdf97a2eec4d3484c4b3,20,10,0,0 7
+gladir/DEV-COOLS,b24247e804f81e33bf5bd5f071b4b45dbe543e2f,167,3,1,2
+gljubojevic/AmigaDemoDev,0870e5b3dba792c0789e7de9342b095474a77cb3,16,213,0,0 7
+gljubojevic/AmigaDrawPoly,36f85275e8f117a3d715451491af4c02e4ce4972,23,213,0,0 7
+gljubojevic/AmigaNoCpuTester,42cfa9f796a2045bdaf942f00357dd7b962c5e41,7,213,0,0 1 4 7
+going-digital/execram,6c81194f4533d4480cd41ec53cdd5258cb998d80,41,3,0,2 4
+gooofy/lxa,3c622815eb41f6b476890930742e128200cd4c0e,7,0,199,2
+grahambates/amiga-dotsball,b2329113052790541128ca57f573faddf425ff87,4,32,1,0 7
+grahambates/blenk-cube,474fddef80456c74c571d47cd94509e886ab372a,1,12,0,0 7
+grahambates/desire-fm,62e95d8c39f90595460a641c0e0b482eb0665dfb,13,56,1,0 7
+grahambates/misa77-m68k,36b17c617695fee583aa91320c50b4bcfa238ccd,9,3,0,0 1 7
+grahambates/planet-bootblock,01aa705d1dab357aae494af7c37fc16acdb3e034,2,3,1,0 7
+grahambates/throwing-shapes,6c746233f72f3c7931e02c18f0c83e0fc9aea1bd,2,30,1,0 7
+grahambates/tiny-tune-executable,022bb025926843554ddbb2d9224cba9acdebdd81,1,4,1,0 7
+grahambates/vscode-amiga-debug-asm-example,122d9035a9899e3cdb70d804d1b49687d50a5f93,1,12,1,0 1 7
+grahamshaw1972/a2000Keyboard,953847da12c0c6099f354322a5a8e54d9dd18b8a,2,0,0,0 7
+greg31337/amiga,3dc92f259af596d18b2579a913c4ec01ef2bae80,19,1,0,0 7
+grzegorzmusial/lotus2-amiga-hd,879d2b1ca7cfc8ed6ab02d7b081643dc42f45ac4,1,0,1,0 7
+gskjeret/InAWhat,9f7d055982dc6cdba686e194442517be7334381a,2,0,0,0 7
+Guendeli/basic-tempest,691fffe1b8ea60c38a1d8b72c45f9eb654c6a40c,4,4,0,0 7
+guillaumemonet/nibbynibble-java,2ec1b2a7e57641a6376f3cc95ea98f2c4a91041b,3,0,0,0 7
+hagen-gloetter/Amiga-Demo-SourceCodes,35e0c357bbb3572d4fa362f04e582c75eea59c0d,457,27,0,0 7
+HakatomOy/amiga-hardware-probes,c9f9a54e33f86d7e4de11bcfddcff3375246b8d8,10,15,0,4
+Haltero-Abstract/Rick3D,2194c3d39011156c19e65c067b14e3ed3e21ee46,30,0,0,1 2 4
+harleymandk/Amiga_code,e0f69b904f17f70390ed5f25588acc9c0ef10a30,17,1,0,0 7
+HenrikErlandsson/HogFast,cc3e1b340ca78a5733406c693081c458a959c845,4,0,0,0 7
+HenrikErlandsson/SpaceBoot,ba64d8cdbb0479c06ca708ad026a334f99313069,2,1,0,0 7
+HenrykRichter/RiVA,4c6cc018d8e43a09f360ba3d9478958771f09f1b,1,9,0,1 2
+HenryTails/amiga_whdload,4b0ff77de1145f1aefc40b7aa1efc295f26d2361,7,0,1,0 7
+hitchhikr/alienbreed,45203c0dc821ceb1f5002f667dff2ca40966661f,11,5,0,0 7
+hitchhikr/driller,b69cff14744b7094a50dc7de9732d70a29b05679,1,0,0,0 7
+hitchhikr/eaglenest,6d8a627de560621a1ab46bd3a108ea4ba3f6e337,1,0,0,0 7
+hitchhikr/feud,290f2d1b277fd4cc48f580140256c883cddf29e2,2,0,0,0 7
+hitchhikr/oktalyzer,94ceb7f08ae5c81ac0307f704deb23ddafba3e86,6,217,0,0 7
+hitchhikr/spyvsspy2,2bb496216c26f8152bdfb1248fb08123e616e0b3,2,0,0,0 7
+hitchhikr/spyvsspy3,2cea84c2d7cdd0e362e144532d76e4993bbdbbe7,2,0,0,0 7
+hitchhikr/thexder,aef88dd28c366025bb5ece394f9264edcd88b09e,1,4,0,0 7
+hitchhikr/zool2,e0a7067c0f5777d8f639ebfc2f5adb3bf7f0fdef,1,0,0,0 7
+hmofet/68k-os,86cc641e648aeb135365eb4ab189edfc2e584f25,5,0,1,0 7
+holzhey/amiga-asm-copper-bar,0ce32b7502ac97c2c26367a0cb60c21c44c33a9d,1,40,0,0 7
+hoodlumj3/mev3,8563aa15c13a5c2d10ada2c846e147045d5a2a7e,38,3,0,0 2 7
+HoraceAndTheSpider/Bloodwych-68k,74f76c748dbf2605a98ab137e83365f2bc6dd11e,17,0,0,0 2 7
+hukkax/amiga,45ea50748d028819a3109a1aa9fc5a8dbfd5d097,52,18,0,0 1 7
+Ian-McG-1970/amiga,4d49cd34e21475b001e41dbfa5d9858a2c219f8d,33,0,0,0 7
+ian-wigley/Amiga-Assembly-Stuff,0d6dfaef7ec9fb60a31beea410e50b5c9b6733b4,16,4,0,0 7
+Iceman1975/16BitStudio,325cbacaf20b0e7da9e97cf5951e5ade2cbaa685,49,40,0,0 1 7
+Iceman1975/Amiga3dEngine,0b4f868b1606b4e53a01863e08cc646bcf2abfea,96,57,0,0 7
+Iceman1975/AmigaSuperStarWars,64e2fc58d4ec3525659957fc86c7cc468dad3ee1,12,40,0,0 7
+Iceman1975/c2pAmiga,925dc5b532e352da6034d02ed008c4ecd51ec7e6,5,1,0,0 7
+Iceman1975/HAM-Shooter,d438a35a1882cab2f090efa8ea96621760ccb4df,45,2,0,0 7
+idontwantyourspamthanks/Amiga_Gamebench,1bf3777a2a4cf12bec870a60f1eb5e328b3ef343,1,0,0,4
+idontwantyourspamthanks/ST_GameBench,19dd0e576e917fac795a6c4cbc5b3cbfb2db7518,1037,14,2,1 4
+idrougge/blitz_ptplayer,daa1cd690257848c98362e2be26c7b2678169efb,2,1,0,0 7
+infoaicinformatique/cryptefaerghail,b6d485bf8cb1532cae5a4b7fd2a77295ddd2faec,1,11,1,4
+IntuitionAmiga/uade,09015ae7913984b864fe8a59d0160e10f2d23587,186,16,1,0 7
+irmen/prog8,53777f84e81b0deaf727390bd5e05248f5fc7489,19,0,10,4
+islandcontroller/amiga-noclick,b2340f9401d2f3b0838e743c9b4b94962dfc4992,1,0,0,0 7
+itslauri/amiga-startup,349c4341e48b1c51b854a3ea73c7fb4eedb29bf0,4,6,0,0 1 3 7
+James5618/Amiga-Test-Cube,fce324968fd024efca93af48f4ed6f149745b1cb,1,0,0,0 7
+jaycee1980/tte-tinytro,4f6ccc162addbaeb1b0ab73c6bfbd71d9c6e6e5d,4,4,0,1 4
+jaymanu79/avi4hv,b01f2b907a1211a7e0e22dd763f6159c043419c5,4,0,1,1 4
+jayminer81/kimpongil,c86d02da01308ac5a605dc892ebc6695b5a590f5,2,0,0,0 7
+jayoung99/Atari-STE-Hardware-Phase-Scrolling,2ed41127820ba27b588863951f2513a2b0ff9836,2,0,0,1 2
+Jeff-Birt/Amiga_Diagnostics,98943ec557a807b61d3acb670cd0922fb85e197e,5,0,0,0 7
+jeffv03/yami,0a5ba011158961ec3dcddf517ce50bd9ea5dc3a7,1,0,0,0 7
+jendo42/SteelSkyNative,631845f1db88c5a34aef38aefc09859800cd4beb,2,0,0,0 7
+jeremydierx/hello_world_amiga_500_linux,11a50b9db20941cad1980b4aa8963cc3d2052eaa,2,0,1,0 1 4 7
+jhorneman/ambermoon,52e36804e1f211330d884a79ecc5559138c4974d,40,0,0,0 7
+jobj/Apocalypso-invite,f272215a8ed58051808e9e12b9d9f88a8409f5fc,4,0,3,3
+Jock90/PlatformGame,ad092a4a0ec56bd2e00e13ebd7e302ba1ce0f5c7,1,0,0,0 1 4 7
+joergschultzelutter/amiga,7d6c6fa75bc2c6cbbbb4e596c8a5e8de7d33bc0b,2,0,0,0 7
+johangardhage/amiga-realtime3d,45743e8e6399e4c8f39018692005a391737ab9f8,39,191,0,0 1 4 7
+johansmolinski/vecto,e48eace5a8f5ec7014feebc1289bf5de46d81a45,13,4,1,1
+johansmolinski/velox,cb682431586a21a24ab76777bdf91041bc9ac545,61,8,1,0 7
+jokker87/AUGS,286f0bb124bee8128b676c1909bf6679cd88bd82,1,1,0,0 7
+jokker87/HV23_24,e76b32a2e5a0a8afd326aacdf9de30e33f63db6e,3,40,0,0 7
+jonasrisbrandt/full_screen_raster_bars,ed34faf6bb8d6ea2ef9b747120d2e0c4701abd9b,1,0,0,0 1 4 7
+jonathanbennett73/amiga-depack,fdeb451539572266f8ce53fd6e7066666e946228,18,2,0,0 7
+jonathanbennett73/amiga-parcade,37a71824eb70a45a235cd0ad8fed10cac03c0747,6,16,0,0 2 6 7
+jonathanbennett73/amiga-pjz-sax-offender,2a96fe6427854ea91b61c97fda6aa695e31b626d,20,84,0,0 1 6 7
+jonathanbennett73/amiga-ptplayer-minimal,642d66e12f6d04dd143816d8abfff95dc5631969,2,0,0,0 7
+jonathanopalise/lotus-ste,ef26dde53d1a9fe24c86d4004fe0fce57ddbe903,56,0,1,1
+jonathanopalise/stunt-car-racer-ste,093eb764c3a17840faa9ec6de552f6c36ad72626,13,0,1,1
+jonsole/amiga-defender,eaa29918692d0203032a009b4bdec2a2ae864c30,36,11,2,0 7
+jonsole/retro-68k,c4c95f37ab2636c8eb3e9e9d0abbe9cd433a69da,12,2,2,1
+jotd666/amidar500,8e0d0840c1002ecf28db7c4242ed7281ac0d8363,4,2,2,1 3
+jotd666/commando,0a2179a183c2a1a1c417c96b0729bf777020967a,2,15,0,0 7
+jotd666/digdug,0d93e774afb89c8bb552419f2e2b8d7f645cabfb,3,16,0,0 7
+jotd666/digdug2,22f0d6440b3e7e5efe175c81d0a62a8c2bfcdcb3,3,14,0,0 7
+jotd666/donkey_kong,ca3806ba48d927f92d3a987992adf5d60660ce9b,2,11,0,0 7
+jotd666/double_dragon,5185d8455f4eaf81ca8d838c61774ee84cf583ce,10,19,0,0 7
+jotd666/elevator_action,23955918c99bb7b0efdc63d14284fcca4a0c909a,4,10,1,0 7
+jotd666/galaxian500,933e791fbd6dc3ffd9246c80860ebae0d98a61f4,2,9,2,0 7
+jotd666/gravitar,c62e02c50f9a376c597894554ff7e894229ad08f,2,12,0,0 7
+jotd666/gyruss,7af9d1d42aeb3e470323e86d3c5bc3ddb666d03e,12,17,3,0 7
+jotd666/jailbreak,6aa6a4d86280489d416af5950fab721f7909a48b,4,14,1,0 7
+jotd666/jst,14ef776af3eb8ae61c5c2817b6ab0b87f6f45685,25,32,2,0 7
+jotd666/kick1.1_A1000,1ad0390db9000e447f51cbaf08f5410c66c8f3e4,1,0,1,0 7
+jotd666/mappy,40f133ad804de1a4114c84ccba48d464b3c4ac27,3,14,0,0 7
+jotd666/mspacman500,d370854d8005366b031848a7a9060c5721927bd8,5,2,2,1 3
+jotd666/nibbler,e9e3f8a56d7dd9c7a088be29b205dc8499b6b19f,2,14,0,0 7
+jotd666/pacman500,3b8d970c2700af4275ce53549ceb234e2f7046f0,4,2,2,1 3
+jotd666/phoenix,e52da05822e96eba69929ab9486858386cca9a13,3,9,0,0 7
+jotd666/pooyan,c54744e222ff7606596db8c20d866b50d708d08b,2,10,0,0 7
+jotd666/rally-x,38fe6395b00dfe22e75031db20ed1dc90613d036,3,12,0,0 7
+jotd666/roadblasters,184a73ce73c04c239ed28ab76274d1c93c8eb0a7,2,13,3,0 7
+jotd666/rolling_thunder,b6204ead5ec2b5fa233976814c608aac8d060229,6,20,0,0 7
+jotd666/scramble500,40d9a1212b53734441617e350dfdd50f88531eff,5,2,2,1 3
+jotd666/track_and_field,cd6e2c56e8ef90648a914ec3dc4664e07a6f6ce2,3,14,1,0 7
+jotd666/us_champ_vball,88facd0a8882bd8764bf4c9c76b4aaee36fa2b3d,4,14,1,0 7
+jotd666/vulgus,033152fe5ce3092a04bd253108a3641785ae1f66,2,16,0,0 7
+jrengdahl/lisp,f8729c8c0956d2d1ec5dc45d799f2a80018b8aab,39,7,4,0 7
+juollila/cpm68k-amiga,e68dfbd4f200528237a777c2fa64e95f41c9da5e,24,0,1,4
+juusu/retro-player,84d256267e4b7588161eed936f18efabb8fa3a5f,1,1,0,0 1 7
+Kalmalyzer/adpcm-68k,69361d82f03fed8cf667a46a98344f26fca790d9,7,1,0,0 7
+Kalmalyzer/planar-cpu-blit,61b43ecaec5dccfbdfae51d1b8b0f50911ae9b01,2,0,0,0 7
+Kalmalyzer/subpixel-blitter-line,69e7d512eaa857897ff330faa61deb1d5042bfe4,9,9,0,0 7
+kant2002/amiga-book,40770d367157df40ddd60c80ab7b1215e1b06f5f,404,8,0,0 7
+KarpelesLab/rsasm,19bdabcc946f716dfc35465e8b6d586b6d9b45e6,1,0,1,2
+Kast601/ReamRIC-Singularity,cb628e03472261a5a1e6a70d8debbb74c440d5ef,3,0,0,0 7
+Kast601/ReamRIC-Smell_The_Stars,bd98328eb1dbd51228052514bdae0169d5394b47,2,1,0,0 7
+keirf/amiga-stuff,fdf7f28e6eb8e6084581df083d37d363052527fd,22,2,10,2 3
+keithbugeja/blaze,2e9bb7d34f5593d57c874135c8985908766a0211,1,0,0,0 7
+khval/amiga_680x0_open_window,6603a1ad67251609718cb33c9f53c40f40eb6cb2,1,2,1,0 7
+kieranhj/arc-shrinkler,1d078b8704897f8f31aeb31a7a58327a0e38c216,5,0,1,1
+KimJorgensen/Amiga-IDE-Boot-Rom,aac67e5c4a4a630c8c06b93425f6497457df0af1,1,0,0,0 7
+kkralian/Apple2000,fecf997d010eea3aacfc1d401009e555992f6eff,11,0,0,0 2 7
+klasd/amigabase,b05c109f0d6bbb210ab0d47a5b02667cc06addc4,2,0,1,0 7
+kluzzebass/amonia-coppershock,c2f92204a1c3c4d9c2278b59857319383849dd95,3,0,0,0 7
+KONEY/crippled_cyborg_amiga,5fc4256332bfe1cc24fbfadc2460f420bace4563,4,2,0,0 1 7
+KONEY/dsr_amiga_rave,9b780e62ddffca6780b3e35621d5acee8f3d6685,3,19,0,0 7
+KONEY/dsr_amiga_vhs,1230f18a1a2a66f55398d014a66d02ad5ac61bf0,3,10,0,0 7
+KONEY/fatal_defrag_amiga,99a94eaa666b7eba7f7e25b067801a7a23ec02aa,3,2,0,0 1 7
+KONEY/joystick-lag-tester-amiga,7b37b23be5f91706b14b8e9d4b512e1e161dc016,4,0,1,0 7
+KONEY/ketamuskolar_amiga,4023fbe6e287ab6192e021d697601f43a25446b5,5,9,0,0 7
+KONEY/ko2-gfx-restyle-adf-amiga,c833ae359b177ddcc7eb2ca0ad448d921cfc5096,0,1,0,0 4 7
+KONEY/ko2-training-amiga,d3221c62df7522ce04eaff3b390bba32fd13a5df,1,0,1,4
+KONEY/lost_octamed_files_amiga,6a15db00683a09096283ab7217367a7cf8f1341e,3,9,0,0 1 7
+KONEY/mechmicrobes_amiga,6779f4a27c97639c233d082e5fd9612697276ddf,9,8,0,0 1 7
+KONEY/octamed_playroutines_amiga,8ac0b2df8ad51ce467053fb7f780a0fdc8100cc7,5,3,0,0 7
+KONEY/rusteater_amiga,6ad933f442a0210cbad2e1e5cb98efae9829bebc,4,11,0,0 7
+KONEY/shadow_of_marghera_amiga,7f8accc1c9d54482864269ea3c2646605377adac,2,8,0,0 1 7
+KONEY/take_em_in_amiga,d595cd6e4abb7469ca61324e37a69f2e7822c280,9,3,0,0 1 7
+koobo/HippoPlayer,00200975c036ff908c3b0d8658f6df5e85e95cb1,87,27,4,0 1 4 7
+Korinel/Amiga-CDTV-U62,671b327f4debe355b96fff5d86577619fd9832dd,1,0,0,0 7
+Korinel/Amiga-CDTV-U75,d2d4d6829baaca5c8bf3986f04126aba7f527f1d,2,0,0,0 7
+kotbehemot53/amiga-space-invaders,7b7a0fdaedad01818050a2bbb0d9686b1a73dbf6,1,0,2,0 1 7
+krabobmkd/boopsiwizard,f274b1ff1e21cd8bcc0cbe5ab76baa3e7c846d97,2,0,4,3
+krustur/rust-amiga-emul-ami-test-runner,fe6ade9f7c643c8b385073a189c6e05b31098f93,5,0,0,0 7
+ktz-st/flob.ste,5203d60e644a30a0bc82a04138fb378b7b7c034e,12,418,1,4
+ktz-st/godlib.spl,1ffd8a5d6bf14fad9f2753fd626cc1e4b7ffa749,62,13,74,1 4
+kurtz988am/hkm-re,2749b6a791670de217dc82b19db7c092806452e2,5,103,0,0 1 7
+Ladislav-B/amiga-assembler-copperlist-example,2e0222ddb3e78eb26bf9ac38a9e8bd7ab14875c8,1,1,0,0 1 4 7
+lainejones/A2,ccbf4ad2f60cd4e80d7b5e2433de0171e74032fc,23,12,1,0 1 4 7
+lainejones/ShapeShifter,9ac85602d464c4076aa7f8005325a273153a101a,39,11,1,0 1 4 7
+Lana-chan/nes-boingball,5e3e361a5dd1cc537b77c2e279d095266e58446e,5,0,0,0 7
+larsonmars/sysvars,45e40a84e8addb5dc03602b7d0db40779a9ffda5,3,0,0,0 1 3 7
+LASERfIRE/LASERMAX,3d04413f2c04efae2b6c5e45ce69d280e47e7642,2,0,0,0 7
+learninglorraine/amiga-episodes,6a418eeeb848701f2e6f7c105468e9897adbdf6a,2,0,0,0 7
+Leffmann/SHA256,9859882cf32ac657f661b1df27a1bc983e0de950,1,0,1,0 7
+leifo/amiga-demolib,94330a8b6391a28a69bcfc098c4d66513ea3d7f5,13,4,7,0 7
+leifo/haujobb-amiga,4ecc4f6e7a125dd7e0193422f8b7970aa8b9eda3,50,43,11,0 1 7
+leopold-t/alien-breed-3d-ehb-patch,38c651254549fdd745fcbb9aa42c50f1551bdec5,3,0,0,4
+leopold-t/king-of-karate-patch,d8b10236be3fed2ebccf6b18710a21214ccb9de9,5,0,0,0 1 4 7
+LintfordPickle/AmigaBase,60eb2000c09d49e665701a0c2c3fc9004da6b16a,1,40,0,0 7
+litwr/xlife8-amiga,cf743a074e56a05ba51ae25e586695b51c57b1b1,14,0,0,0 7
+Luigi30/skulltrumpet,e2d6011af082077e6493edd2ee8467b960b0a9c4,1,4,0,0 7
+luque/gt4amiga,af58b46c2e96c56203b46c253d623e2c17a196a0,1,0,0,4
+LutzGrosshennig/amiga-baycat-command,29e9361e6db6f3261027f1269ec1344c27a22cd3,1,0,0,0 7
+LutzGrosshennig/amiga-brain-braiser,74d91cd7f0bfb62b1ff23f5d8a2ab1bca7418675,1,0,0,0 7
+LutzGrosshennig/amiga-drunken-coder-intro,3c3c67c27cceaf782663b8727f47a4b548aec616,4,0,0,0 7
+LutzGrosshennig/amiga-hardcopy,47456647cfbe3fa892f5bd93b91fcc53668722aa,1,0,0,0 7
+LutzGrosshennig/amiga-label-maker,369f924d5cd0e5b54c883bbe69b8695438a833ab,1,0,0,0 7
+LutzGrosshennig/amiga-large-cli,a432346dc772085bcda8db39fae3f7dd28ca0746,1,0,0,0 7
+LutzGrosshennig/amiga-simple3d,8219bf279a5cb46aa379a274dddc82a9dd7d1fe2,1,0,0,0 7
+LutzGrosshennig/amiga-vokabel-pauker,d25f5ea27122f4a04ae95f50dbe91bb88e78488c,1,0,0,0 7
+LutzGrosshennig/amiga-xeno-dungeon-crawler,8e959d554b4241eac68ed031155a7580f02afcad,3,0,0,0 7
+luvwagn/mpga.library,18c1398fd72488d460db0fa75e1e2036aeaa7b2a,5,0,1,0 7
+M1ngXU/demo-moonshine-seawaves,f2045cb61621a7adf03f914432425df768772302,0,10,0,0 7
+m1nl/icepi-zero-minimig,4625849549fb09af25af67cf637f582c7b54e016,20,1,28,4
+MadFly-Team/AmigaApolloAssembler,4b9b80dd2c252c69e21cf1f0d1c5d63178439e5f,8,3,0,0 7
+MagnusRunesson/Untitled,d7a91a0276fb1d354bd4d20138c78c52339a82f3,45,2,2,0 7
+malek69/aether-falcon-vanguard,11d447ade92dec797255503520d85d7c2022dbe5,4,75,0,0 4 7
+malek69/amiga1200-vector-engine,49baa66154a4eabb670cba8199b7a4a299a537ce,5,35,0,0 7
+malek69/astral-frontier-aga,f7a3cca4fa033d8275e16867bf29654f16c083df,3,71,0,0 4 7
+malek69/aura3d-aga-engine,2f05c15fabee3bd83167cbaa6f92a4a9ea33478f,2,48,0,0 4 7
+marc365/AMOS-Professional-365,3e8f53196b80cbb2e01342a89a3545d080bf0de4,42,100,0,0 7
+marc365/FxBox,00b0d2adec55566ed777b60f8e809ea8a6b1727a,18,88,0,0 7
+marcossilvano/amiga_dev,e379e8d4fee98da869b7e730d57d9d7add9cab68,214,80,5,0 1 7
+MarkyTurtle/Amegas--Amiga,7393d49ca98d31c0d2ca80f0e82cd56a5476bdc3,5,0,0,0 1 4 7
+MarkyTurtle/amigaprogramming,7ca8e7c861f9d432cff373865582a301f418e6c9,15,440,0,0 6 7
+MarkyTurtle/Batman---Amiga,ae1c073feb7b5c8e6b57810867537d30df3c8051,143,764,0,0 7
+MarkyTurtle/FA18-Interceptor---Amiga,c23bc5d3ac1f10981406406fc68af56c515c6b5b,140,3,1,0 7
+MarkyTurtle/gamestuff,b7ff9770939d46f5f0fe9c05a44ed1931da3f81f,4,40,0,0 7
+MarkyTurtle/Ghosts-n-Goblins---Amiga,32579c264e975d1e97007d5a9eba3c8616f30606,20,3,2,0 1 7
+MarkyTurtle/HardwareKeyboardReader,e5c82749cde31e9db4d12ed7b459240c6ea4f744,2,40,0,0 7
+MarkyTurtle/IK----Amiga,3d5875a407ad88dc69bd726ca82378d734b8a5b6,85,5,2,0 7
+MarkyTurtle/infinitedreams,8f68ff365151531ca7eb1e6a1da268897a20a7b2,66,162,0,0 7
+MarkyTurtle/NewzealandStory--Amiga,ebe2e3a2936170f9cfda8446c89f00d2d7577490,13,4,3,0 7
+MarkyTurtle/R-Type---Amiga,0243c5de1f9c61249bd72de870fa9e80ea080d26,32,3,0,0 1 4 7
+MarkyTurtle/Stunt-Car-Racer---Amiga,8ebb8669762d6a2c95aed6789dfa5ba477f8f306,12,18,1,0 7
+MarquisdeGeek/6809-emulator,e62d20ad0f4efb1b5b89722773d779a26365899f,1,0,0,2
+MartinTheGuitarMan/visitor-aga,b8cd49e34b731e693a5705cf508ebebfd8c45d84,17,0,1,0 1 7
+MastaTabs/Symphonie,c7d8854f9c9dafa9f74cb339838009072a20a404,9,47,1,0 7
+matrevejo/amiga_tom,54c7989d9c580e6cd87c42980cfc176455aa880e,377,32,2,0 7
+mausimus/macman,efbd8cde8fe942cb67a359c287b8e2dd5e77ae59,3,13,0,0 7
+mazspork/xevious68k,5b37239382108de58feeecc9d06b154f57be74a9,12,6,0,0 7
+mbackschat/amiga-boing,fdf1e8c40cc10162b6d09783b0d5589a45691348,8,0,1,0 1 4 7
+mbergmann-sh/AmigaED4-IDE,904364960872949b3a2a3e689c4561d323143b53,1,0,0,4
+mcgeezer/bombjack-amiga,21cbdcadafd37b12569c4c35ad1669725c377e91,18,1,0,0 7
+mcgeezer/Devils-Temple-Amiga,7498e586d403a19a1a6c796055f50e0c3ab98d43,117,132,0,0 7
+mdbergmann/ACEBasic,3ee454742bff299c208c4b3595b9ac552ca873e8,35,0,1,4
+mdbergmann/fp-lib-m68k,b3b86b5ec6ae5512052446dbd416b6278d924349,6,5,0,2
+med-taha-fourati/amiga_asm_testing,ff913eb66531d795f46f4fdc0306be58739f9644,1,0,0,0 7
+meh-project/meh68,267a0e3c2c188cb5d9cfe30b9673e87c1188aef0,10,0,0,6
+mheyer32/AHI,e3fe57ead728fb3908bfea5e323344c8084fe67b,14,15,20,3
+mheyer32/alienbreed3d2,f56a5b50d7bf819817c6249742715c48bcc3f11c,425,38,5,1
+michelevelona-debug/Amiga-assembly-engine,7745519939124b975e4761f45610a24169e1a1bf,3,80,0,0 7
+mike42/nes-ball-demo,8e3e6e87fa26581aaaeb419d38bf8b72d215185c,2,0,1,0 7
+MikeHesser/Amiga-Tempest,dd51f769003470e362073c6762e76e6518fbf8c3,2,0,0,0 6 7
+mikrosk/adn3d,47d45b4eeb2fd2e203e1c21523440d9a89abe487,9,0,1,2
+mikrosk/quake,7833b8f5b9fa02f340c48f13a5b7e07b08140d26,20,1,1,2
+miniupnp/Amiga,6684404fc4fb255c6d93a141a0ccb07396e77a94,3,0,2,0 7
+miniupnp/AtariST,894b7279984ca712102cca748bca78b6cbb95e53,30,0,14,1
+mirq/ca0106-ahi,93251840c48980294b50edf08261c97fa2107991,1,0,1,4
+MiSTle-Dev/MiniMig,0a2b96f3a782009c0325ab78aa62d3c2f234987a,4,0,8,4
+MK1Roxxor/Amiga-Sources,73be4e4e2fd25b8d96f1d7c26733c16246ae569b,1,0,0,0 7
+MK1Roxxor/ASMPro,448ec3adb16f3f56bf143b50b1f5432c4a2203f2,2,0,0,0 7
+MK1Roxxor/FixGift,7c74b7ea98cb0925fbf20504dc4596640d884362,1,0,0,0 7
+MK1Roxxor/GamePatches,32ea96a0cb88acf7eeea36920f3552faa4a6a427,4,0,0,0 7
+MK1Roxxor/MiniStartup,2efc92ddc4be1930d6aacb43d63b2b19dff72283,0,1,0,0 7
+MK1Roxxor/WHDLoad_Patches,e05698ef59a60ec9e9a17e4872bb08f122416aa3,240,0,0,0 7
+mnemo70/demons-are-forever,660aeacc867acda515c712ebd38af9daf041ba97,1,1,0,0 7
+mnemo70/fujiboink,7ed04a2dea9696a120c33f11d65e03bcc1c7ba8f,4,2,0,0 7
+mnemo70/paranoimia-vector-logo,05bc0cafa927c6b58ee0113029a29df492b49d02,3,1,0,0 7
+mnemo70/phrcrew-sinintro,8f534e5b515635671f1cc06400dfae33c5b45f3f,1,1,0,0 7
+mnemo70/spt-realghostbusters,51d5a165a34320cb9ffd60a0625e89c613a24882,1,1,0,0 7
+mnemo70/stormcomingup,6d3beb09c429c5a618d73fc6d4986c29377c6a9c,1,1,0,0 7
+mnemo70/unitedforces,9d1b7e9b605cb0510c13d11864cc55106bf64ce0,1,1,0,0 7
+mnemo70/xlarge,71ff348da9b38b1f1c8873cb5e95f8976be6a9f8,1,0,0,0 7
+Moon70/Amiga-sources,9b0b6dc51c73229c3282c65c1d6e05651f3d5c90,169,13,0,0 7
+mor10am/amiga-sources,ca130adbf6837fb70e7c885ea8d604c28bf9550d,36,0,1,0 7
+mrange/pt_src3,bcdbfb3fb8057486d2f4c91e70750f102f098ea0,4,0,0,2
+MrSkutt/Nova68,8984593db1f7b696fa54e31675e2f57bc5b3b647,98,20,0,2
+MuzafferB/AmigaAssembly,90f9d08de396d302c4ee4bbc41e47e3543b0e6e5,712,9,0,0 7
+mwulffn/AmiGalaga,ed6098a0d0ca3c9b7189509493e2c9b352cb43f6,34,11,8,4
+mwulffn/popart-demo,df3d7ed9f2f8c1decea79090c5991f5d234057b3,15,1,1,1
+na103/KLL-CDTV,70beed620cb08f87abd8d70c069012fd8ffb4e01,1,0,1,4
+Nadrin/helloboing,d47b4ba7d3c9cadeb492b45271c896c5b27a620e,1,0,0,0 7
+nakane1chome/amiga-scroller,977435c2f18b8d6e427eb64889f728d1eeb1ada0,6,17,0,0 7
+nattfalk/ins-gerp25,a47354b09d163704bc20e099dabdf9cbaf759406,24,46,0,0 7
+nattfalk/ins-tiny,35f5a1848d233f6f22595b4f8c73eb56e14cd6de,1,2,0,0 1 7
+nattfalk/insane-xmas2018,1d4d4b0b95edb4c58fcfacca4141918d3008f28c,1,6,0,0 1 7
+nattfalk/mst-mc1,c71b8989ce25497e7500d15f9d80d93f81218e77,2,0,0,0 7
+nattrass/chorley-apocalypse-a500,c4180b3d9f8cdc33fc93d9999bb78dbc30cc5b8a,3,0,1,4
+NeilBeresford/Amiga-ApolloV4-TestGame,9cb117b010b412afe4ff9ad08016469555db7d49,12,0,0,0 7
+neildavis/amiga_asmdev_workflow,21be8c826fa7899515033c32677c7bf401d4990e,5,3,1,0 1 7
+neilo40/amitetris,af3d18e0e76ec76bf505c8c14e4b28e9a7cddfc4,6,0,1,1
+neurorulez/UnAmigaOsd,0117fb94ad2b3296093d7114d2ea8bc7ea3ba46e,8,0,5,0 7
+nicodex/amiga-font-luett,b6671ae50c502d2f7d1ee744ac3b2cb278d6732e,14,2,1,0 7
+nicodex/amiga-latency-test,8f1a49a3abc693b6fcb96f2b29d4923b5ffc9f77,2,0,1,0 7
+nicodex/amiga-ocs-cpubltro,9bd2fd7f2646838da1a62063163088ff46ae62d0,2,3,1,0 7
+nicodex/HelloAmi,6dae73b6968cc2caaea356b7a35b0ae1dd78fe09,25,1,0,0 1 4 7
+nicolasbauw/2nd-intro,c87f541f9843730a30fb3368fb5aceaf90b9d4f7,2,1,0,0 7
+nicolasbauw/amiga-asm-intro-template,5be3d45eab0084bc2a51505a9cb0eac844e2b432,2,1,1,0 1 7
+nicolasbauw/amiga-c-intro-template,9c534d6720e1ff338f90ae773407b6f217980d5c,2,0,1,0 7
+Niederrheiner-KKB74/Vyper_for_Mega65,0b733499b9af73f98e401ea45772b185e47a68f7,1483,289,0,0 7
+NightfoxOfficial/CamDemo,96bc10acbd581f9bd1b7cd45ecaf8d382b09c1b8,3,2,0,0 7
+NightfoxOfficial/CodingComp1,0fcd1918efd536d80f2b91c00787c39767962780,1,0,0,0 7
+nihirash/mpega-asm-example,f174008648bfd5323e52feb66676d91e1b2f41dd,2,0,1,1 4
+niklasekstrom/blitter-subpixel-line,754217b5aa573c250ae3c8bc60d70dbdb3dbb8bc,2,2,0,0 7
+nitrologic/blitz2,06bed9053624a17a6883f5d66cad0500e5995d38,6,5,0,0 2 7
+nonarkitten/femu,57ed60a4a357529d39a8684459a189e82858ae21,65,0,2,1
+NZjeux26/AmigaLearning,e47ebdeb41377fca4c0e1e9d12951b556e97216a,14,0,0,0 7
+octronic-uk/Amiga,bb8f889444dde6b05251327a8cbcd931461fe5e7,10,0,0,0 7
+ops/over5,bee03df5300112e3d9d17b00ef35d1ec6a75f123,31,15,0,0 7
+OSI-Schicht-8/collision,dfbb2b209071b19ce2935f09541b2bdff156df49,1,0,0,0 7
+OSI-Schicht-8/joyport,c91f11f9ce11e8409c37ea76a98a63d339db117d,3,0,0,0 1 4 7
+oziphantom/Qwack64,c8a34b8f26438812429deb7b2581afba9daa72fc,3,0,0,0 7
+Ozzyboshi/4Ward-BornToRaiseTheHell,9bd6bc3b608b861d029f085b27bfdd8e6b57ab8f,3,0,1,0 1 4 7
+Ozzyboshi/AggressorsAndOracle-NewAlleance,259ef7d77d61a182a3213185b1ae2bc8816c9bab,2,0,1,0 7
+Ozzyboshi/AmigaDemo_the_crows,11afed1c2ef4ae893136f717eb0cc43a8dbc2322,4,0,0,0 2 7
+Ozzyboshi/AProcessing,b1326d6a4cbcd7d68e6e75ce741cb6c521b62092,88,12,31,0 1 2 7
+Ozzyboshi/Divina-HighTensionNeverBorn,b69bccc1aed936a03f296593749e5e3b2cedda55,3,0,1,0 1 4 7
+Ozzyboshi/DreamsOfPower-Born,0f3a2da6e378f6e850d718058f52bb8eb7c990bb,3,0,1,0 7
+Ozzyboshi/Planartunnel,89436d42351208aad91e3db1441316011291851d,28,0,4,0 1 7
+Ozzyboshi/rc,3038d29c1f29c0a7033b7b8d5ec37fdf1fbf5170,61,6,31,0 7
+Ozzyboshi/Stage-Swaptro,c63cd1b64729c02d8974a5f0f0d190532d1cc579,15,0,1,1 4
+Ozzyboshi/TheOutsider,6b5168d3cfda63731544f17b1cb3d753bd6371a7,4,0,1,0 1 7
+Ozzyboshi/ThreeSystem-Horror-89,15e50a6ed285388f6c80de138f25bb5b6fd6bf3d,2,0,1,0 7
+Ozzyboshi/TRAUMA-FirstDemo,007671cfcc8209daa6cbfaffc04156cbabb7006a,3,0,1,0 7
+Ozzyboshi/Vampintervallo,932f9838310dca3184f005db9f596f0da70062ae,4,0,2,0 1 2 4 7
+pararaum/amigaexamples,5afeb7aea54a5a9ca4f6f64f04d18d2208317528,80,15,25,0 7
+patapik/Amiga-Assembler-samples,08d53c2484beb2cca70ad6c6e0648219be23a7fa,8,0,0,0 7
+patman77/Amiga_Game_Of_Life,280dab2271bce174c9f264884bcd83b25323e2f2,1,0,0,0 7
+patman77/Amiga_LadiesProblem,cda9053ec22afe5b80a27577ce1c0ec3ae12b088,1,0,0,0 7
+patman77/Amiga_Pulsar,cc88c989888f0b5d6290813e1bf6212f58826ec6,1,3,0,0 7
+patman77/Amiga_WernerAGA,1ead4d7d9817d70ebc39047952cc70724e732704,5,0,0,0 7
+PaulSeibert/amiga-saddle,2ed9cc11c16aaed4a0d43f7fc5aa4bc2154be4a3,5,0,3,4
+paurkedal/AProSys,95e0a05a4bb313f4529b7abbb9e0c95255a76cd1,8,2,0,0 7
+pawelmat/Amiga-Citadel-Remonstered,195eda2653e0fab18083d4215db75748bee6a1d1,3,1,0,0 7
+pawelmat/Amiga-Eire,a41e137a1ef5ac3dc16e7bfa1a70ed069957f7bc,5,3,0,0 1 4 7
+pawelmat/Amiga-Immortal-Visions,2c833033df8b70460154b06b4a4d2eaf6e1f0fcd,18,0,0,0 7
+pbakota/amiga-4th,1c59b710285f49822c0b46d5e38df368a372b192,1,0,1,0 1 7
+pchalamet/amiga-buildenv,fe17eee0b7ddeeaa598ffdf38806231f8bab4849,2,2,1,0 1 7
+pchalamet/amiga-sources,035ca5c5e327a7a43de750bf7ce42f26f99d26e3,243,16,0,0 2 7
+pchalamet/Dreamdealers,df9dbf0e96deb4c5fa74e336a01502d73202928f,165,11,0,0 7
+pcotter72/StackAttack,6685b0df5bf9dfc59e4a2fe22603238bf8c38a5c,28,0,0,1 3 4
+Peabrain/AmigaDev,d395a98c8179ee2a5afc3b14d9cbd9f2312d1093,6,4,1,0 7
+peerjako-aws/asmschool-amiga-hw-programming,b3ef148892e7a32aebf265df6dc45e66fc3aa91d,1,40,0,0 7
+percoco2000/PSX_to_Amiga,2bb6cee4bf4c7029c23618a43058284c95840e50,1,0,0,0 7
+peregrine-l/dotsdotsdots,e5245b6e31049110d559c0ecf34e344ffcbd0073,3,10,0,0 1 7
+pertyjons/bounty-hunter-remake,919536d27b20f15a14c0b48b9eb5dfb0cb1a9896,23,2,0,0 7
+pezia/amiga-tutorial,2f91958ff8749069e0072babe3b402cb60aeced4,1,40,0,0 7
+pgeo101/xenon2-soundblaster,1a6cc044ac3f0691fef87e305f8f07baa8532ac5,4,4,0,0 7
+pgousdal/ABBS-TCPDevice,039f548c3f3c681dd957987f3e03c47bdec642be,1,0,1,4
+phoyh/demo-parallax-landscape,e89a473629eb5eda025c26eb7e7cc4fd17b6c8fc,0,5,0,0 7
+phoyh/misc-asm-68k-amiga-ocs,f25563a03098a2c1aaf78b5a5b73b6744c95e444,0,45,0,0 2 7
+pig-games/opForge,15086147f23555a89b3661776cfe87b46b4b3d95,723,200,1,2
+pinnet/AmigaTestExample,def521741322d068d0e1ab0793cdcda1f00efe5f,2,40,0,0 7
+pintcat/AFSwitch,8361b771f1f1499d91e616c87e0393a3935ea581,1,0,0,0 3 7
+piyushkhengar/68k-emu,d6c6a08c6ffd7c0ad7d23fd78d4803f9ffd389ef,4,0,1,4
+Ploos-AS/AmiDiag,07aff926b1624414c7286e83a9bcab014f4efc5c,20,0,1,0 7
+pmandes/Sonic-Ami500,b5cb5d4dc265d52311edaa27304f785f317bcd33,73,17,0,0 1 7
+polarn/zed-amiga-assembly,c06a853ceccabd56790af3d93f98d5c6f6e4445b,1,0,0,2 4
+portwally/MegaconvertGS,f8138123c78a44fc55c3d4398af59d77486bcee3,71,0,1,0 7
+powerpsy/python-populous-2026,ff3a081681a132a5aed7d2f0cd32ad70266b5638,8,0,0,0 7
+ppieczul/amiga-memories,9cbff39617cfcd613a97fd4f887d4b0c586f3544,20,0,0,0 7
+prb28/vscode-amiga-assembly,f669a44af40637840b02a30e63fa7f527883aed6,25,53,0,4
+prb28/vscode-amiga-bblock-example,925890a2809e63adbc5b1a95cf204542426b2438,1,0,0,0 7
+prb28/vscode-amiga-wks-example,74546cc80c45fea2704023838c358aea1709966d,1,40,0,0 7
+PrimalNinja/ntc,2ec8140dbc4e373464419b0c3e157b5fcba05e1c,969,2,2,1
+ProfDrLuigi/ProTracker,14985660538bc08bc2dec10d3fd1da02edf1c872,3,0,0,0 7
+pschiel/amiga,1fa0148bd112695667fd31f552d697615d0f9607,3,0,0,0 7
+Psygore001/amiga_stuff,d83d58c2a3b572cc8f403c4fa15042d56325777f,1,0,0,0 7
+ptro46/Reverse-NoMoreLemmings,6abc795abe7ec84a8533e6b7fb43bd520650b5e7,1,0,1,0 7
+pulchart/amigaos-ptable,6a5659421f383b82222a7432e7a445e9bbf43956,8,9,1,0 7
+pulchart/cfd,688ef7e00c8ee13f50554a480e9a69d40cf4ccf8,5,10,1,0 7
+pulchart/fat95,45266f2df6fca99aac7700d9e813086cef762c7e,9,10,1,0 7
+Pyrdacor/Ambermoon,b04b95308914c7913e6ece2796e634b88b2d1c7c,136,11,6,0 1 7
+Pyrdacor/Ambermoon-Advanced,1ab703ec27ba17dff4101bc6089eec9157410a4e,2,0,1,0 7
+Pyrdacor/Amberstar,d193c5d17e908a96d06013a686b06924d6543e39,78,2,0,0 7
+Pyrdacor/AmigaAsm,1e550290078d4547d1707575eaf3a401dcbd1f8f,2,0,0,0 7
+QubeX2/amiga-c,c70333cb90d7d0c505418ba473f724d9604e7a75,2,0,1,0 7
+QubeX2/amiga-sources,691a0dd7fa24a0af03fdc30804f4795bb8b93361,12,177,0,0 7
+rachel-multiverse/rachel-commodore-amiga,b4a585246cda8ae9c7d1e3016db917c1610b9715,10,0,1,0 1 7
+radi7777/AmiAtari2600,e8e2948eb4c909004e7f4d26b49a91bcd94b68da,11,2,1,4
+ranzbak/AP68040-pipelined,0a07062640212e245b82e2a46647762d0f55368f,103,1,1,4
+rauls/amiga-protracker1.2e,147408569af2eb907a6cb8f75098ab2de3a44ab3,2,0,0,0 2 7
+rauls/amiga-real3d,cc04d7f0bd0031b3a0e916ec957510ce7ee88ef4,1,0,0,0 7
+rcman/All_Amiga_Code,c19323520d06e85b224d372caa9fe97110a3cbbb,232,15,1,0 7
+rcman/Amiga-Source,8342413db2933efed3c3619ff64b14c53dd7cbd7,13,21,0,0 7
+rcman/Amiga-UpdatedSource,5ea954da4333528bbf9fb2bf6fc066b605b1219a,16,1,0,0 7
+rdeioris/necroassembler,86bafc4dde2f7de868eb473024df36eb522e0dec,197,4,0,2
+rdoetjes/amiga-asm-lesson,f91026816b939b2883253041a2aa2d28bd57ec1d,8,44,0,0 7
+rebbTRSi/amigaRoutines,39320464a3fb8ab0f22941bac68931f5f13d69a7,5,0,0,0 7
+reinauer/arslegendi,7f67fe52cc668d05389da7cbeb6873cd8c5f67ae,1,0,1,0 7
+reinauer/identify,4324a332c2d15e3b77e4d929f13efee503ac8524,19,26,1,0 7
+reinauer/TinySetPatch,197bb9048f045c329f6c5e88d3ca4d0818d09a82,1,0,1,1 4
+reinauer/xSysInfo,92b65746b025294f0da2987d1ab51bea51ead4fe,2,0,1,4
+reinersmann/BattleIsleEditor,c56f82cf246939375139eb34b2d8c6108998e3e2,6,0,0,0 7
+renestraub/amiga-crack,e039c2c47584ca4a7178d62ff27040dd64bd4d64,37,5,1,0 7
+renestraub/amiga-leonardo,c5918b51fe597b9eb6b7513eb45f8f9731866fd0,68,7,3,0 7
+renestraub/amiga-rolling-ronny,3aca92012f90906ca5377dfad3face52bd684f17,53,40,3,0 7
+renestraub/amiga-snackzone,6948d8b8c80bb61d67508a385e3bc38e344ec1c9,39,31,2,0 7
+ResistanceVault/bombtriangles,a004d69699c7363706089775243a8357aabf7372,37,5,4,1 2
+ResistanceVault/preservation-abbs20,a51658289061a60392954187d2fe4bd209703a9d,35,16,2,0 7
+resom-d/GameOfLife,c690bccfebc8d64f87c98abd42654f24e0bed91a,2,0,1,0 7
+retro-foundry/amigablitterc2p,3902c1d79d392e04481f4054c0a5b34a50b02e1c,4,0,1,0 4 7
+retro-foundry/BLITZCD,1972dd58ecaa743631db44676d68586a0c53e8f9,3,6,0,0 7
+Retro-Modern/MERIDIAN_MiSTer,ab30be024ea09959457d8348814a83790947f9ad,43,18,2,0 7
+RetroErik/Amiga-Boing-Ball-for-PC,6fed18ca6de05a9366783a18fd162b3c57e251a6,3,0,0,0 7
+RetroErik/Boing-Plantronics,489994a785640973d2d43a5a332358737cfd76c6,1,0,0,0 7
+RetroNick2020/Amiga-Assembler-on-Two-Disks,d388dbb527a97ad36862001913df912edf9a5e5e,216,0,0,0 7
+retroPrograms/Amiga500,aafb0cc8b4d883f6969d90986e289dc6f50c2a87,19,0,0,0 7
+ricardoquesada/unijoysticle2,4e585ca86ef1cdaa2f71ae03356e02fc1ff4332d,1,0,1,0 7
+rich-shani/VCSRewind,0ffb62d2e41964fdb4fc80e191f297e5838571a5,7,42,0,0 7
+rickz0rz/esq-decomp,2cd9882c86da111e409c3dd3ab48f1278b00a329,345,0,1,4
+rj76/amiga-stuffs,1ccc09dfdac73d284070085ff56188bc0854ab79,8,2,1,0 7
+rjobling/Old-Jobbo-Amiga-Code,04a889f403e4ccd97f273b55c587143958c0a914,29,5,0,0 7
+RMortenB/ApolloRadio,496c5c5182af64e2c1efa3cb9eaf4fb62cbf60ec,5,0,1,4
+rmtew/amiga-reversing-targets,1785e7ff8e8ad10657767e1f20163c1841507fb1,8,8,0,0 1 4 7
+rmtew/conqueror-terrain-test,3a7b43a9044254577ed1244eb77cd5346a4f1655,1,2,2,1 2
+rmtew/ctennis,a525deef114c97284f137906a8021f7114000136,54,21,0,4
+robertprice/CheckerBoard,97cc81b467569a07fdde9e27ab3664403bca7481,1,40,0,0 7
+robertprice/ColourCyclingBackground,11e05ee3c370628a514486d3b1bc5cc2e3d41801,1,40,0,0 7
+robertprice/CopperBars,1c2b7aa8b6a23d6edc72777c02698f9e3eb8d2e9,1,41,0,0 7
+robertprice/CopperBarsImage,17e1f851d51c41df0c197522473b389cbc026ab5,1,41,0,0 7
+robertprice/CopperBarsImageSprite,79a090e75d71c475ad5ce130f0ced6f7dae22aad,1,42,0,0 7
+robertprice/PlaySoundSample,65bf2b63084a2e056f15ab2172ac40b1c71fa617,1,40,0,0 7
+robertprice/Recreated-BigByte-CharSineScroller,b97c79a068568e9489654839ed9eaefd5fd5f133,3,2,0,0 7
+robertprice/Starfield,9324984908a1a44c8c33ac604dfd84a4e0cc9ae1,1,40,0,0 7
+robertprice/ThisIsTheWay,fb63176cf0bd30c227647314ecb155e73d8b6396,1,40,0,0 7
+RobertRamsay/ADAM,7557805ffc57661428b82b1eb47c55f1cc8833bf,7,2,0,4
+robpalm/DefJam-Unknown,5ff19c754068ce51cff52e9272bde291a9475396,1,0,0,4
+robpalm/TYO-Arvika-Demo1,a0dd8e3f20c05a8ebc56bfd856f7867bf3d94d40,4,3,0,4
+robpalm/TYO-Arvika-Demo2,a5f5710dbca279db9676d2580351019ed63a6673,20,1,0,0 1 4 7
+robpalm/TYO-MightyCopperlist,9754c54d6118964a9e67f62976518d9a900ed933,8,0,0,0 1 4 7
+robpalm/TYO-MusicMix1,192eb0522b5c777d03c5546f2243a29a328baad9,21,1,0,4
+roger-wetzel/4FX,d86a4facadb538cdbab29bf7f98c1672fbe77b1a,1,0,0,0 7
+roger-wetzel/68k2024,9dd86a67b851cf0ca421f718337f44a8e8420159,1,0,0,0 7
+roger-wetzel/68kontakt,f720ec8171a47d64ae2f1b402ce68a08321ddb20,1,0,0,0 7
+roger-wetzel/DefinitelyTouching,976688210f1c8a4260b666a954886937494c4fd4,3,0,0,0 7
+roger-wetzel/DMD,f84f90541f31bd61e6de9bf7dd345de2b7459012,2,27,0,0 7
+roger-wetzel/Fillusion,ed9711ba626476a0348d9697ebb794c4aba23105,1,0,0,0 7
+roger-wetzel/Ionah,26ea7b28a542974c41c302d13128ddfc36516126,1,0,0,0 7
+roger-wetzel/Lava,5701e2db34f0d1d4845c92ea0913a45458c6ef71,1,0,0,0 7
+roger-wetzel/Monochrome,d0810cd5ed612ab4a3ee054735a4a6ce385ae7c0,1,0,0,0 7
+roger-wetzel/PlusEqualsPlus,323fcc9a8375470fe6a83d0c2f5260b747d6d990,1,0,0,0 7
+roger-wetzel/Spreadpoints,5726eecb1fd2593bc0807939b80720f32cf2b825,2,0,0,0 7
+roger-wetzel/TalkingHeads,32dbd8538c0bc11e8c86406ff79d81a19bc7a6e0,2,0,0,0 7
+roger-wetzel/TTCC,df044e816aa1fc981ab210082ec28b0d4d9c144d,1,0,0,0 7
+rozensoftware/astronautjetpac,03033a5f04e07ef9613341cb3f8a0eb646f5e82d,86,1,1,0 7
+rozensoftware/highamigaassembler,a66134b6f9e5edacbd1cc5f891c4ff3403461246,46,10,4,4 6
+rrath/1000percent,865d8514c79288271f7e58bcc68e70dc22437406,54,1,0,0 7
+runozo/amiga-parallax,c6eec6d50665e8705b3d662e256a5fdf08f2ca55,1,0,2,0 1 7
+rvalles/amiga_uartrecv,df7721ef47e8ce3eef56a58a25938d12872c1b78,1,0,0,0 1 7
+sacredbanana/AdventOfCode2018Amiga-1,5a68683f62aad3c7023fc72507a516d58fe644a4,1,0,0,0 7
+sahouston/rmc_amigademo,62e655dae050020aa2c8c7760a4ef3f08e4ca463,7,2,0,0 7
+Sakura-IT/Amiga-programming-examples,4529f339ff33151d0b014d01b26085f0081b1b3e,23,4,4,0 7
+Sakura-IT/i2clib,014011272cac41ecf11dc800d083106405e1db88,5,10,1,0 7
+Sakura-IT/SonnetAmiga,34077367f68847729bc079d67167da38dfdeee96,10,7,6,0 7
+sandlbn/amiftp,114435ec36c38b4e41ad08c1b155408e520f598e,0,1,3,2
+sasq64/uade,fce0e2b2f89b1fa925febfdaedb51a122d191c01,186,28,2,0 7
+sboulais/Egregious-Kefrens-Amiga,f1f316708c12350cb66bf9a0baa48eb8e3556dc4,47,4,1,0 1 2 4 7
+sboulais/MentalHangover-Scoopex-Amiga,23f8c55446dac13fc96dec6132e431ecf99f9984,12,1,1,0 1 2 4 7
+schobbejack/rtgfx_bars,4195f90296584c628609a082d0f41a3dc38e3310,1,2,1,0 7
+scotbeachell-lab/amiga-circle-scroller,cbb8a5acfe29d1e47f12b27b8dd1eb4c79c65dc7,2,0,2,0 1 4 7
+scottjmoore/batman-archimedes,b670ceb5f74c5af53f374919609e1903c3fe8307,9,0,1,0 7
+ScottyAU/Amiga-Assembly-Book,8451e7d5585bd377df1addb1cfffe55a91e381c0,292,1168,0,0 7
+sebobialy/amiga-robbo,697d0b24c9c56a692d44c0dd4bd2d881a51d8079,2,0,0,0 1 7
+secur-hub/ami68x,e3ffbf78f88f62e21908603c71f8f5e80a5d231c,26,13,2,4
+Sgw32/PS2M,f8f8f13057f4ae6b9143d2a10289e2d6589026f9,2,4,0,0 7
+shagr4th/UAE4Droid,ea0aad8eb1d401bcab8751d0f53d727ba9a99da6,27,1,7,0 7
+shorty-io/crusader,52d0cbf17d28450b108a248f322ae451ae4abb9898f52d1a05e0a2ef03b1df5c,1,0,1,4
+shred/identify,0034863b9caae30f65406762ab5d8cb47eea5331,17,23,1,0 7
+sidick/volamos,41269ff8812f4b2557e2809f826e93315f6701b1,34,0,6,3
+SieGeL2k16/BBS-View,9257281b2fc516ea3b7ee931b1634ce212a2b1af,1,0,0,0 6 7
+sikosis/WSB,26c94d323e29a9039960a6e6bc0a060649d00217,1,0,0,4
+simon-frankau/speedball2-re-amiga,a2948ae3c84a6c26ea53c8d7d199ec4c61ff33d8,4,0,0,0 7
+SirL0LL0/amiga-m68k-decomp,16949247754de13f20f20bd87e8688fb560b7f96,178,0,1,4
+sixofdloc/SWOAmigaMagsys,b0e43f1d827831fb21492f23afdb21748a9deabb,18,0,1,0 7
+SkiltonUSA/Amiga-Demo-Groups-Archival-Code,b021d5c6c3fe2c8417617d3afcaf5bd2e6c36abf,32,2,1,0 2 7
+slouko/Amiga-3D,e3907c99782a67c93f0b7aa734695333fe821f4f,33,5,0,0 1 2 4 7
+smack42/ami-delf-dsp,cd16588b6582091c63559842d584851d8e62773d,1,0,6,0 7
+smart-fun/Amiga,1c39110c46c018463ffbce8cf560ef9650277de1,14,8,0,0 7
+soleil0815/cd32losthero,a84610b3a90c3dac108a8a44c6568675fe70ba3c,18,0,1,0 1 4 7
+solutionrooms/vasm_m,4f0f5117a44a6d5871a382f78b09f8b4547059e3,37,0,0,4
+spec-chum/Amiga-Scoopex-C,ae1e1adec9ea6488b8b4f3428824087a1c874fcc,78,8,10,0 7
+spifd/MyAmigaIntros,ab99d05262498c20f80b6eca9cf591db2c29d243,38,0,0,0 7
+spotUP/ibmcon.device,e09534a59712079ea51fb66054dc4cd4f1dfb85a,2,0,1,0 1 4 7
+sqaxomonophonen/amiga,4fd78cec51ae7a8d8aa94d2f6541726dadf97d3f,2,0,2,0 7
+sroccaserra/learning-amiga,3b0795509e7b76c5037dea1d62524487c78bc92e,7,0,2,0 1 7
+ssav7912/Amiga-OCS-Graphics-Demo,028ce7e23b660d6138e3276b23c11e09ab020beb,1,4,0,0 1 7
+starwindz/original-amiga-swos,5de4ff671c44289ed6dffa73cb8df88b4c2d9ace,1,0,0,0 7
+stefandrissen/SAM-MOD-player,00a67ce85570d9511b41990c0530325cdd33bf75,51,28,0,0 7
+StefanKubsch/AmigaCoding,933c7f9ed0c6e31a684ec4e8a66b52645ebc93ae,42,13,0,0 1 6 7
+stefanocoppi/amiga_game_prog,1c66f1d34f585c074ca56367bd3fea6e90323ccc,9,287,0,0 7
+stefanocoppi/amiga_game_prog_assembly,69e81ed9d76ef30bcdb282df3193522e1c033079,333,1429,0,0 7
+stefanocoppi/amigasoccer,ad2498cc0684d23e3ad352961f0c9010d7d59977,2,41,0,0 7
+steffest/rubbur,cd6d626db000b54fa76a3fac4b0249aa0befdf5a,8,0,3,3
+stevereaver/amiga_libs,2470096dd954c946c6a919cfd2f012fe00845139,2655,0,1463,0 4 7
+stevereaver/uaos,1fe6877501ad63f564a58f7ecf86cc58c3fe4b11,32,0,1,2
+stronkie/empty-amiga-game,ec9a3e40bb0fc47b9312a21026641673684b8708,24,332,5,4
+stuff/hfd,e4c41de32f15c36c3088191239d76fda715e0cc8,13,2,1,1
+substars/minnebar20-amiga,6e0466c2d7fbb084f392880c7a27cfe76f149b35,4,0,1,0 1 4 7
+swojtasiak/virus-eliminator,c0c384a4a2b62f36145bae6b397fa9540ab1f846,1,0,0,0 7
+tcurdt/rampage,bef780f6a8e516716ccb536cfe2836f552e105ee,2,2,0,0 7
+terriblefire/tf536,31adbc6ea97e2567a34f43e3a011f042fdcf90da,1,3,7,4
+tetracorp/k240,5f2dde1cbc1645756e245bf9c5272a04de12f4d6,4,0,0,0 1 4 7
+tetracorp/knightmare,bfef4ed881d4ff36c6815465aade05c34707baf7,5,0,0,0 7
+tetracorp/matchpatch-amiga,d6bbc11457fa8713f9f5ca7adaf19d33bb9bb185,1,0,0,0 2 7
+tetracorp/populous,8fe6ae9bd62b98eaaffd519e1897cd0347d02fb2,2,0,0,0 7
+TFHFony/c0man-Amiga,6defa5ff283bcff9d726746ef4a26eb4150d3d48,13,0,1,0 1 4 7
+TFHFony/file-hunter-tittygram-slideshow,d5807323345f5e6fb487a4dd340f7859064ea700,4,2,2,0 1 4 7
+tgreaves/fission-chips,52ec90734f0edda9d850b8636dbb29aa3f3da123,1,0,0,0 7
+Thaolia/KickSlopStart,d4411dc420a5ceb2e960bed6bb916555b226a5bc,195,10,1,0 4 7
+theimann/wings-of-fury-atari-ste,b1f82cc0bbcb74182d20db63aedea85f9bf21be2,3,0,1,0 7
+thomas-luebker/amitosh,3e72f61863aff5777ab13ff714e3c77ae118e4ba,33,7,2,4
+thomasbruninx/unicorn-ui,431e3b062298d5f4de0948dd4f722cc54806ad39,21,0,0,2
+threader/amiga_m68k_utils,377183866cb21de740808dd4b3b8be289d08d205,101,11,1,0 7
+threader/GG,933bcdde0769d57bf610403a3496a189d03ed531,47,49,16,3
+tickBit/Amiga-Bitplane-Bouncing-with-FPU,38d3220886d3afe923f8f674a8a0b1b4f6a40dfe,1,0,0,0 7
+tickBit/Amiga-Copper-Stretch-Effect,cb1d5401e0656679e28b815164f6e835a4180c72,1,0,0,0 7
+tickBit/Amiga-Demo-DoA,63b4543f33dd81f84a14639fb57809de8cd83c0c,1,0,0,0 7
+tickBit/Amiga-Simple-Blitter-Scroller,3dc3c83a569eee36095f29cad8b260b539721ca1,1,0,0,0 7
+tickBit/Amiga-Sinewave-Scroller,a63190e84484919a9919ef4dfed705a446e00b31,2,0,0,0 7
+timofonic-retro/uade-mld-git,1d600e4c2cfa547399148f39106f09d17efd8e7f,223,17,1,0 7
+timoheimonen/amiga-cannon-fodder-editor,8d5173bd1d5ca9097732d463419877a3d0a4dfc1,161,31,0,0 1 4 7
+timoheimonen/amiga-indy500-performance-whdload-patch,f4e93f6d95d7b82f3fefcacc10c00e95fcc474fe,60,7,0,0 4 7
+timoheimonen/Amiga-Lemmings-Editor,a2e4971bece183d205b9b09b24ea94542d3b89d1,19,3,0,0 1 4 7
+timoheimonen/amiga-lemmings2-editor-patch,428b3b6bad5a9f1cc05acb6f8638253251204b22,9,4,0,0 1 4 7
+timoheimonen/amiga-sr2-060-performance-patch,1f1ff97e31a5627f5253fe8cf9ce60bbe3d779c5,8,2,0,0 7
+timoheimonen/amiga-stunt-car-racer-060-performance-patch,4c6feebeac55e6555274b10a94558e32f9ade338,89,4,0,0 7
+timoheimonen/amiga-swos-9697-editor,6b2b8ba252bb5701c14f5841394ec65ab830da50,30,15,0,0 1 4 7
+timoheimonen/Populous-Amiga-funny-creature-fix,beed7c79a5762dde63daef53ea1f79df5fc0fc94,1,0,0,0 4 7
+timoheimonen/Populous-Atari-funny-creature-fix,88ddd56c2629f67c56112bc5e4265c1258625ead,1,0,0,4
+tiry/OldGeek,72944ddaf514b71464ecd913d897f3adee47ef68,47,6,1,0 7
+titmouse001/Amiga-HighOctane2,97dde39cba2d0781280a9d2766f7e589e1c803d5,41,17,0,0 7
+tobiasvl/rnc_propack,08406a33e700aa33936e4c4800cd0887a468a31b,11,0,0,0 7
+tomaszstaniak/go-aros,0c90043c1bd792aa816c9c76af9d8a02d443552a,1,0,0,0 7
+torkildl/blitmanager,b96dfe511b83f6e73af3113b23164e63aa4899e8,1,44,1,0 7
+torkildl/my-amiga-startup,d4f37ea9f230ff0f13d129bc9d43d884ea6da38b,5,0,1,0 7
+tr0llslay3r/demo-ht02,49f491ff6ac13132d44112311ee1029915e94ea6,1,0,1,0 7
+Tretboot/Amiga-Scrolltext-Demo,9b8734d7ce322df63a015c030d3ddd0efdceae85,1,0,0,0 6 7
+tsjamison/c64-rtos,32e2629d2731c968a1262cc5e2bde25a69aade03,9,1,0,0 7
+uhef/amiga-assembly-crashcourse,4493056a59bf6f3b240e27cd60ca783455abe562,1,0,1,0 7
+Uko-TAL/STE_FullScreen_MOD_Play,d64369ea33d51239da1e470710c44985e8c63217,10,0,0,1
+UlrikHjort/ada68k,947cb33fae046c6d9ba3a9dcd7d06646bc913812,3,3,1,2
+ultrabots/AMOSProfessional,d6972c68e0ef9adecd2c639f184c3a19bcaaca16,99,106,1,0 7
+unholyeyebrows/textengine,54eb46de5554a1c707422c0f95195a1147146e20,2,0,0,0 2 7
+Utodev/MALUVA,6f4d1291a0bfb0b000f5cc68922108253218dd18,13,0,0,0 7
+Vairn/BlitzJamSlave,10e1a4a375c5e81568301a9c7561417d0cc9a075,1,0,1,0 1 4 7
+Vesuri/amigaxdev,88a48469ac2702e71c68f4ae2b73fb06f58573eb,15,21,2,4
+Vesuri/stuntcarracer,3cce78d193c3d0208be34d0bbfc3155e787cd406,2,0,1,0 7
+vhelin/wzonka-lad,b03045924c5defa1ef120fcede497d249f47bc8d,35,12,0,0 7
+vigo/dinozorus,23adf2cc4b8aa1d6bf66c44397b5a656f59ea9a7,4,1,0,0 7
+vilcans/amiga-startup,089f9502d46fb628ee24ce9820fa494cb28200f0,5,0,1,0 7
+Villadelfia/amiga_hardware,665fd7e79d6290352a76c89de27a1a31a20ea13b,0,1,0,0 7
+virgill1974/Alcatraz-Soil,1c0415c19e2c2f1c5d5c2d9c253e355ffe8ebdc1,3,0,1,0 7
+vivier/AIVE,41dfe73a9fe9a6f4a1a25ea78255c5dccf3ecb50,8,4,0,0 7
+vjouppi/mon,83206e794cbd378f880ec6d8a7225dad1ee739ad,20,8,1,0 7
+vschwaberow/amiga_reconstructed,028afc896bf6fc1fb7b26c2153911b2eb6842362,14,0,0,0 7
+wasmcodecs/UADE,f1b50c45add9bf187d29dd6f6707508a74ab6895,186,16,1,0 7
+WDrijver/DevPac,979237caa1a6adf78a4a62df80012503b04a38c9,3,287,0,0 7
+weiju/amiga_c_mods,4c85514ff9c68789edd7cede4c5494982391195b,1,2,1,0 7
+wepl/hrtmon,3af8d5105f1e01ecc7961475568826e564995068,16,0,1,0 7
+wepl/RawDIC,9cfb360c5e2d7ac7a07e6fc07bc68a3ede3058b0,6,1,0,0 7
+wepl/ReSource,58412ac97e322d37c44f0442aeae09d2dc648bb6,1,0,1,0 7
+wepl/winstalls,e94516aff19350f2100530118da307141c286d95,86,63,45,1
+wepl/wtools,f63b2190d965bfbf667087bbf4cfee42cb7ee02e,15,7,1,1
+wepl/wwarp,94b9ec7e051e9313a53df3dc74fdc477295045e1,36,13,1,0 7
+winterhuette/nohzdyve,6576271f004d62c8185c6f871a2aa0c15b0363e0,1,0,0,0 7
+wonkers/ThanksFollowers-Amiga-ASM-,9a2232156e2185148fc40b41820e5db37797b65a,2,1,0,0 7
+worldwordsziv-a11y/evils-doom-amiga-zh,753bc028e307cdea35bc72961acfa9003d1ad17f,3,0,0,4
+Wrangler491/DSP3210MPEG,b546ca37459640bfa052f9b04534c7ebb5e22f8e,3,1,1,0 7
+xeleh/amiga-includes,97a06e96778413b2e1ff9cc9759d7c721752d089,0,697,0,0 7
+yanekk/my-amiga,19b1a6d2bbbae2c4d0d4ad83e2873cd0373f67bc,2,1,1,0 7
+YannCebron/m68kplugin,f381893c0540467b837cba21d5f949c8acf2573b,87,0,0,6
+yannickmontfort-rgb/68k-trainer,b1f756de2c358968370f6804571199ba4b7ef426,33,0,0,2
+YellowTodd/bosconian,abb4a9cdd5af087738de62a6a444bda2830026fe,2,10,0,0 7
+YellowTodd/mrdo,5a3b4506ccdd719ab9f53b5dc6cb8b681621607b,1,17,0,0 7
+ysei/X68k_-_Run68017,f5d78013089fb6affe45d805d98e5ee81a30b1c1,2,0,1,0 7
+z00p/amiga-emulator-dev-notes,72d2708c6a6fd7a454a69bcbdae6a58a7df42793,2,0,1,0 1 7
+z00p/AmiGameBoy,2ed92a576b6e5b9fc56cae79065e9eec86a1256d,54,3,1,0 1 4 7
+z00p/AmiMasterGear,a1f5f1d9992f454be97fa957ecc73b2f3acb7329,36,0,1,0 1 2 4 7
+z00p/AmiMSX,4836e2c015d4bd5efd5cadd096868caa2a239f42,35,7,3,0 1 2 4 7
+z00p/AmiPCEngine,4955a6281bebb783dea84db726c8aa50f6ff043a,31,1,1,0 1 2 4 7
+z00p/rtgfw,43af0a7c372ba7595476bcc6086b10b1f9778077,3,0,2,2
+z1000biker/amiga68kdemo,be441c60b3e81aebee61139bd23389b019d54a91,1,0,2,0 1 4 7
+zbrozo/a500-fc-replay-routine-and-demo,7c8e6d6d15490d750114f2a4b303a3e4dd0b9933,3,1,1,1
+zear/uae4all,29d5b0616ab754ed5931469d9783a6f9dfecb182,3,0,0,0 7
+ZeR0-3/vbcc-x68000,b46cbf8ce3d576a9e882a4588750232e54336e8c,24,0,2,4
+Ziagl/Amiga-Assembler,f01a26c3073fe332d1f9b4d8b250ad56cff923ee,16,102,0,0 1 7
+Zibri/DIAL_V2.1,49aa0b889529d2d256d7a252854ed04c8a757fba,1,0,0,0 7

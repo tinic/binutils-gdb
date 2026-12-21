@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Collect GitHub candidates using gh. Only read public repository metadata."""
 import argparse
+import csv
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -24,15 +25,24 @@ def cached(path, endpoint, *args):
     return json.loads(path.read_text())
 
 
-def inventory(cache):
+def inventory(cache, pages, index):
     repos = {}
     for i, query in enumerate(queries):
-        page = cached(cache / f"{i}.json", "search/repositories", "--method",
-                      "GET", "-f", "q=" + query + " fork:false", "-f", "per_page=100")
-        for item in page["items"]:
-            if item["private"] or item["fork"]:
-                continue
-            repos.setdefault(item["id"], (item["full_name"], []))[1].append(i)
+        for number in range(1, pages + 1):
+            path = cache / (f"{i}.json" if number == 1 else f"{i}-{number}.json")
+            page = cached(path, "search/repositories", "--method", "GET",
+                          "-f", "q=" + query + " fork:false", "-f", "per_page=100",
+                          "-f", f"page={number}")
+            if page["incomplete_results"]:
+                print("Incomplete search", query, number)
+            for item in page["items"]:
+                if item["private"] or item["fork"]:
+                    continue
+                hits = repos.setdefault(item["id"], (item["full_name"], []))[1]
+                if i not in hits:
+                    hits.append(i)
+            if number * 100 >= page["total_count"]:
+                break
     print(len(repos), "unique search results")
 
     def scan(entry):
@@ -74,11 +84,22 @@ def inventory(cache):
                 unique.setdefault(result["fingerprint"], result)
     print(len(unique), "distinct candidate source sets")
     (cache / "inventory.json").write_text(json.dumps(list(unique.values()), indent=2))
+    if index:
+        with index.open("w", encoding="utf-8", newline="") as out:
+            writer = csv.writer(out, lineterminator="\n")
+            writer.writerow(["repository", "revision", "sources", "includes",
+                             "recipes", "search_queries"])
+            for entry in sorted(unique.values(), key=lambda e: e["repo"].lower()):
+                writer.writerow([entry["repo"], entry["revision"],
+                                 len(entry["sources"]), len(entry["headers"]),
+                                 len(entry["recipes"]), " ".join(map(str, entry["queries"]))])
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cache", type=Path)
+    parser.add_argument("--pages", type=int, choices=range(1, 11), default=1)
+    parser.add_argument("--index", type=Path, help="write a compact CSV inventory")
     args = parser.parse_args()
     args.cache.mkdir(exist_ok=True)
-    inventory(args.cache)
+    inventory(args.cache, args.pages, args.index)

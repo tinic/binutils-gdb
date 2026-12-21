@@ -604,3 +604,14 @@ Compare the first differing instruction and its fixups next, especially
 in the 020 and 040 converters. Keep shared failures visible.
 The 274 DevPac comparisons still match. The ten extra repositories
 remain at 24 shared successes in 70 standalone probes.
+
+### Expanded GitHub discovery
+
+Use the [full discovery index](amiga-mot-index.csv) and the
+[shortlist and refresh command](amiga-mot-samples.md) for new projects.
+The paginated run supersedes the earlier first-page search. It includes
+757 distinct candidate source sets and 322 with sources and a build
+filename. All 30 initial commit pins are still present. Next verify
+the projects' native include directories and entry points, then add
+focused driver cases for diagnostics, audio, system libraries and demos.
+Keep the 70 generic probes separately for longitudinal comparison.

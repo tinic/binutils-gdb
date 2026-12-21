@@ -1,5 +1,41 @@
 # Amiga assembly corpus shortlist
 
+## Discovery
+
+The [full CSV index](amiga-mot-index.csv) records a discovery snapshot
+from 21 December 2026. Eight GitHub searches over 22 result pages
+returned 798 distinct public repositories after excluding declared
+forks. Of these, 32 had no matching filenames and nine more repeated
+an entire set of source and include blobs. The index has 757 rows.
+748 have source candidates, 414 have includes and 322 have both
+source candidates and at least one recognized build filename.
+
+The index is a queue for inspection. Search hits include other CPUs,
+cross-platform repositories, collections, generated files and projects
+which mention Amiga only in passing. Shared SDKs can still overlap
+between otherwise different projects. Do not use the index as the
+denominator of a compatibility percentage.
+
+The revision column is the GitHub recursive HEAD response SHA. The
+30 shortlisted pins were checked against commit metadata. The last
+column lists zero-based query numbers in the search script. The recipes
+column counts Makefile, GNUmakefile, smakefile, build.sh, build.bat and
+build.ps1 files anywhere in the tree. A fresh cache refreshes the
+snapshot. Reusing the original cache reproduced the CSV byte for byte.
+
+```sh
+python gas/testsuite/gas/m68k/amiga-mot-search.py "$CACHE" --pages 10 \
+  --index gas/doc/amiga-mot-index.csv
+```
+
+Review newly discovered repositories before executing any code. Check
+the target CPU, assembler switches, includes, generated prerequisites
+and the translation unit named by the recipe. Prefer standalone sources
+with a reproducible reference command. For mixed platforms, record only
+the m68k subset in the test manifest. Keep repositories outside this tree.
+
+## First 30 repositories
+
 The links pin source revisions. The recipe link points to a build file
 for inspection. The counts cover .s and .asm plus .a68 and .asm68k,
 and .i, .inc and .is for includes, ignoring case. They include fragments
