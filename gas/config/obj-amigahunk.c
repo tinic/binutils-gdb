@@ -264,6 +264,13 @@ amiga_select_section (const char *name, flagword flags, int memory)
 {
   segT seg;
 
+  /* Code preceding SECTION belongs to CODE.  Split it from an
+     explicit .text before looking up the requested section.  */
+  if ((!strcmp (name, ".text") || !strcmp (name, "CODE"))
+      && !seg_info (text_section)->stab_seen
+      && !bfd_get_section_by_name (stdoutput, "CODE")
+      && seg_not_empty_p (text_section))
+    bfd_rename_section (text_section, "CODE");
   seg = subseg_new (name, 0);
   if (seg_info (seg)->stab_seen)
     {

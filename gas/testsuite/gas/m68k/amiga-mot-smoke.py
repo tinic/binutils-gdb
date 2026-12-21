@@ -75,6 +75,25 @@ def check(args, d):
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")
+    unoptimized = d / "unoptimized.s"
+    unoptimized.write_text(""" opt 0
+ move.l #1,d0
+ lea 4(a0),a0
+ bra target
+ nop
+target rts
+""")
+    run(args.assembler, "--amiga-mot", "-m68020", "-o", obj, unoptimized)
+    dump = run(args.objdump, "-s", "-j", "CODE", obj)
+    if "203c0000 000141e8 00046000 00044e71" not in dump:
+        raise ValueError(dump)
+    split = d / "split.s"
+    split.write_text(" dc.l 1\n section .text,code\n dc.l 2\n")
+    run(args.assembler, "--amiga-mot", "-o", obj, split)
+    for name, value in (("CODE", "00000001"), (".text", "00000002")):
+        dump = run(args.objdump, "-s", "-j", name, obj)
+        if "0000 " + value not in dump:
+            raise ValueError(dump)
     near = d / "near.s"
     near.write_text(""" section text,code
  xref ext

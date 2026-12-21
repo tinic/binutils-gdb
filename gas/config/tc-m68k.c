@@ -42,6 +42,7 @@ int amiga_mot;
 static enum m68k_register amiga_near_reg;
 static bool amiga_relax_branches;
 static bool amiga_optimize = true;
+static bool amiga_opt_zero;
 bool amiga_phx_opt;
 static bool amiga_index_explicit;
 static bool amiga_tune_060;
@@ -148,7 +149,14 @@ amiga_mot_finish_sections (void)
   for (s = stdoutput->sections; s; s = s->next)
     amiga_order_relocs (s);
   if (text_section->size)
-    return;
+    {
+      /* Preserve the GNU section anchor during assembly.  Only rename
+	 implicit code when no explicit SECTION chose its name.  */
+      if (!seg_info (text_section)->stab_seen
+	  && !bfd_get_section_by_name (stdoutput, "CODE"))
+	bfd_rename_section (text_section, "CODE");
+      return;
+    }
   for (s = stdoutput->sections; s; s = s->next)
     if ((s->flags & SEC_ALLOC) && s->size)
       break;
@@ -3578,7 +3586,8 @@ m68k_ip (char *instring)
 	      break;
 	    case 'W':
 #ifdef TE_AMIGA
-	      if (amiga_phx_opt && (the_ins.opcode[0] & 0xf000) == 0x6000
+	      if (amiga_phx_opt && !amiga_opt_zero
+		  && (the_ins.opcode[0] & 0xf000) == 0x6000
 		  && adds (&opP->disp) && !subs (&opP->disp))
 		{
 		  have_disp = HAVE_LONG_BRANCH (current_architecture);
@@ -3609,6 +3618,15 @@ m68k_ip (char *instring)
 	      have_disp = HAVE_LONG_CALL (current_architecture);
 
 	      var_branch:
+#ifdef TE_AMIGA
+	      if (amiga_opt_zero && adds (&opP->disp)
+		  && (the_ins.opcode[0] & 0xf000) == 0x6000)
+		{
+		  add_fix ('w', &opP->disp, 1, 0, opP->disp.baserel);
+		  addword (0);
+		  break;
+		}
+#endif
 	      if (subs (&opP->disp)	/* We can't relax it.  */
 #ifdef OBJ_ELF
 		  /* If the displacement needs pic relocation it cannot be
@@ -6718,6 +6736,20 @@ static const struct opt_action opt_table[] =
 static void
 s_opt (int ignore ATTRIBUTE_UNUSED)
 {
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    SKIP_WHITESPACE ();
+  if (amiga_mot && *input_line_pointer == '0')
+    {
+      ++input_line_pointer;
+      SKIP_WHITESPACE ();
+      amiga_opt_zero = true;
+      amiga_optimize = amiga_relax_branches = false;
+      m68k_quick = 0;
+      demand_empty_rest_of_line ();
+      return;
+    }
+#endif
   do
     {
       int t;
@@ -6748,6 +6780,11 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 	  restore_line_pointer (c);
 	  ++input_line_pointer;
 	  amiga_relax_branches = c == '+';
+	  if (amiga_opt_zero && c == '+')
+	    {
+	      amiga_opt_zero = false;
+	      m68k_quick = 1;
+	    }
 	  amiga_optimize = amiga_phx_opt || c == '+';
 	  continue;
 	}

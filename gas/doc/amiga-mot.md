@@ -572,3 +572,17 @@ dollar labels omit the colon. Check their scope in longer modules.
 Remaining ADoom failures include OUTPUT, a short branch and c2p_030.s.
 For DoomAttack check OPT 0, branch sizing and the initial CODE section.
 Use a consistent option set per project, never cherry-pick per object.
+
+### Implicit CODE and OPT 0
+
+Implicit code now uses CODE and stays separate from a subsequent
+explicit .text. This resolved the MUI wrapper. All 274 mutually
+accepted DevPac wrappers match all six object checks. This does not
+verify arbitrary header macro expansions or the 13 shared failures.
+OPT 0 suppresses quick conversions, address arithmetic rewrites and
+shortening of unsized branches in the tested cases. The three more
+DoomAttack inputs assemble but still differ. Of 38, 31 now assemble
+and 12 match all six comparisons. ADoom has 16 accepted and 9 matches.
+The 53 baseline inputs, 32 Breathless objects, six links and VolamOS
+fixture runs passed again. Next investigate explicit short branches
+with forward local labels and per-source optimization settings.
