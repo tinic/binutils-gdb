@@ -1169,7 +1169,13 @@ macro_expand (size_t idx, sb *in, macro_entry *m, sb *out)
       else
 	{
 	  if (idx < in->len && in->ptr[idx] == ',')
-	    ++idx;
+	    {
+	      ++idx;
+#ifdef TC_MRI_COMMA_SPACE
+	      if (TC_MRI_COMMA_SPACE)
+		idx = sb_skip_white (idx, in);
+#endif
+	    }
 	  if (idx < in->len && is_whitespace (in->ptr[idx]))
 	    break;
 	}

@@ -75,6 +75,20 @@ def check(args, d):
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")
+    fields = d / "fields.s"
+    fields.write_text(r"""offset set 0
+reserve macro
+\1 equ offset
+offset set offset+\2
+ endm
+ reserve header, 20
+ reserve body,4
+ dc.l body,offset
+""")
+    run(args.assembler, "--amiga-mot", "-o", obj, fields)
+    dump = run(args.objdump, "-s", obj)
+    if "00000014 00000018" not in dump:
+        raise ValueError(dump)
     aliases = d / "aliases.s"
     aliases.write_bytes(b" xref entry\nsrc_ptr equr a2\nptr equr src_ptr\n"
                         b"result_reg equr d3\nentry move.l (ptr)+,result_reg\n"

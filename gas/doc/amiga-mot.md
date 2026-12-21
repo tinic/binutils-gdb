@@ -681,3 +681,12 @@ ADoom stays at 14/19 matching objects, DoomAttack at 32/38. All 53
 upstream comparisons, 274 DevPac wrappers, 32 Breathless objects,
 six links and VolamOS fixtures passed. Investigate structure offsets
 in c2p_030.s and fall-through branches in r_engine.asm next.
+
+### Structure macro arguments
+
+In Amiga mode, whitespace after an argument separator no longer ends
+the argument list. This restores the missing structure size in
+c2p_030.s and removes its missing operand warning. ADoom now matches
+15/19 on all six comparisons. DoomAttack remains at 32/38. The
+upstream, DevPac, Luett, generic sample, Breathless and VolamOS results
+are unchanged. Check local MOVEA.L immediates in amiga_music.s next.
