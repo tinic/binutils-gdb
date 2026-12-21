@@ -515,6 +515,7 @@ struct m68k_it
   struct m68k_op operands[6];
 #ifdef TE_AMIGA
   bool source_disp;
+  symbolS *immediate_base;
 #endif
 
   int nexp;			/* Number of exprs in use.  */
@@ -970,6 +971,7 @@ static void m68k_init_arch (void);
 #ifdef TE_AMIGA
 #define ABSTOSD		11	/* Absolute to small data displacement.  */
 #define AMIGA_DISP	12	/* Forward word displacement in MOVE.  */
+#define AMIGA_IMM	13	/* MOVEA immediate label difference.  */
 #endif
 
 /* This relaxation is required for branches where there is no long
@@ -1052,6 +1054,10 @@ relax_typeS md_relax_table[] =
   { 0, 0, 0, 0 },
   { 0, 0, 2, 0 },		/* AMIGA_DISP unless folded to (An).  */
   { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
+  { 0, 0, 2, 0 },		/* AMIGA_IMM sign-extended word.  */
+  { 0, 0, 4, 0 },		/* AMIGA_IMM full longword.  */
   { 0, 0, 0, 0 },
 #endif
 };
@@ -1710,7 +1716,15 @@ amiga_select_encoding (const char *mnemonic)
       /* Reuse LEA relaxation for a simple symbol and addend.  External
 	 and out-of-range targets retain their absolute long relocation.  */
       expressionS *value = &the_ins.reloc[0].exp;
-      if (value->X_op == O_symbol && value->X_add_symbol && !flag_long_jumps)
+      if (value->X_op == O_subtract && !value->X_add_number
+	  && value->X_add_symbol && value->X_op_symbol)
+	{
+	  the_ins.immediate_base = value->X_op_symbol;
+	  the_ins.nrel = 0;
+	  the_ins.numo = 1;
+	  add_frag (value->X_add_symbol, 0, TAB (AMIGA_IMM, SZ_UNDEF));
+	}
+      else if (value->X_op == O_symbol && value->X_add_symbol && !flag_long_jumps)
 	{
 	  the_ins.opcode[0] = 0x41fa | (reg << 9);
 	  the_ins.nrel = 0;
@@ -5158,7 +5172,14 @@ md_assemble (char *str)
 	  fixP->fx_pcrel_adjust = the_ins.reloc[m].pcrel_fix;
 	}
 #ifdef TE_AMIGA
-      if (the_ins.fragb[n].fragty == TAB (AMIGA_DISP, SHORT))
+      if (the_ins.fragb[n].fragty == TAB (AMIGA_IMM, SZ_UNDEF))
+	{
+	  frag_grow (FRAG_VAR_SIZE);
+	  frag_now->tc_frag_data.displacement.subtract
+	    = the_ins.immediate_base;
+	  frag_now->tc_frag_data.displacement.baserel = false;
+	}
+      else if (the_ins.fragb[n].fragty == TAB (AMIGA_DISP, SHORT))
 	{
 	  struct m68k_exp *disp = &the_ins.operands[the_ins.source_disp ? 0 : 1].disp;
 	  frag_grow (FRAG_VAR_SIZE);
@@ -5958,15 +5979,18 @@ md_convert_frag_1 (fragS *fragP)
       fragP->fr_fix += 4;
       break;
 #ifdef TE_AMIGA
+    case TAB (AMIGA_IMM, SHORT):
+    case TAB (AMIGA_IMM, LONG):
     case TAB (AMIGA_DISP, SHORT):
       {
 	expressionS diff = { 0 };
+	int width = md_relax_table[fragP->fr_subtype].rlx_length;
 	diff.X_add_symbol = fragP->fr_symbol;
 	diff.X_op_symbol = fragP->tc_frag_data.displacement.subtract;
 	diff.X_op = diff.X_op_symbol ? O_subtract : O_symbol;
-	fixP = fix_new_exp (fragP, fragP->fr_fix, 2, &diff, 0,
+	fixP = fix_new_exp (fragP, fragP->fr_fix, width, &diff, 0,
 			    BFD_RELOC_NONE, fragP->tc_frag_data.displacement.baserel);
-	fragP->fr_fix += 2;
+	fragP->fr_fix += width;
 	break;
       }
     case TAB (ABSTOSD, SHORT):
@@ -6012,6 +6036,54 @@ md_convert_frag (bfd *abfd ATTRIBUTE_UNUSED,
 {
   md_convert_frag_1 (fragP);
 }
+
+#ifdef TE_AMIGA
+/* Prove that a forward distance fits even if every intervening branch
+   grows to its maximum size.  Leave unknown layouts at full width.  */
+static bool
+amiga_word_distance (symbolS *end, symbolS *start, segT segment)
+{
+  if (S_GET_SEGMENT (start) != segment || S_GET_SEGMENT (end) != segment
+      || !relaxable_symbol (start) || !relaxable_symbol (end))
+    return false;
+  fragS *first = symbol_get_frag (start);
+  fragS *last = symbol_get_frag (end);
+  valueT from = S_GET_VALUE (start) - first->fr_address;
+  valueT to = S_GET_VALUE (end) - last->fr_address;
+  if (from > (valueT) first->fr_fix || to > (valueT) last->fr_fix)
+    return false;
+  if (first == last)
+    return to >= from && to - from <= 32767;
+  if (to > 32767)
+    return false;
+  valueT left = 32767 - to;
+  for (fragS *f = first; f && f != last; f = f->fr_next)
+    {
+      valueT size = f->fr_fix - (f == first ? from : 0);
+      if (size > left)
+	return false;
+      left -= size;
+      if (f->fr_type == rs_machine_dependent)
+	{
+	  if (left < FRAG_VAR_SIZE)
+	    return false;
+	  left -= FRAG_VAR_SIZE;
+	}
+      else if (f->fr_type == rs_fill)
+	{
+	  if (f->fr_offset < 0 || f->fr_var < 0
+	      || (f->fr_var && (valueT) f->fr_offset > left / f->fr_var))
+	    return false;
+	  left -= f->fr_offset * f->fr_var;
+	}
+      else
+	return false;
+      if (f->fr_next == last)
+	return true;
+    }
+  return false;
+}
+#endif
 
 /* Force truly undefined symbols to their maximum size, and generally set up
    the frag list to be relaxed
@@ -6091,6 +6163,16 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
       break;
 
 #ifdef TE_AMIGA
+    case TAB (AMIGA_IMM, SZ_UNDEF):
+      if (amiga_word_distance (fragP->fr_symbol,
+			       fragP->tc_frag_data.displacement.subtract, segment))
+	{
+	  fragP->fr_opcode[0] |= 0x10;
+	  fragP->fr_subtype = TAB (AMIGA_IMM, SHORT);
+	}
+      else
+	fragP->fr_subtype = TAB (AMIGA_IMM, LONG);
+      break;
     case TAB (AMIGA_DISP, SHORT):
       {
 	symbolS *a = fragP->fr_symbol;

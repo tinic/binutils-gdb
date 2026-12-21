@@ -75,6 +75,27 @@ def check(args, d):
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")
+    distance = d / "distance.s"
+    distance.write_text(""" movea.l #limit-base,a1
+ movea.l #large-base,a2
+base ds.b 32767
+limit dc.b 0
+large rts
+""")
+    run(args.assembler, "--amiga-mot", "-m68030", "-o", obj, distance)
+    dump = run(args.objdump, "-s", "--stop-address=16", obj)
+    if "327c7fff 247c0000 80000000" not in dump:
+        raise ValueError(dump)
+    distance.write_text(""" movea.l #endcode-base,a1
+base bra.s endcode
+ ds.b 200
+endcode rts
+""")
+    run(args.assembler, "--amiga-mot", "--amiga-phx-branches", "-m68030",
+        "-o", obj, distance)
+    dump = run(args.objdump, "-s", "--stop-address=16", obj)
+    if "327c00cc 600000ca" not in dump:
+        raise ValueError(dump)
     forward = d / "forward.s"
     forward.write_text(""" section text,code
  near a4

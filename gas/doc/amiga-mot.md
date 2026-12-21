@@ -7,6 +7,30 @@ NDK headers and macro packages, without rewriting files. The first
 switch is `--amiga-mot`. It currently enables MRI plus a small, explicitly
 selected set of extensions. It is not a finished assembler dialect.
 
+## Current differential results
+
+The counts below supersede the earlier development notes. Each match
+checks ordered sections, export names and values, relocation targets
+and offsets, and section contents. Reference acceptance is the number
+that produced a Hunk object under the tested vasm 2.0f options.
+
+| Corpus | Probes | Reference accepted | GAS accepted | All six checks |
+|---|---:|---:|---:|---:|
+| Breathless | 32 | 32 | 32 | 32 |
+| DevPac header wrappers (-devpac) | 287 | 274 | 274 | 274 |
+| ADoom | 23 | 19 | 19 | 19 |
+| DoomAttack | 38 | 38 | 38 | 38 |
+| Ten generic project checkouts | 70 | 49 | 27 | 20 |
+| Luett Makefile inputs | 10 | 8 | 10 | 8 |
+
+Luett and the generic probes overlap. The header wrappers exercise
+inclusion and a sentinel, not all macro expansions. Shared failures
+in ADoom and DevPac remain open. Treat these as object comparisons,
+not application execution or proof of universal compatibility. Only
+Breathless has full link comparisons. All six GNU ld outputs match.
+The 53 baseline fixtures and original VolamOS smoke programs pass.
+Physical hardware, vlink and private object metadata remain unverified.
+
 ## Working agreement
 
 Before each work session check the branch, remotes and tree for safety.
@@ -702,3 +726,19 @@ retain DREL16. The spaces option also covers MRI data expressions.
 All 38 DoomAttack and 18 of 19 ADoom reference successes now match all
 six checks. c2p8_040_amlaukka.s has forward label differences used as
 MOVEA immediates. Other regression results are unchanged.
+
+### Forward MOVEA distances
+
+The assembler now bounds the total span before narrowing a forward
+MOVEA.L label difference to MOVEA.W. The bound includes fixed fill and
+the full possible growth of intervening machine-dependent fragments.
+Unknown layouts stay long. A final fixup computes the actual value.
+Tests cover 32767 versus 32768 and a growing branch. This closes the
+last ADoom mismatch. All 57 accepted ADoom and DoomAttack cases now
+agree on all six properties. No project sources were modified.
+
+Next compare the three miniupnp examples, the three remaining jointly
+accepted HelloAmi differences and the one fat95 difference. Investigate
+the 22 inputs accepted only by the reference, starting with angle
+brackets and IF conditions. Keep generic and recipe-specific results
+separate. Continue verifying the pinned shortlist and adding projects.
