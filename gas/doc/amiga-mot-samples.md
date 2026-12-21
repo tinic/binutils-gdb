@@ -1,0 +1,47 @@
+# Amiga assembly corpus shortlist
+
+The links pin source revisions. The recipe link points to a build file
+for inspection. The counts cover .s and .asm plus .a68 and .asm68k,
+and .i, .inc and .is for includes, ignoring case. They include fragments
+and other CPUs. A match on a suffix alone does not establish a dialect.
+
+| Repository | Sources | Includes | Recipe | Coverage to check | Both / reference / total |
+|---|---:|---:|---|---|---:|
+| [alexalkis/library](https://github.com/alexalkis/library/tree/479c3bb6f32fc683cfe151622f8ac37a5e27e6d8) | 2 | 5 | [build](https://github.com/alexalkis/library/blob/479c3bb6f32fc683cfe151622f8ac37a5e27e6d8/Makefile) | vasm -esc and NDK angle brackets | 0 / 2 / 2 |
+| [alpine9000/amiga_examples](https://github.com/alpine9000/amiga_examples/tree/fd81af3cca204ba543dac8ef697aa41839b80155) | 147 | 50 | [build](https://github.com/alpine9000/amiga_examples/blob/fd81af3cca204ba543dac8ef697aa41839b80155/Makefile) | Trackdisk and music examples, VASM_EXTRA_ARGS | pending |
+| [amigadev/agaos](https://github.com/amigadev/agaos/tree/0462dd88f0888e8437e4187d54bd4ea5284c5509) | 41 | 1 | [build](https://github.com/amigadev/agaos/blob/0462dd88f0888e8437e4187d54bd4ea5284c5509/Makefile) | Native PhxAss, separate preprocessed .S | pending |
+| [amigadev/trackloader](https://github.com/amigadev/trackloader/tree/53679d83aeb1e4f686849cae0ca87e271cdb115e) | 3 | 1 | [build](https://github.com/amigadev/trackloader/blob/53679d83aeb1e4f686849cae0ca87e271cdb115e/Makefile) | vasm -Fvobj -m68000 boot blocks | 1 / 2 / 3 |
+| [arnaud-carre/ldos](https://github.com/arnaud-carre/ldos/tree/9eb7d694e30856c66d1529fad9c73545ff2638ca) | 15 | 2 | [build](https://github.com/arnaud-carre/ldos/blob/9eb7d694e30856c66d1529fad9c73545ff2638ca/demo/build.sh) | Demo build delegation to inspect | pending |
+| [AxisOxy/Planet-Rocklobster](https://github.com/AxisOxy/Planet-Rocklobster/tree/3eba7836b18aca13ddbf2c9b579ba926d0aa8b86) | 46 | 186 | [build](https://github.com/AxisOxy/Planet-Rocklobster/blob/3eba7836b18aca13ddbf2c9b579ba926d0aa8b86/demo/build/build.bat) | -phxass -Fbin -m68010 launcher | pending |
+| [ChuckyGang/DiagROMV2](https://github.com/ChuckyGang/DiagROMV2/tree/7d7b1658274c5e73a99819bd392accfb26de956c) | 19 | 6 | [build](https://github.com/ChuckyGang/DiagROMV2/blob/7d7b1658274c5e73a99819bd392accfb26de956c/Makefile) | Diagnostic ROM with multiple entry files | pending |
+| [cnvogelg/romdisk](https://github.com/cnvogelg/romdisk/tree/8c5b2fcb0e57424f8c73f27c0ad235df3c0fb879) | 6 | 0 | [build](https://github.com/cnvogelg/romdisk/blob/8c5b2fcb0e57424f8c73f27c0ad235df3c0fb879/Makefile) | -m68000 -Fhunk disk driver, EQUR | 3 / 6 / 6 |
+| [DutchRetroGuy/AmigaAudioMixer](https://github.com/DutchRetroGuy/AmigaAudioMixer/tree/e132dc03bf19e761aa18c39fe477765770709fde) | 32 | 56 | [build](https://github.com/DutchRetroGuy/AmigaAudioMixer/blob/e132dc03bf19e761aa18c39fe477765770709fde/makefile) | Mixer and converter with shared headers | pending |
+| [dverite/adebug-amiga](https://github.com/dverite/adebug-amiga/tree/4dc370c86b62273405b996f736ad8b7118a83a7e) | 20 | 0 | [build](https://github.com/dverite/adebug-amiga/blob/4dc370c86b62273405b996f736ad8b7118a83a7e/src/Makefile) | Native asm with debugging defines | pending |
+| [erique/playsid.library](https://github.com/erique/playsid.library/tree/76445fbbe2780f1d7d69c55727697ef565af635b) | 2 | 3 | [build](https://github.com/erique/playsid.library/blob/76445fbbe2780f1d7d69c55727697ef565af635b/Makefile) | -m68060 -kick1hunks and external includes | 0 / 0 / 2 |
+| [itslauri/amiga-startup](https://github.com/itslauri/amiga-startup/tree/349c4341e48b1c51b854a3ea73c7fb4eedb29bf0) | 4 | 6 | pending | Startup and C2P, recipe unresolved | pending |
+| [jotd666/jst](https://github.com/jotd666/jst/tree/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685) | 25 | 32 | [build](https://github.com/jotd666/jst/blob/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685/src/Makefile) | -no-opt and local include roots | pending |
+| [keirf/amiga-stuff](https://github.com/keirf/amiga-stuff/tree/fdf7f28e6eb8e6084581df083d37d363052527fd) | 22 | 2 | [build](https://github.com/keirf/amiga-stuff/blob/fdf7f28e6eb8e6084581df083d37d363052527fd/Makefile) | GNU as control, mixed toolchains | pending |
+| [koobo/HippoPlayer](https://github.com/koobo/HippoPlayer/tree/00200975c036ff908c3b0d8658f6df5e85e95cb1) | 87 | 27 | [build](https://github.com/koobo/HippoPlayer/blob/00200975c036ff908c3b0d8658f6df5e85e95cb1/Makefile) | -kick1hunks -Fhunkexe with DEBUG variants | pending |
+| [leifo/haujobb-amiga](https://github.com/leifo/haujobb-amiga/tree/4ecc4f6e7a125dd7e0193422f8b7970aa8b9eda3) | 50 | 43 | [build](https://github.com/leifo/haujobb-amiga/blob/4ecc4f6e7a125dd7e0193422f8b7970aa8b9eda3/makefile) | -m68020 -m68882 floating point | pending |
+| [MastaTabs/Symphonie](https://github.com/MastaTabs/Symphonie/tree/c7d8854f9c9dafa9f74cb339838009072a20a404) | 9 | 47 | [build](https://github.com/MastaTabs/Symphonie/blob/c7d8854f9c9dafa9f74cb339838009072a20a404/build.sh) | -phxass -m68020 with NDK 3.9 | pending |
+| [miniupnp/Amiga](https://github.com/miniupnp/Amiga/tree/6684404fc4fb255c6d93a141a0ccb07396e77a94) | 3 | 0 | [build](https://github.com/miniupnp/Amiga/blob/6684404fc4fb255c6d93a141a0ccb07396e77a94/PlayVOC/Makefile) | -kick1hunks -no-fpu and CODE | 0 / 3 / 3 |
+| [nicodex/amiga-font-luett](https://github.com/nicodex/amiga-font-luett/tree/b6671ae50c502d2f7d1ee744ac3b2cb278d6732e) | 14 | 2 | [build](https://github.com/nicodex/amiga-font-luett/blob/b6671ae50c502d2f7d1ee744ac3b2cb278d6732e/Makefile) | Font data, library and executable targets | 0 / 0 / 14 |
+| [nicodex/HelloAmi](https://github.com/nicodex/HelloAmi/tree/6dae73b6968cc2caaea356b7a35b0ae1dd78fe09) | 25 | 1 | pending | Boot blocks and conditional examples, recipe unresolved | 7 / 25 / 25 |
+| [pararaum/amigaexamples](https://github.com/pararaum/amigaexamples/tree/5afeb7aea54a5a9ca4f6f64f04d18d2208317528) | 80 | 15 | [build](https://github.com/pararaum/amigaexamples/blob/5afeb7aea54a5a9ca4f6f64f04d18d2208317528/tools/Makefile) | Scroller and demos with shared include paths | pending |
+| [pulchart/fat95](https://github.com/pulchart/fat95/tree/45266f2df6fca99aac7700d9e813086cef762c7e) | 9 | 10 | [build](https://github.com/pulchart/fat95/blob/45266f2df6fca99aac7700d9e813086cef762c7e/Makefile) | -Fhunkexe with filesystem definitions | 7 / 8 / 9 |
+| [reinauer/xSysInfo](https://github.com/reinauer/xSysInfo/tree/92b65746b025294f0da2987d1ab51bea51ead4fe) | 2 | 0 | [build](https://github.com/reinauer/xSysInfo/blob/92b65746b025294f0da2987d1ab51bea51ead4fe/Makefile) | -esc -sc -m68020up and mixed C | pending |
+| [Sakura-IT/SonnetAmiga](https://github.com/Sakura-IT/SonnetAmiga/tree/34077367f68847729bc079d67167da38dfdeee96) | 10 | 7 | [build](https://github.com/Sakura-IT/SonnetAmiga/blob/34077367f68847729bc079d67167da38dfdeee96/Makefile) | Separate PowerPC and m68k modules | pending |
+| [shred/identify](https://github.com/shred/identify/tree/0034863b9caae30f65406762ab5d8cb47eea5331) | 17 | 23 | [build](https://github.com/shred/identify/blob/0034863b9caae30f65406762ab5d8cb47eea5331/makefile) | -esc -sc with _MAKE_68020 variant | pending |
+| [uhef/amiga-assembly-crashcourse](https://github.com/uhef/amiga-assembly-crashcourse/tree/4493056a59bf6f3b240e27cd60ca783455abe562) | 1 | 0 | [build](https://github.com/uhef/amiga-assembly-crashcourse/blob/4493056a59bf6f3b240e27cd60ca783455abe562/build.sh) | Single-file -kick1hunks, DATA_C | 0 / 1 / 1 |
+| [vilcans/amiga-startup](https://github.com/vilcans/amiga-startup/tree/089f9502d46fb628ee24ce9820fa494cb28200f0) | 5 | 0 | [build](https://github.com/vilcans/amiga-startup/blob/089f9502d46fb628ee24ce9820fa494cb28200f0/Makefile) | Startup code with -showopt | 2 / 2 / 5 |
+| [wepl/hrtmon](https://github.com/wepl/hrtmon/tree/3af8d5105f1e01ecc7961475568826e564995068) | 16 | 0 | [build](https://github.com/wepl/hrtmon/blob/3af8d5105f1e01ecc7961475568826e564995068/Makefile) | basm and vasm alternatives | pending |
+| [wepl/ReSource](https://github.com/wepl/ReSource/tree/58412ac97e322d37c44f0442aeae09d2dc648bb6) | 1 | 0 | [build](https://github.com/wepl/ReSource/blob/58412ac97e322d37c44f0442aeae09d2dc648bb6/Makefile) | Single source with basm and vasm alternatives | pending |
+| [wepl/winstalls](https://github.com/wepl/winstalls/tree/e94516aff19350f2100530118da307141c286d95) | 86 | 63 | [build](https://github.com/wepl/winstalls/blob/e94516aff19350f2100530118da307141c286d95/Makefile) | Slave build rules, per-directory includes | pending |
+
+The initial standalone probes at 74f282d5 used sample mode, 68000
+except 68060 for playsid.library. Both means both wrote an object.
+Reference includes the shared successes. Of 70 inputs, 20 passed both,
+29 passed only vasm and 21 passed neither. These probes force Hunk
+objects even for projects that normally produce executables, ROMs or
+VOBJ. Reproduce each native recipe before attributing a failure to GAS.
+No source, tools or binaries from these projects are vendored here.

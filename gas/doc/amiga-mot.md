@@ -465,3 +465,53 @@ SHA-256 digests matched pairwise. These are comparisons with the same
 GNU linker, flags and script on both sides. They say nothing about
 vlink output or the application on real hardware. No application or
 reference binaries belong in this repository.
+
+## Wider corpus and regression loop
+
+At 74f282d5 the 32 Breathless comparisons and six links still match.
+Add `--baseline /path/to/unmodified/as-new` to the smoke command to
+compare stdout, stderr, status and object bytes on 38 m68k and 15 MRI
+sources. Build both assemblers for the same target. Seven m68k sources
+were rejected by both under these flags. This is a differential check,
+not a substitute for the complete DejaGNU suite.
+
+Use separate checkouts and fresh output directories. REF_AS denotes
+the local vasmm68k_mot executable. All reference runs here used 2.0f.
+
+```sh
+t=gas/testsuite/gas/m68k
+python "$t/amiga-mot-projects.py" devpac "$AS" "$DEVPAC" out-i --reference "$REF_AS"
+python "$t/amiga-mot-projects.py" adoom "$AS" "$ADOOM" out-a --reference "$REF_AS" --ndk "$NDK"
+python "$t/amiga-mot-projects.py" doomattack "$AS" "$DOOMATTACK" out-d --reference "$REF_AS" --ndk "$NDK"
+python "$t/amiga-mot-projects.py" sample "$AS" "$CHECKOUT" out-s --reference "$REF_AS" --ndk "$NDK"
+python "$t/amiga-mot-search.py" /path/to/new-cache
+```
+
+| Revision | Both | Reference only | GAS only | Neither |
+|---|---:|---:|---:|---:|
+| [DevPac](https://github.com/WDrijver/DevPac/tree/979237caa1a6adf78a4a62df80012503b04a38c9) | 267 | 4 | 3 | 13 |
+| [ADoom](https://github.com/mheyer32/ADoom/tree/3d61e5d37db6b6764d1619949ca8ff2e3b766cb3) | 8 | 11 | 0 | 4 |
+| [DoomAttack](https://github.com/mheyer32/DoomAttack/tree/db37a0cd20d8d9ae5b702287e42ca7ed5799a9d4) | 28 | 10 | 0 | 0 |
+
+The driver returns nonzero if any GAS case fails. Inspect summary.json
+and the corresponding logs. An accepted case only requires exit zero
+and a nonempty object. The header probes include one file at a time
+without the NDK and append a NOP. They do not invoke every macro.
+ADoom includes two depths for each of two converters. DoomAttack
+adds five version060 cases. These are source probes, not game builds.
+
+The GitHub search uses authenticated gh, the first 100 results per
+query, and caches metadata outside the checkout. Use a new directory
+to refresh. Eight queries yielded 386 repositories. Collapsing exact
+sets of source and include blob IDs left 357 candidates, 353 with
+source extensions and 171 with both sources and a build filename.
+See the [30 pinned projects](amiga-mot-samples.md) before choosing
+more. Do not count mirrors, fragments or other CPUs as independent
+coverage. Use assembly only and inspect recipes before running tools.
+
+Next, check IDNT against HUNK_UNIT and the duplicate Label macro,
+NEAR a4,-2 relocation semantics, FPU, chip memory section flags, CODE,
+EQUR and angle-bracket includes. Re-run the three dedicated probes and
+the ten sample checkouts after each change. Add small original tests,
+then compare object contents and relocations for accepted cases.
+Keep expanding the verified project list beyond the first 30.
