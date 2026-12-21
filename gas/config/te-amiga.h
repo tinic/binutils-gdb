@@ -6,6 +6,8 @@
 
 /* Only the opt-in Amiga Motorola dialect accepts quoted MRI filenames.  */
 extern int amiga_mot;
+extern char *amiga_scope_label (char *, int);
+extern void amiga_incdir (int);
 #define TC_MRI_QUOTED_INCLUDES amiga_mot
 #define TC_MRI_COMMA_SPACE amiga_mot
 #define TC_MRI_POSITIONAL_MACROS amiga_mot

@@ -40,6 +40,26 @@ static void m68k_elf_gnu_attribute (int);
 extern const bfd_target amiga_vec;
 int amiga_mot;
 static enum m68k_register amiga_near_reg;
+static bool amiga_relax_branches;
+
+/* Dot labels belong to the most recent ordinary source label.  */
+char *
+amiga_scope_label (char *name, int definition)
+{
+  static unsigned int scope;
+  char id[32];
+
+  if (*name != '.')
+    {
+      if (definition)
+	++scope;
+      return name;
+    }
+  if (!name[1])
+    return name;
+  sprintf (id, ".L%u", scope);
+  return notes_concat (id, name, NULL);
+}
 #endif
 long
 md_pcrel_from_m68k (fixS *fixP, segT current_section);
@@ -3192,6 +3212,15 @@ m68k_ip (char *instring)
 	  switch (s[1])
 	    {
 	    case 'B':
+#ifdef TE_AMIGA
+	      if (amiga_relax_branches && adds (&opP->disp)
+		  && !subs (&opP->disp))
+		{
+		  have_disp = HAVE_LONG_BRANCH (current_architecture);
+		  use_pl = LONG_BRANCH_VIA_COND (current_architecture);
+		  goto var_branch;
+		}
+#endif
 	      add_fix ('B', &opP->disp, 1, -1, opP->disp.baserel);
 	      break;
 	    case 'W':
@@ -6017,6 +6046,7 @@ amiga_m68k_pop_insert (void)
       {"near", amiga_near, 1},
       {"far", amiga_near, 0},
       {"cnop", amiga_cnop, 0},
+      {"incdir", amiga_incdir, 0},
       {"rsreset", amiga_rs, 0},
       {"rsset", amiga_rs, -1},
       {"rs.b", amiga_rs, 1},
@@ -6146,7 +6176,7 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 	{
 	  restore_line_pointer (c);
 	  ++input_line_pointer;
-	  as_warn (_("Amiga OPT O%c has no effect yet"), c);
+	  amiga_relax_branches = c == '+';
 	  continue;
 	}
 #endif

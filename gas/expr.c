@@ -1431,6 +1431,10 @@ operand (expressionS *expressionP, enum expr_mode mode)
 	    }
 #endif
 
+#ifdef TE_AMIGA
+	  if (amiga_mot)
+	    name = amiga_scope_label (name, 0);
+#endif
 	  symbolP = symbol_find_or_make (name);
 
 	  /* If we have an absolute symbol or a reg, then we know its

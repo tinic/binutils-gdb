@@ -112,6 +112,11 @@ Use @code{=} to assign a constant, @code{::} to export a label,
 and @code{|} for bitwise OR.  Double quotes delimit data strings and
 packed integer constants.  @code{exg.l} is accepted as @code{exg}.
 Short non-call branches to the next instruction emit a NOP.
+@code{opt o+} enables relaxation of symbolic short branches and
+@code{opt o-} disables it.  Dot labels are scoped to the preceding
+ordinary label.  An @code{org} in an empty BSS section switches to
+absolute offsets.  @code{incdir} appends a search directory and
+@code{incbin} accepts unquoted, single- or double-quoted filenames.
 @code{opt alink}, @code{opt debug} and @code{opt line} produce warnings
 and have no effect.  This mode is incomplete.
 

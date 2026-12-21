@@ -45,3 +45,20 @@ entry::
 	bne.s	next
 next:
 	rts
+outer1:
+	bra.s	.done
+	nop
+.done:
+outer2:
+	bra.s	.done
+	nop
+.done:
+	opt	o+
+	bra.s	.further
+	ds.b	130
+.further:
+	opt	o-
+	section constants,bss
+	org	$dff000
+	xdef	custom
+custom	ds.l	1

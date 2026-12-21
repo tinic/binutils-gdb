@@ -275,3 +275,13 @@ with warnings about size, two bytes later than the reference.
 Check label scoping in TMap and Music, absolute BSS ORG in TMapMain,
 and out-of-range short branches in movement and Text. The corpus
 driver adds the source directory to the include path for nested files.
+
+### Source acceptance checkpoint
+
+32/32 assemble after dot-label scoping, branch relaxation with OPT O+,
+absolute ORG in empty BSS, and INCDIR/INCBIN. Check the Music .text
+against periods (1184 bytes at offset 1918) and vibtab (512 at 5434).
+Both matched on the first complete build. The exported _custom value
+is absolute 0xdff000. A relocatable link of the 24 base objects fails
+because SOFFSET is exported as an absolute definition by multiple
+modules. Passing assembly is only the first gate.

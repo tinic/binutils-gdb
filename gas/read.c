@@ -1113,7 +1113,13 @@ read_a_source_file (const char *name)
 			  && TC_START_LABEL_WITHOUT_COLON (nul_char, next_char)
 #endif
 			  )
-			line_label = colon (line_start);
+			{
+#ifdef TE_AMIGA
+			  if (amiga_mot)
+			    line_start = amiga_scope_label (line_start, 1);
+#endif
+			  line_label = colon (line_start);
+			}
 		      else
 			line_label = symbol_create (line_start,
 						    absolute_section,
@@ -3073,6 +3079,14 @@ s_org (int ignore ATTRIBUTE_UNUSED)
   /* The m68k MRI assembler has a different meaning for .org.  It
      means to create an absolute section at a given address.  We can't
      support that--use a linker script instead.  */
+#ifdef TE_AMIGA
+  if (amiga_mot && !seg_not_empty_p (now_seg)
+      && !(bfd_section_flags (now_seg) & (SEC_CODE | SEC_LOAD)))
+    {
+      s_struct (0);
+      return;
+    }
+#endif
   if (flag_m68k_mri)
     {
       as_bad (_("MRI style ORG pseudo-op not supported"));
@@ -6565,6 +6579,45 @@ search_and_open (const char *filename, char *path)
 
 /* .incbin -- include a file verbatim at the current location.  */
 
+#ifdef TE_AMIGA
+/* Keep commas available for INCBIN's optional offset and length.  */
+static char *
+amiga_filename (int *length)
+{
+  char quote = 0;
+  char *start;
+
+  SKIP_WHITESPACE ();
+  if (*input_line_pointer == '\'' || *input_line_pointer == '"')
+    quote = *input_line_pointer++;
+  start = input_line_pointer;
+  while (!is_end_of_stmt (*input_line_pointer)
+	 && (quote ? *input_line_pointer != quote
+	     : !is_whitespace (*input_line_pointer) && *input_line_pointer != ','))
+    ++input_line_pointer;
+  *length = input_line_pointer - start;
+  if (!*length || (quote && *input_line_pointer != quote))
+    {
+      as_bad (_("missing or unterminated filename"));
+      return NULL;
+    }
+  if (quote)
+    ++input_line_pointer;
+  return obstack_copy0 (&notes, start, *length);
+}
+
+void
+amiga_incdir (int unused ATTRIBUTE_UNUSED)
+{
+  int len;
+  char *path = amiga_filename (&len);
+
+  if (path)
+    add_include_dir (path);
+  ignore_rest_of_line ();
+}
+#endif
+
 void
 s_incbin (int x ATTRIBUTE_UNUSED)
 {
@@ -6586,7 +6639,12 @@ s_incbin (int x ATTRIBUTE_UNUSED)
 #endif
 
   SKIP_WHITESPACE ();
-  filename = demand_copy_string (& len);
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    filename = amiga_filename (&len);
+  else
+#endif
+    filename = demand_copy_string (& len);
   if (filename == NULL)
     {
       ignore_rest_of_line ();
