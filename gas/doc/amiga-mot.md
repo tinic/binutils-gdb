@@ -265,3 +265,13 @@ after FAR. The first two references in Animations match DREL16 and
 the expected addends. Its immediate zero stores still differ from
 the optimized reference. Check indexed operands and nonzero CNOP
 offsets separately.
+
+### Expression and instruction checkpoint
+
+25/32 assemble. The fixture checks actual assignment values, OR,
+double quotes, EXG.L and a zero short displacement. The reference
+c2pnew memory shifts encode E3D2 and E2D2. GAS now emits those words
+with warnings about size, two bytes later than the reference.
+Check label scoping in TMap and Music, absolute BSS ORG in TMapMain,
+and out-of-range short branches in movement and Text. The corpus
+driver adds the source directory to the include path for nested files.

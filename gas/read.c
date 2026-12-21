@@ -1081,6 +1081,15 @@ read_a_source_file (const char *name)
 			    ++rest;
 			  if (is_whitespace (*rest))
 			    ++rest;
+#ifdef TE_AMIGA
+			  if (amiga_mot && (next_char == '=' || *rest == '='))
+			    {
+			      if (next_char != '=')
+				input_line_pointer = rest;
+			      equals (line_start, 0);
+			      continue;
+			    }
+#endif
 			  if ((strncasecmp (rest, "EQU", 3) == 0
 			       || strncasecmp (rest, "SET", 3) == 0)
 			      && is_whitespace (rest[3]))
@@ -1112,7 +1121,16 @@ read_a_source_file (const char *name)
 
 		      next_char = restore_line_pointer (nul_char);
 		      if (next_char == ':')
-			input_line_pointer++;
+			{
+			  input_line_pointer++;
+#ifdef TE_AMIGA
+			  if (amiga_mot && *input_line_pointer == ':')
+			    {
+			      S_SET_EXTERNAL (line_label);
+			      input_line_pointer++;
+			    }
+#endif
+			}
 		    }
 		}
 	    }
@@ -1525,8 +1543,20 @@ mri_comment_field (char *stopcp)
 	|| inquote);
        s++)
     {
-      if (*s == '\'')
-	inquote = !inquote;
+#ifdef TE_AMIGA
+      if (amiga_mot)
+	{
+	  if (*s == '\0' || *s == '\n')
+	    break;
+	  if (*s == inquote)
+	    inquote = 0;
+	  else if (!inquote && (*s == '\'' || *s == '"'))
+	    inquote = *s;
+	}
+      else
+#endif
+	if (*s == '\'')
+	  inquote = !inquote;
     }
 #else
   for (s = input_line_pointer;
@@ -4995,7 +5025,12 @@ emit_expr_fix (expressionS *exp, unsigned int nbytes, fragS *frag, char *p,
 static void
 parse_mri_cons (expressionS *exp, unsigned int nbytes)
 {
-  if (*input_line_pointer != '\''
+  char quote = '\'';
+#ifdef TE_AMIGA
+  if (amiga_mot && *input_line_pointer == '"')
+    quote = '"';
+#endif
+  if (*input_line_pointer != quote
       && (input_line_pointer[1] != '\''
 	  || (*input_line_pointer != 'A'
 	      && *input_line_pointer != 'E')))
@@ -5019,9 +5054,16 @@ parse_mri_cons (expressionS *exp, unsigned int nbytes)
       input_line_pointer++;
       for (scan = 0; scan < nbytes; scan++)
 	{
-	  if (*input_line_pointer == '\'')
+	  if (!*input_line_pointer || *input_line_pointer == '\n')
 	    {
-	      if (input_line_pointer[1] == '\'')
+	      as_bad (_("unterminated string constant"));
+	      exp->X_op = O_constant;
+	      exp->X_add_number = 0;
+	      return;
+	    }
+	  if (*input_line_pointer == quote)
+	    {
+	      if (input_line_pointer[1] == quote)
 		{
 		  input_line_pointer++;
 		}
@@ -5043,12 +5085,11 @@ parse_mri_cons (expressionS *exp, unsigned int nbytes)
       exp->X_add_number = result;
 
       /* Fake it so that we can read the next char too.  */
-      if (input_line_pointer[0] != '\'' ||
-	  (input_line_pointer[0] == '\'' && input_line_pointer[1] == '\''))
+      if (input_line_pointer[0] != quote || input_line_pointer[1] == quote)
 	{
 	  input_line_pointer -= 2;
 	  input_line_pointer[0] = ',';
-	  input_line_pointer[1] = '\'';
+	  input_line_pointer[1] = quote;
 	}
       else
 	input_line_pointer++;

@@ -1076,6 +1076,36 @@ operand (expressionS *expressionP, enum expr_mode mode)
 
 #ifdef TC_M68K
     case '"':
+#ifdef TE_AMIGA
+      if (amiga_mot)
+	{
+	  valueT value = 0;
+	  unsigned int length = 0;
+	  while (*input_line_pointer && *input_line_pointer != '\n')
+	    {
+	      unsigned char ch = *input_line_pointer++;
+	      if (ch == '"')
+		{
+		  if (*input_line_pointer != '"')
+		    {
+		      if (length > sizeof (value))
+			as_bad (_("character constant too large"));
+		      expressionP->X_op = O_constant;
+		      expressionP->X_add_number = value;
+		      goto end_amiga_constant;
+		    }
+		  ++input_line_pointer;
+		}
+	      value = (value << 8) | ch;
+	      ++length;
+	    }
+	  as_bad (_("unterminated character constant"));
+	  expressionP->X_op = O_constant;
+	  expressionP->X_add_number = 0;
+	end_amiga_constant:
+	  break;
+	}
+#endif
       /* Double quote is the bitwise not operator in MRI mode.  */
       if (! flag_m68k_mri)
 	goto de_fault;

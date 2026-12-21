@@ -1465,6 +1465,19 @@ m68k_ip (char *instring)
   c = *p;
   *p = '\0';
   opcode = str_hash_find (op_hash, instring);
+#ifdef TE_AMIGA
+  if (amiga_mot && pdot && strcasecmp (instring, "exgl") == 0)
+    opcode = str_hash_find (op_hash, "exg");
+  if (amiga_mot && pdot && pdot == instring + 3
+      && (strcasecmp (instring, "lsll") == 0
+	  || strcasecmp (instring, "lsrr") == 0)
+      && c && !strchr (p + 1, ',') && strchr (p + 1, '('))
+    {
+      as_warn (_("memory shift uses word size"));
+      opcode = str_hash_find (op_hash, TOLOWER (instring[2]) == 'l'
+			      ? "lslw" : "lsrw");
+    }
+#endif
   *p = c;
 
   if (pdot != NULL)
@@ -5034,6 +5047,21 @@ md_apply_fix (fixS *fixP, valueT *valP, segT seg ATTRIBUTE_UNUSED)
 
   val = SEXT (val);
 
+#ifdef TE_AMIGA
+  /* A branch to the following instruction has no byte encoding.
+     BSR must still push the return address.  */
+  if (amiga_mot && val == 0 && fixP->fx_size == 1
+      && !fixP->fx_addsy && !fixP->fx_subsy
+      && (fixP->fx_pcrel_adjust & 0xff) == 0xff
+      && fixP->fx_where > 0 && (buf[-1] & 0xf0) == 0x60 && buf[-1] != 0x61)
+    {
+      buf[-1] = 0x4e;
+      buf[0] = 0x71;
+      fixP->fx_done = 1;
+      return;
+    }
+#endif
+
   if (fixP->fx_addsy == NULL && fixP->fx_pcrel == 0)
     fixP->fx_done = 1;
 
@@ -7793,6 +7821,7 @@ md_parse_option (int c, const char *arg)
 #ifdef TE_AMIGA
     case OPTION_AMIGA_MOT:
       amiga_mot = flag_mri = flag_m68k_mri = 1;
+      m68k_comment_chars = "";
       break;
 #endif
     case 'l':			/* -l means keep external to 2 bit offset

@@ -108,6 +108,10 @@ aligns to a power of two from 2 to 65536 and uses NOP words in code.
 @code{near An} selects base-relative relocations for symbolic displacements
 using that register and defaults them to word size.  @code{far} clears
 the selection.
+Use @code{=} to assign a constant, @code{::} to export a label,
+and @code{|} for bitwise OR.  Double quotes delimit data strings and
+packed integer constants.  @code{exg.l} is accepted as @code{exg}.
+Short non-call branches to the next instruction emit a NOP.
 @code{opt alink}, @code{opt debug} and @code{opt line} produce warnings
 and have no effect.  This mode is incomplete.
 

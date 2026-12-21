@@ -35,3 +35,13 @@ mask	macro
 	move.l	external(a5),d0
 	far
 	move.l	external(a5),d0
+bit1=1
+bit2 = 2
+entry::
+	dc.w	bit1|bit2
+	exg.l	d5,d6
+	dc.b	"A B!"
+	move.l	#"MUSL",d1
+	bne.s	next
+next:
+	rts

@@ -42,6 +42,8 @@ def main():
             if variant == "060":
                 cmd += ["-m68881", "--defsym", "USEFPU=1"]
             cmd += ["-o", obj, name + ".asm"]
+            if "/" in name:
+                cmd[1:1] = ["-I", (src / name).parent]
             with (out / (key + ".log")).open("wb") as log:
                 try:
                     status = subprocess.run(cmd, cwd=src, stdout=log,
