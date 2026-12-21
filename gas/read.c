@@ -7078,6 +7078,9 @@ _find_end_of_line (char *s, int mri_string, int insn ATTRIBUTE_UNUSED,
 {
   char inquote = '\0';
   int inescape = 0;
+#ifdef TE_AMIGA
+  char *start = s;
+#endif
 
   while (!is_end_of_stmt (*s)
 	 || (inquote && !ISCNTRL (*s))
@@ -7094,6 +7097,27 @@ _find_end_of_line (char *s, int mri_string, int insn ATTRIBUTE_UNUSED,
 	 || (in_macro && inescape && *s == '@')
 	)
     {
+#ifdef TE_AMIGA
+      if (amiga_mot && mri_string)
+	{
+	  if (*s == '\0' || *s == '\n')
+	    break;
+	  /* A trailing comment can contain unmatched quote marks.  */
+	  if (insn && !inquote && s > start && is_whitespace (*s)
+	      && s[-1] != ',' && s[1] == '*' && is_whitespace (s[2]))
+	    {
+	      while (!is_end_of_stmt (*s))
+		++s;
+	      break;
+	    }
+	  if (inquote == *s)
+	    inquote = 0;
+	  else if (!inquote && (*s == '\'' || *s == '"'))
+	    inquote = *s;
+	  ++s;
+	  continue;
+	}
+#endif
       if (mri_string && *s == '\'')
 	inquote ^= *s;
       else if (inescape)

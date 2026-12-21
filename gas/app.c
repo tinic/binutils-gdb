@@ -244,6 +244,10 @@ do_scrub_begin (int m68k_mri ATTRIBUTE_UNUSED)
 #ifdef TC_M68K
   if (m68k_mri)
     {
+#ifdef TE_AMIGA
+      if (amiga_mot)
+	lex['"'] = LEX_IS_STRINGQUOTE;
+#endif
       lex['\''] = LEX_IS_STRINGQUOTE;
       lex[';'] = LEX_IS_COMMENT_START;
       lex['*'] = LEX_IS_LINE_COMMENT_START;
@@ -681,7 +685,12 @@ do_scrub_chars (size_t (*get) (char *, size_t), char *tostart, size_t tolen,
 		   bne	label	loop if we haven't reach end yet.  */
 	      state = old_state;
 	      UNGET (ch);
-	      PUT ('\'');
+	      /* Leave incomplete double quotes to the operand parser.
+		 They are also legal in trailing Amiga comments.  */
+#ifdef TE_AMIGA
+	      if (!amiga_mot || quotechar == '\'')
+#endif
+		PUT ('\'');
 	    }
 	  else
 	    {

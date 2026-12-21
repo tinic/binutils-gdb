@@ -43,6 +43,20 @@ def check(args, d):
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")
+    quotes = d / "quotes.s"
+    quotes.write_text("""\
+ section .text,code
+ move.l #"A, B", d0
+ move.l #"IT'S", d1
+ move.l d0, d1 * "
+ rts
+""")
+    run(args.assembler, "--amiga-mot", "--fatal-warnings", "-o", obj, quotes)
+    if "203c412c 2042223c 49542753 22004e75" not in run(args.objdump, "-s", obj):
+        raise ValueError("quoted operands differ")
+    quotes.write_text(' move.l #"bad,d0\n rts\n')
+    run(args.assembler, "--amiga-mot", "-o", obj, quotes, expected=1)
+    print("Quoted operands, comments and malformed input passed")
     source = here / "amiga-mot-run.s"
     for flags in (["--amiga-sdreg=5"], ["--amiga-mot", "--amiga-sdreg=8"]):
         run(args.assembler, *flags, "-o", obj, source, expected=1)

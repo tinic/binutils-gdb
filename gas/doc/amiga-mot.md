@@ -366,3 +366,15 @@ three-byte code tails with zeros and two-byte tails with 4e71.
 All non-text exports match across 24 base objects. The sine table
 contents now match. Three objects match contents and the base .text
 gap is 204 bytes. The other five object metrics are unchanged.
+
+### All variants and quote handling
+
+Reference comparison now covers all 32 modules using local vasm
+2.0f, -Fhunk -phxass -sd -extsd -sdreg=5 -linedebug -nowarn=62
+-quiet, the NDK include path, -DCHEATS -DDEVMODE, -m68030 for the
+base, -m68060 for both 060 builds, and -DUSEFPU only for the FPU set.
+Use --all-variants. All 32 match export names and relocation targets
+with multiplicity, 11 match export values, eight match sections, six
+match relocation offsets, and three match contents. The smoke test
+also exercises quote characters in trailing comments, apostrophes
+within packed strings, comma-space separators and a malformed input.

@@ -4106,8 +4106,18 @@ crack_operand (char *str, struct m68k_op *opP)
 	      --parens;
 	    }
 	}
-      if (flag_mri && *str == '\'')
-	inquote = ! inquote;
+#ifdef TE_AMIGA
+      if (amiga_mot)
+	{
+	  if (*str == inquote)
+	    inquote = 0;
+	  else if (!inquote && (*str == '\'' || *str == '"'))
+	    inquote = *str;
+	}
+      else
+#endif
+	if (flag_mri && *str == '\'')
+	  inquote = ! inquote;
     }
   if (!*str && parens)
     {				/* ERROR.  */
@@ -4511,6 +4521,10 @@ md_assemble (char *str)
 	{
 	  if (is_whitespace (*s) && ! inquote)
 	    {
+#ifdef TE_AMIGA
+	      if (amiga_mot && s > str && s[-1] == ',')
+		continue;
+#endif
 	      if (infield)
 		{
 		  ++fields;
@@ -4526,8 +4540,18 @@ md_assemble (char *str)
 	    {
 	      if (! infield)
 		infield = 1;
-	      if (*s == '\'')
-		inquote = ! inquote;
+#ifdef TE_AMIGA
+	      if (amiga_mot)
+		{
+		  if (*s == inquote)
+		    inquote = 0;
+		  else if (!inquote && (*s == '\'' || *s == '"'))
+		    inquote = *s;
+		}
+	      else
+#endif
+		if (*s == '\'')
+		  inquote = ! inquote;
 	    }
 	}
     }
