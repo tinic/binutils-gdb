@@ -57,6 +57,31 @@ def check(args, d):
     quotes.write_text(' move.l #"bad,d0\n rts\n')
     run(args.assembler, "--amiga-mot", "-o", obj, quotes, expected=1)
     print("Quoted operands, comments and malformed input passed")
+    forms = d / "forms.s"
+    forms.write_text("""\
+ section .text,code
+ sub.w #56,sp
+ add.l #40,a1
+ and.w #123,d2
+ andi.w #123,d2
+ clr.l d0
+ move.l #0,a2
+ muls.l d5,d1
+ mulu.l d5,d2
+ muls.l d5,d1:d2
+ move.l #0,(a0)
+""")
+    run(args.assembler, "--amiga-mot", "-m68030", "-o", obj, forms)
+    dump = run(args.objdump, "-s", obj)
+    if ("4fefffc8 43e90028 c47c007b 0242007b" not in dump
+            or "700095ca 4c051801 4c052002 4c052c01" not in dump
+            or "42904e71" not in dump):
+        raise ValueError(dump)
+    forms.write_text(" move.l #0,(a0)\n rts\n")
+    run(args.assembler, "--amiga-mot", "-m68000", "-o", obj, forms)
+    if "20bc0000 00004e75" not in run(args.objdump, "-s", obj):
+        raise ValueError("early CPU zero store changed")
+    print("Motorola encodings and CPU-specific zero stores passed")
     source = here / "amiga-mot-run.s"
     for flags in (["--amiga-sdreg=5"], ["--amiga-mot", "--amiga-sdreg=8"]):
         run(args.assembler, *flags, "-o", obj, source, expected=1)

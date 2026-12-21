@@ -41,6 +41,7 @@ extern const bfd_target amiga_vec;
 int amiga_mot;
 static enum m68k_register amiga_near_reg;
 static bool amiga_relax_branches;
+static bool amiga_optimize = true;
 
 /* Hunk code ends on a longword boundary.  Only a two-byte tail is
    filled with a NOP.  Odd tails are zero-filled.  */
@@ -1455,6 +1456,90 @@ tc_gen_reloc (asection *section ATTRIBUTE_UNUSED, fixS *fixp)
    m68k_ip_begin() will crash.  */
 static htab_t op_hash;
 
+#ifdef TE_AMIGA
+/* Choose the Motorola spelling's encoding after normal operand checks.
+   Do not change the size of an instruction carrying fixups.  */
+static void
+amiga_select_encoding (const char *mnemonic)
+{
+  unsigned int op = (unsigned short) the_ins.opcode[0];
+  unsigned int reg = (op >> 9) & 7;
+
+  if (the_ins.bank || the_ins.nfrag || the_ins.error
+      || arch_coldfire_p (current_architecture))
+    return;
+
+  /* In a single-result long multiply, repeat the destination in the
+     unused high-result field.  Leave register pairs untouched.  */
+  if ((op & 0xffc0) == 0x4c00 && the_ins.numo >= 2
+      && !(the_ins.opcode[1] & 0x400))
+    the_ins.opcode[1] |= (the_ins.opcode[1] >> 12) & 7;
+
+  /* AND #n,Dn and ANDI #n,Dn have distinct, equal-sized encodings.
+     Likewise for the other arithmetic and logical operations below.  */
+  if (the_ins.numargs == 2 && the_ins.operands[0].mode == IMMED
+      && the_ins.operands[1].mode == DREG && !(op & 0xf038)
+      && (op & 0xc0) != 0xc0)
+    {
+      unsigned int base;
+      switch (op & 0xff00)
+	{
+	case 0x0000: base = 0x8000; break;
+	case 0x0200: base = 0xc000; break;
+	case 0x0400: base = 0x9000; break;
+	case 0x0600: base = 0xd000; break;
+	case 0x0c00: base = 0xb000; break;
+	default: return;
+	}
+      if (TOLOWER (mnemonic[base == 0x8000 ? 2 : 3]) != 'i')
+	the_ins.opcode[0] = base | ((op & 7) << 9) | (op & 0xc0) | 0x3c;
+      return;
+    }
+  if (!amiga_optimize)
+    return;
+  if ((op & 0xf1ff) == 0x207c && the_ins.nrel == 1
+      && the_ins.reloc[0].n == 2 && !the_ins.reloc[0].pcrel
+      && !the_ins.reloc[0].baserel)
+    {
+      /* MOVEA.L #symbol,An and LEA symbol.L,An share the same fixup.  */
+      the_ins.opcode[0] = 0x41f9 | (reg << 9);
+      return;
+    }
+  if (the_ins.nrel)
+    return;
+  if ((op & 0xfff8) == 0x4280)
+    the_ins.opcode[0] = 0x7000 | ((op & 7) << 9); /* CLR.L Dn -> MOVEQ.  */
+  else if (((op & 0xf1ff) == 0x207c && the_ins.numo == 3
+	    && !the_ins.opcode[1] && !the_ins.opcode[2])
+	   || ((op & 0xf1ff) == 0x307c && the_ins.numo == 2
+	       && !the_ins.opcode[1]))
+    {
+      the_ins.opcode[0] = 0x91c8 | (reg << 9) | reg; /* SUBA.L An,An.  */
+      the_ins.numo = 1;
+    }
+  else if ((op & 0xb0ff) == 0x90fc && the_ins.numo >= 2)
+    {
+      /* ADDA/SUBA of a signed displacement can use LEA without
+	 changing condition codes.  Negate in wide arithmetic.  */
+      int64_t displacement = the_ins.opcode[1];
+      if (op & 0x100)
+	{
+	  if (the_ins.numo != 3)
+	    return;
+	  displacement = displacement * 65536 + (unsigned short) the_ins.opcode[2];
+	}
+      if (!(op & 0x4000))
+	displacement = -displacement;
+      if (displacement >= -32768 && displacement <= 32767)
+	{
+	  the_ins.opcode[0] = 0x41e8 | (reg << 9) | reg;
+	  the_ins.opcode[1] = displacement;
+	  the_ins.numo = 2;
+	}
+    }
+}
+#endif
+
 /* Assemble an m68k instruction.  */
 
 static void
@@ -1580,6 +1665,31 @@ m68k_ip (char *instring)
     }
 
   opsfound = opP - &the_ins.operands[0];
+
+#ifdef TE_AMIGA
+  /* CLR reads the destination before writing on early CPUs.  On
+     020 and later use the usual CLR encoder so destination fixups
+     are generated at the right offsets.  */
+  if (amiga_mot && amiga_optimize && opsfound == 2
+      && (current_architecture & (m68020 | m68030 | m68040 | m68060))
+      && pdot && pdot - instring == 4 && !strncasecmp (instring, "move", 4)
+      && the_ins.operands[0].mode == IMMED
+      && the_ins.operands[0].disp.exp.X_op == O_constant
+      && the_ins.operands[0].disp.exp.X_add_number == 0
+      && (the_ins.operands[1].mode == DREG
+	  || (the_ins.operands[1].mode >= AINDR && the_ins.operands[1].mode <= PRE)
+	  || the_ins.operands[1].mode == ABSL))
+    {
+      char clear[] = "clrw";
+      clear[3] = TOLOWER (pdot[1]);
+      if (clear[3] == 'b' || clear[3] == 'w' || clear[3] == 'l')
+	{
+	  opcode = str_hash_find (op_hash, clear);
+	  the_ins.operands[0] = the_ins.operands[1];
+	  opsfound = 1;
+	}
+    }
+#endif
 
   /* This ugly hack is to support the floating pt opcodes in their
      standard form.  Essentially, we fake a first entry of type COP#1 */
@@ -3861,6 +3971,10 @@ m68k_ip (char *instring)
   }
   /* By the time when get here (FINALLY) the_ins contains the complete
      instruction, ready to be emitted. . .  */
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    amiga_select_encoding (instring);
+#endif
 }
 
 static int
@@ -6258,6 +6372,7 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 	  restore_line_pointer (c);
 	  ++input_line_pointer;
 	  amiga_relax_branches = c == '+';
+	  amiga_optimize = c == '+';
 	  continue;
 	}
 #endif

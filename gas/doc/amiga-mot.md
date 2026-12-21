@@ -378,3 +378,16 @@ with multiplicity, 11 match export values, eight match sections, six
 match relocation offsets, and three match contents. The smoke test
 also exercises quote characters in trailing comments, apostrophes
 within packed strings, comma-space separators and a malformed input.
+
+### Instruction selection checkpoint
+
+The new tests distinguish AND from ANDI, verify register-pair versus
+single-result multiply fields, and cover address arithmetic, zeroing
+and CPU-specific stores. Keep MOVE for memory zeroing on early CPUs.
+The smoke test passes, as do 32 assemblies and six links. With all
+variants, 13 section layouts, 15 export value sets, 12 relocation
+offset sets and nine contents match. All names and relocation targets
+still match. The 030 text difference is +108 bytes. Test the exact
+OPT grammar further. Standalone and combined option lists can behave
+differently in the reference assembler. Do not assume all alternate
+instruction encodings preserve flags, fault behavior or bus accesses.
