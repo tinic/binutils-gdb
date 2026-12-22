@@ -1108,7 +1108,11 @@ operand (expressionS *expressionP, enum expr_mode mode)
 		{
 		  if (*input_line_pointer != quote)
 		    {
-		      if (length > sizeof (value))
+		      /* PhxAss packs numeric literals into a 32-bit
+			 accumulator, retaining the final four bytes.  */
+		      if (amiga_native_phx)
+			value = (uint32_t) value;
+		      else if (length > sizeof (value))
 			as_bad (_("character constant too large"));
 		      expressionP->X_op = O_constant;
 		      expressionP->X_add_number = value;

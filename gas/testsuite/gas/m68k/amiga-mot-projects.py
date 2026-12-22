@@ -287,6 +287,16 @@ DEVPAC_CONTEXT = {
 }
 
 
+# PhxAss interprets long quoted equates as 32-bit numeric constants.
+DEVPAC_PHX = {
+    "datatypes/datatypesclass.i": "DATATYPESCLASS,DTA_Dummy",
+    "datatypes/textclass.i": "TEXTDTCLASS,ID_CHRS",
+    "datatypes/pictureclass.i": "PICTUREDTCLASS,PDTA_BitMapHeader",
+    "Scalos/iconobject.i": "DATATYPESCLASS,IDTA_Type,IDTA_Text",
+    "Scalos/scalos.i": "DATATYPESCLASS,SCA_IconObject,SCA_Stacksize,smrq_SIZEOF",
+}
+
+
 # Syntax adjustments for headers rejected by both assemblers. The
 # ordinary devpac and devpac-context profiles never use this directory.
 DEVPAC_ADJUSTED = {
@@ -325,6 +335,10 @@ def stage_devpac(root, out):
 
 
 def cases(project, root, cpu):
+    if project == "devpac-phx":
+        for name in DEVPAC_PHX:
+            yield name, "68030", []
+        return
     if project == "devpac-adjusted":
         for name in DEVPAC_ADJUSTED:
             yield name, "68030", []
@@ -794,6 +808,9 @@ def native_phxass(args, root, source, folder, mode, executable=False, *,
     cmd = [args.volamos, "--cpu", "68030", "--no-defaults",
            "-V", f"work:{root}", "--read-only", "work",
            "-V", f"out:{folder}", "--cwd"]
+    if args.project == "devpac-phx":
+        return cmd + ["out:", args.reference, "FROM", source.name, "TO",
+                      "out:reference.o", "NOEXE", "MACHINE", cpu, "INCPATH", "work:", "OPT", "!"]
     if args.project == "startup":
         options = ["OPT", "!"] if mode == "all" else []
         output = ["out:reference.exe"] if executable else ["out:reference.o", "NOEXE"]
@@ -874,6 +891,13 @@ def probe(args, root, case):
         if name.startswith("datatypes/") and not name.endswith("/datatypesclass.i"):
             lines.append(" " + Path(name).stem.removesuffix("class").upper() + "DTCLASS")
         source.write_text("\n".join(lines) + "\n")
+    elif args.project == "devpac-phx":
+        source = folder / "probe.s"
+        includes = [root]
+        prefix = (' include "intuition/intuition.i"\nEasyStruct_SIZEOF equ es_SIZEOF\n'
+                  if name == "Scalos/scalos.i" else "")
+        source.write_bytes((prefix + f' include "{name}"\n section code,code\n'
+                            f' dc.l {DEVPAC_PHX[name]}\n end\n').encode("ascii"))
     elif args.project == "devpac-context":
         source = folder / "probe.s"
         includes = [root, *args.extra_include]
@@ -1569,7 +1593,7 @@ def stage_haujobb(args, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
+    subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
               "sample": ".", "hagen": "Sources", "hagen-compat": "Sources", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
@@ -1617,13 +1641,13 @@ def main():
                    help="additional project include root (repeatable)")
     p.add_argument("--locale", type=Path, help="identify FlexCat output directory")
     args = p.parse_args()
-    if args.project in ("startup", "adoom-phx", "ahi") and not args.volamos:
+    if args.project in ("startup", "adoom-phx", "ahi", "devpac-phx") and not args.volamos:
         p.error(f"{args.project} requires --volamos")
-    if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
-        p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
+    if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi", "devpac-phx") or not args.reference):
+        p.error("--volamos requires agaos, ahi, adoom-phx, devpac-phx or startup and --reference pointing at native PhxAss")
     if args.project == "devpac-context" and not args.extra_include:
         p.error("devpac-context requires --extra-include with devices/ahi.i")
-    if args.project not in ("devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:

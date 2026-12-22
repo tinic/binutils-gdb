@@ -327,6 +327,9 @@ wrap: nop
 wend: rts
  ds.b 34000
 faraway: rts""", ["--amiga-opt-speed"], ["706bd040 4e7151c9 00046006 4ef90000"]),
+        ("foo equ 'abcd1234'\nbar equ \"sound.datatype\"\n ifeq foo-'1234'\n"
+         " dc.l 1\n else\n dc.l 2\n endc\n dc.l foo>>8,bar",
+         ["--amiga-phxass"], ["00000001 00313233 74797065"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"

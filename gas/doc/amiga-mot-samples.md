@@ -400,7 +400,7 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
-### DevPac header consumers and native GenAm
+### DevPac header consumers, native GenAm and PhxAss
 
 Use [WDrijver/DevPac](https://github.com/WDrijver/DevPac/tree/979237caa1a6adf78a4a62df80012503b04a38c9)
 and a case-insensitive filesystem. AS, LD and OBJDUMP refer to this
@@ -452,7 +452,17 @@ failures. Keep these results separate from the original acceptance rate.
   C-style comments, spells IF 0 as IFNE 0 and replaces pp_Reserved[4]
   with the NDK's STRUCT pp_Reserved,4*4. All eight consumers match.
   This checks the remaining definitions and the emitted strings. The
-  original string equates and C array syntax remain unsupported.
+  regular DevPac profile still rejects the long equates and C arrays.
+* `devpac-phx` uses the unmodified headers with native PhxAss 4.40 and
+  GAS --amiga-phxass. Run the project script with
+  `devpac-phx AS DEVPAC OUT --reference PHXASS --volamos VOLAMOS`.
+  All five objects match, including the last four bytes of each numeric
+  equate and the field constants. For example, "sound.datatype" used
+  in an EQU has the value $74797065. DC.B of a quoted string is a
+  separate operation. The Scalos consumer supplies EasyStruct_SIZEOF
+  from intuition/intuition.i's es_SIZEOF. Native PhxAss rejects the
+  C comment in soundclass.i even with its prerequisites supplied, so
+  that file is still covered by the adjusted profile only.
 
 ### AmiMSX, AmiMasterGear, AmiPCEngine and Defender
 
