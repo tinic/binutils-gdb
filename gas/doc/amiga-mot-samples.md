@@ -797,7 +797,10 @@ python "$probe" vernon-flat "$AS" "$VERNON" "$OUT/vernon-flat" --ndk "$NDK" --re
 ```
 
 The object run uses 68000 for A500 and 68020 for A1200. Of 298 inputs,
-191 assembled with both tools, 10 with GAS alone and 97 with neither.
+191 assembled with both tools, 11 with GAS alone and 96 with neither.
+CompareMem.s uses OPT O+,O2-. The smoke test also checks that an
+explicitly disabled zero-displacement optimization stays off for
+forward equates even if O2+ precedes the equate definition.
 The Carrier Command loader and Datastorm use --amiga-org-stream to embed
 fixed code at $400 without inserting a 1,024-byte gap.
 Count included fragments and missing dependencies

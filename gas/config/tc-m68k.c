@@ -2316,7 +2316,8 @@ amiga_select_encoding (const char *mnemonic)
       return;
     }
   /* A zero displacement is redundant and LEA preserves the CCR.  */
-  if ((op & 0xf1f8) == 0x41e8 && the_ins.numo == 2 && !the_ins.opcode[1])
+  if (!amiga_no_zero_disp && (op & 0xf1f8) == 0x41e8
+      && the_ins.numo == 2 && !the_ins.opcode[1])
     {
       op = (op & ~0x38) | 0x10;
       the_ins.opcode[0] = op;
@@ -6514,6 +6515,7 @@ md_assemble (char *str)
 	  struct m68k_exp *disp = &the_ins.operands[source ? 0 : 1].disp;
 	  frag_grow (FRAG_VAR_SIZE);
 	  frag_now->tc_frag_data.displacement.word_immediate = the_ins.word_immediate;
+	  frag_now->tc_frag_data.displacement.keep_zero = amiga_no_zero_disp;
 	  frag_now->tc_frag_data.displacement.source
 	    = source || amiga_low_ea_destination (the_ins.opcode[0]);
 	  frag_now->tc_frag_data.displacement.subtract
@@ -8082,7 +8084,8 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	bool fixed = amiga_fixed_arithmetic (a, &budget);
 	/* Only fold labels at the same fixed position.  Coinciding
 	   provisional addresses in different fragments can still move.  */
-	if (S_IS_DEFINED (a) && !S_IS_WEAK (a)
+	if (!fragP->tc_frag_data.displacement.keep_zero
+	    && S_IS_DEFINED (a) && !S_IS_WEAK (a)
 	    && (b ? (S_IS_DEFINED (b) && !S_IS_WEAK (b)
 		     && S_GET_SEGMENT (a) == S_GET_SEGMENT (b)
 		     && symbol_get_frag (a) == symbol_get_frag (b)

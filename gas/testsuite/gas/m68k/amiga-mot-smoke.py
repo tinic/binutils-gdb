@@ -230,6 +230,9 @@ limit
         (" opt nocase\n dc.l Mixed,MiXeD\n xref external\n dc.l EXTERNAL",
          [], ["00000000 RELOC32           Mixed", "00000004 RELOC32           Mixed",
               "00000008 RELOC32           external"]),
+        (" opt o+,o2-\n lea 0(a1),a2\n lea off(a1),a2\n move.l d0,off(a2)\n"
+         " movem.l d1-d2,off(a1)\n tst.w off(a0)\n opt o2+\n move.l off(a0),d0\noff equ 0",
+         [], ["45e90000 45e90000 25400000 48e90006", "00004a68 00002010"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"
