@@ -384,6 +384,9 @@ size equ *-hdr""", ["--amiga-opt-speed"], ["50805181 06420010 54834e75"]),
          " einline\n bra.s .x\n einline\n bra.s .x", [], ["4e714e71 4e7160fc 60f860f4"]),
         (" rept 2\n inline\n bra.s .end\n nop\n.end: rts\n einline\n endr",
          [], ["60024e71 4e756002 4e714e75"]),
+        (" addq.l #finish-begin,a1\n subq.w #finish-begin,4(a2)\n"
+         " lsr.b #finish-begin,d3\nbegin: dc.l 0\nfinish: rts", [],
+         ["5889596a 0004e80b 00000000 4e75"]),
         (" addq.l #cnt,a1\n lsr.b #step,d3\n subq.w #off,addr(a2)\n"
          "cnt equ 6\nstep equ 8\noff equ 1\naddr equ 4", [], ["5c89e00b 536a0004"]),
         (" STATUS      : nop\n clr.b STATUS\nthere : rts", [], ["4e714239 00000000 4e75"]),
@@ -1953,6 +1956,8 @@ other:
     source = here / "amiga-mot-run.s"
     for bad in (" opt o+\n bra.s distant\n ds.b 130\ndistant: rts",
                 " einline",
+                " addq.w #finish-begin,d0\nbegin: ds.b 9\nfinish: rts",
+                " lsr.b #finish-begin,d3\nbegin:\nfinish: rts",
                 " addq.w #cnt,d0\ncnt equ 9", " subq.l #cnt,a0\ncnt equ 0",
                 " lsl.w #unknown,d0", " ror.b #target,d2\ntarget: nop",
                 " emitbad macro\n dc.b \"\\<missing>\"\n endm\n emitbad",

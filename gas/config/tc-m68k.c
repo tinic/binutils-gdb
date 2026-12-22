@@ -3507,10 +3507,12 @@ m68k_ip (char *instring)
 		    losing++;
 #ifdef TE_AMIGA
 		  /* Only explicit quick arithmetic and shift/rotate counts
-		     have a fixed encoding before a forward EQU is known.  */
+		     have a fixed encoding before a forward EQU or label
+		     difference is known.  */
 		  else if (amiga_mot && s[1] == 'd'
-			   && opP->disp.exp.X_op == O_symbol
-			   && (!S_IS_DEFINED (opP->disp.exp.X_add_symbol))
+			   && (opP->disp.exp.X_op == O_subtract
+			       || (opP->disp.exp.X_op == O_symbol
+				   && !S_IS_DEFINED (opP->disp.exp.X_add_symbol)))
 			   && (startswith (instring, "addq")
 			       || startswith (instring, "subq")
 			       || (!startswith (instring, "add")
@@ -5366,7 +5368,8 @@ m68k_ip (char *instring)
 
 	case 'Q':
 #ifdef TE_AMIGA
-	  if (amiga_mot && opP->disp.exp.X_op == O_symbol)
+	  if (amiga_mot && (opP->disp.exp.X_op == O_symbol
+			    || opP->disp.exp.X_op == O_subtract))
 	    {
 	      the_ins.quick_count = &opP->disp.exp;
 	      break;
