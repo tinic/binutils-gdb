@@ -387,6 +387,10 @@ size equ *-hdr""", ["--amiga-opt-speed"], ["50805181 06420010 54834e75"]),
         ("_CHIP set 10\n_CHIP set _CHIP+size\n dc.l _CHIP\n"
          "_CHIP set _CHIP+size\n dc.l _CHIP\n_CHIP set _CHIP+2\n"
          " dc.l _CHIP\nsize equ 4", [], ["0000000e 00000012 00000014"]),
+        ("base: nop\n.loop: nop\ntmp equr d0\nfield rs.b 1\n"
+         " moveq #1,tmp\n bra.s .loop", [], ["4e714e71 700160fa"]),
+        (" rsset 10\nD1 rs.b 1\nD2 rs.b 1\n dc.b D1,D2\n"
+         " move.l #D1,d0\n move.l D1,D2", [], ["0a0b700a 2401"]),
         (" addq.l #finish-begin,a1\n subq.w #finish-begin,4(a2)\n"
          " lsr.b #finish-begin,d3\nbegin: dc.l 0\nfinish: rts", [],
          ["5889596a 0004e80b 00000000 4e75"]),

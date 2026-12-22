@@ -2007,3 +2007,20 @@ All 16 objects and decoded load images matched. Both executables in
 OUT/68000/HelloWorld/helloworld.s printed Hello World! and returned
 zero under VolamOS 0.27. Display, blitter and input hardware behavior
 was not tested.
+
+## Desire FM
+
+    python amiga-mot-projects.py desire-fm AS CHECKOUT OUT --reference VASM --project-ld LD
+
+At grahambates/desire-fm 62e95d8c, use the Makefile's Hunk input order,
+68000 and DEBUG=0. Use the supplied data, without regenerating the
+assets. All 13 objects matched on sections, contents, exports and
+relocations. With --project-ld, link each set using the same GNU ld
+without --unique so inter-module word displacements can resolve. Both
+194216-byte programs produced the same six decoded hunks. The files
+differ in encoding. The test does not check vlink, disk creation or
+the display.
+
+The memory macros repeatedly add forward sizes to _CHIP. The font
+uses D1 through D4 for RS offsets, and logo.asm branches back across
+EQUR declarations. The smoke tests isolate all three cases.

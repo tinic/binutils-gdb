@@ -502,6 +502,10 @@ def cases(project, root, cpu):
     if project == "amimsx":
         yield "AmiMSX_Main_v3.1.asm", "68020", []
         return
+    if project == "desire-fm":
+        for source in [root / "_main.asm", *sorted(root.glob("*/*.asm"))]:
+            yield source.relative_to(root).as_posix(), "68000", ["DEBUG=0"]
+        return
     if project == "sakura":
         for source in sorted(root.rglob("*.s")):
             cpu = "68020" if source.name.startswith("Show320x256x8") else "68000"
@@ -1168,6 +1172,8 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project == "desire-fm":
+                cmd.append("--amiga-opt-speed")
             if args.project == "sakura":
                 cmd.extend(["--amiga-opt-speed", "--amiga-assign=includes=" + args.ndk.as_posix()])
                 if cwd.name == "RAWImageView":
@@ -1305,6 +1311,8 @@ def probe(args, root, case):
             continue
         else:
             cmd = [args.reference, "-quiet", "-Fhunk"]
+            if args.project == "desire-fm":
+                cmd.extend(["-opt-fconst", "-nowarn=62", "-x", "-linedebug"])
             if args.project == "sakura" and cwd.name == "RAWImageView":
                 data = source.read_bytes()
                 if data.startswith(bytes.fromhex("f9faf9fa")):
@@ -1445,7 +1453,7 @@ def probe(args, root, case):
             elif args.project == "femu":
                 if name != "femu.asm":
                     cmd.append("-m68881")
-            elif args.project not in (*SHAPE, "sakura", "circumvent", "moon70", "chalamet", "ramjam-compat", "ramjam", "zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
+            elif args.project not in (*SHAPE, "desire-fm", "sakura", "circumvent", "moon70", "chalamet", "ramjam-compat", "ramjam", "zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
                                       "playground-compat", "utils", "utils-compat", "sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
                                      "lessons", "lessons-compat"):
                 cmd.append("-phxass")
@@ -1595,7 +1603,8 @@ def probe(args, root, case):
             if images[0] != images[1]:
                 raise ValueError(f"{key} GNU ld load images differ")
             print(key, "GNU ld load images matched")
-        elif (kind == "reference" and args.project_ld and name != "resid-68k.s"
+        elif (kind == "reference" and args.project_ld and args.project != "desire-fm"
+              and name != "resid-68k.s"
               and (args.project != "zero" or name == "ch18/zero.s")
               and (args.project != "menace" or name == "Source/MENACE.S")):
             exe = folder / "reference.exe"
@@ -1810,7 +1819,7 @@ def stage_haujobb(args, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    subdir = {**dict.fromkeys(SHAPE, "."), "sakura": "ASM", "volamos-libs": "fixtures", "ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
+    subdir = {**dict.fromkeys(SHAPE, "."), "desire-fm": ".", "sakura": "ASM", "volamos-libs": "fixtures", "ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
               "sample": ".", "hagen": "Sources", "hagen-compat": "Sources", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
@@ -1864,7 +1873,7 @@ def main():
         p.error("--volamos requires volamos-libs, agaos, ahi, adoom-phx, devpac-phx or startup and --reference pointing at native PhxAss")
     if args.project == "devpac-context" and not args.extra_include:
         p.error("devpac-context requires --extra-include with devices/ahi.i")
-    if args.project not in ("volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("desire-fm", "volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -1875,10 +1884,10 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("sakura", "volamos-libs", "tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+        if (args.project not in ("desire-fm", "sakura", "volamos-libs", "tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
                 or not args.reference or (args.volamos and args.project != "volamos-libs")):
-            p.error("--project-ld requires volamos-libs with PhxAss or sakura, tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+            p.error("--project-ld requires volamos-libs with PhxAss or desire-fm, sakura, tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
@@ -2125,6 +2134,19 @@ def main():
     (args.out / "summary.json").write_text(json.dumps(results, indent=2))
     counts = Counter(tuple(k for k, v in r.items() if v["ok"]) for r in results.values())
     print(args.project, len(results), dict(counts))
+    if args.project == "desire-fm" and args.project_ld:
+        # pool.map preserves the Makefile order. Keep same-named input
+        # sections together for the inter-module word displacements.
+        load = runpy.run_path(str(Path(__file__).with_name("amiga-mot-compare.py")))["load_image"]
+        images = []
+        for kind in ("gas", "reference"):
+            objects = [args.out / key / (kind + ".o") for key in results]
+            exe = args.out / (kind + ".exe")
+            subprocess.run([args.project_ld, "-s", "-o", exe, *objects], check=True, timeout=30)
+            images.append(load(exe))
+        if images[0] != images[1]:
+            raise ValueError("Desire FM load images differ")
+        print(len(images[0]), "hunks matched")
     return int(any(not r["gas"]["ok"] for r in results.values()))
 
 

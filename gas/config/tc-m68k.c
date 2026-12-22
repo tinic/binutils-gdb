@@ -7214,7 +7214,12 @@ m68k_frob_symbol (symbolS *sym)
       struct m68k_tc_sy *l;
       l = symbol_get_tc (sym);
 
-      if (l->text)
+      if (l->text
+#ifdef TE_AMIGA
+	  && !(amiga_mot && (S_GET_SEGMENT (sym) == reg_section
+			     || S_GET_SEGMENT (sym) == absolute_section))
+#endif
+	  )
         as_warn_where (l->file, l->line,
 		       _("text label `%s' aligned to odd boundary"),
 		       S_GET_NAME (sym));

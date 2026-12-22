@@ -1197,7 +1197,7 @@ read_a_source_file (const char *name)
 		      char *line_start;
 		      int mri_line_macro;
 #ifdef TE_AMIGA
-		      bool equr = false;
+		      bool equr = false, offset_field = false;
 #endif
 
 #ifdef TE_AMIGA
@@ -1242,6 +1242,15 @@ read_a_source_file (const char *name)
 			  if (is_whitespace (*rest))
 			    ++rest;
 #ifdef TE_AMIGA
+			  if (amiga_mot && (!strncasecmp (rest, "rs", 2)
+					    || !strncasecmp (rest, "so", 2)
+					    || !strncasecmp (rest, "fo", 2)))
+			    {
+			      const char *end = rest + 2;
+			      if (*end == '.' && end[1] && strchr ("bBwWlL", end[1]))
+				end += 2;
+			      offset_field = is_whitespace (*end) || is_end_of_stmt (*end);
+			    }
 			  equr = (amiga_mot && !strncasecmp (rest, "equr", 4)
 				  && is_whitespace (rest[4]));
 			  if (amiga_mot && (next_char == '=' || *rest == '='))
@@ -1285,9 +1294,19 @@ read_a_source_file (const char *name)
 			{
 #ifdef TE_AMIGA
 			  if (amiga_mot)
-			    line_start = amiga_scope_label (line_start, 1);
-			  symbolS *label = equr ? symbol_find (line_start) : NULL;
-			  if (label && S_IS_DEFINED (label)
+			    line_start = amiga_scope_label (line_start, !equr && !offset_field);
+			  symbolS *label = (equr || offset_field)
+			    ? symbol_find (line_start) : NULL;
+			  if (offset_field && label && S_GET_SEGMENT (label) == reg_section)
+			    {
+			      /* Preserve the register for instruction operands.
+				 The structure directive assigns the numeric field.  */
+			      symbolS *reg = amiga_equr_alias (label, true);
+			      S_SET_SEGMENT (reg, reg_section);
+			      S_SET_VALUE (reg, S_GET_VALUE (label));
+			      line_label = label;
+			    }
+			  else if (equr && label && S_IS_DEFINED (label)
 			      && S_GET_SEGMENT (label) != reg_section)
 			    line_label = amiga_equr_alias (label, true);
 			  else

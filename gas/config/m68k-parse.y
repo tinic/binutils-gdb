@@ -739,7 +739,10 @@ m68k_reg_parse (char **ccp)
     }
   if (amiga_mot && (*start == '.' || p[-1] == '$'))
     symbolp = symbol_find (amiga_scope_label (start, 0));
-  if (amiga_mot && symbolp && S_GET_SEGMENT (symbolp) != reg_section)
+  /* A structure offset may share a register's spelling.  In an
+     immediate expression use its numeric value, not the alias.  */
+  if (amiga_mot && *strorig != '#' && symbolp
+      && S_GET_SEGMENT (symbolp) != reg_section)
     {
       symbolS *alias = amiga_equr_alias (symbolp, false);
       if (alias)
