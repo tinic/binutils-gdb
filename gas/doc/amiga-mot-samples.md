@@ -108,10 +108,12 @@ python "$probe" identify "$AS" "$IDENTIFY" "$OUT/identify" \
 python "$probe" xsysinfo "$AS" "$XSYSINFO" "$OUT/xsysinfo" \
   --ndk "$NDK" --reference "$VASM"
 python "$probe" sample "$AS" "$ITSLAURI" "$OUT/startup" \
-  --ndk "$NDK" --sample-cpu 68040 --reference "$VASM"
+  --ndk "$NDK" --sample-cpu 68040 --opt-speed --reference "$VASM"
+python "$probe" sample "$AS" "$FAT95" "$OUT/fat95" \
+  --ndk "$NDK" --sample-cpu 68000 --opt-speed --reference "$VASM"
 python "$probe" parcade "$AS" "$PARCADE" "$OUT/parcade" \
   --ndk "$DEVPAC/Include" --reference "$VASM"
-for project in identify xsysinfo startup parcade; do
+for project in identify xsysinfo startup fat95 parcade; do
   python gas/testsuite/gas/m68k/amiga-mot-compare.py "$OBJDUMP" \
     "$OUT/$project" "$OUT/$project/cmp.json" --project reference
 done

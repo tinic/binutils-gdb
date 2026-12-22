@@ -23,8 +23,9 @@ that produced a Hunk object under the tested vasm 2.0f options.
 | Ten generic project checkouts | 70 | 49 | 48 | 47 |
 | Luett Makefile inputs | 10 | 8 | 10 | 8 |
 | xSysInfo m68k inputs | 2 | 2 | 2 | 2 |
-| identify with FlexCat and MMU includes | 25 | 25 | 25 | 19 |
-| itslauri startup probes (68040) | 4 | 4 | 4 | 2 |
+| identify with FlexCat and MMU includes | 25 | 25 | 25 | 25 |
+| itslauri startup probes (68040, --opt-speed) | 4 | 4 | 4 | 4 |
+| fat95 subset (--opt-speed) | 9 | 8 | 8 | 8 |
 | Parcade DevPac wrapper | 1 | 1 | 1 | 0 |
 
 Luett and the generic probes overlap. The header wrappers exercise
@@ -797,3 +798,18 @@ The identify profile uses -sc on the reference side. GAS still needs
 the corresponding small-code relocation behavior and an independent
 opt-in for constant rewrites. Keep these choices explicit because
 they affect link range and processor flags.
+
+### Small code and constant synthesis
+
+Use --amiga-small-code for the external JSR/JMP behavior of -sc.
+The linker must place these targets within signed word range. Explicit
+long operands, known targets in other hunks and ordinary data references
+keep their absolute relocations. --amiga-opt-speed allows even positive
+constants from 128 through 254 to become MOVEQ plus ADD.W. This can
+change the extend flag. The two switches work independently and both
+require --amiga-mot. The identify and xSysInfo profiles request both.
+
+Tests cover all four switch combinations, ADDA.W with a forward
+difference, zero-displacement Scc, and a zero compare with a memory
+operand on 68020 and later. The fat95 row is a second run of the same
+inputs in the ten-project suite. It does not add nine new files.

@@ -225,6 +225,29 @@ size equ __RS
     if "0000000c 00065449 54895549 574a4e71" not in dump or "RELOC" in dump:
         raise ValueError(dump)
     distance = d / "distance.s"
+    distance.write_text(""" jsr external
+ jmp external
+ lea external,a0
+ move.l external,d0
+ jsr other
+ jsr external.l
+ move.l #254,d1
+ section two,code
+other rts
+""")
+    for options, calls, constant in [
+            ([], 0, "223c0000 00fe"),
+            (["--amiga-small-code"], 2, "223c0000 00fe"),
+            (["--amiga-opt-speed"], 0, "727fd241"),
+            (["--amiga-small-code", "--amiga-opt-speed"], 2, "727fd241")]:
+        run(args.assembler, "--amiga-mot", *options, "-l", "-o", obj, distance)
+        dump = run(args.objdump, "-sr", obj)
+        code = "".join(re.findall(r"^ [\da-f]{4} (.{35})", dump, re.M)).replace(" ", "")
+        if (len(re.findall(r"RELRELOC16\s+external", dump)) != calls
+                or len(re.findall(r"\bRELOC32\s+external", dump)) != 5 - calls
+                or not re.search(r"RELOC32\s+two", dump)
+                or constant.replace(" ", "") not in code):
+            raise ValueError(dump)
     distance.write_text(""" jsr close
  jsr close(pc)
  jmp close

@@ -93,7 +93,9 @@ def probe(args, root, case):
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
             if args.project in ("identify", "xsysinfo"):
-                cmd.append("--amiga-esc")
+                cmd.extend(["--amiga-esc", "--amiga-small-code", "--amiga-opt-speed"])
+            elif args.opt_speed:
+                cmd.append("--amiga-opt-speed")
             if args.project == "identify":
                 # vasm also searches the source file's directory.
                 cmd.append("-I" + str(source.parent))
@@ -147,6 +149,8 @@ def main():
               "parcade": "Source"}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
+    p.add_argument("--opt-speed", action="store_true",
+                   help="enable MOVEQ/ADD constant synthesis (changes flags)")
     p.add_argument("--phx-opt", action="store_true",
                    help="enable optional instruction rewrites, including CCR changes")
     p.add_argument("assembler", type=Path)

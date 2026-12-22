@@ -46,6 +46,8 @@ static bool amiga_opt_zero;
 bool amiga_spaces;
 bool amiga_phx_opt;
 bool amiga_esc;
+static bool amiga_small_code;
+static bool amiga_opt_speed;
 static bool amiga_index_explicit;
 static bool amiga_tune_060;
 static symbolS *amiga_cpu_symbol;
@@ -1612,11 +1614,8 @@ amiga_phx_encoding (unsigned op)
 {
   unsigned reg = (op >> 9) & 7;
 
-  if (!amiga_phx_opt
-      && (op != 0x4cdf || the_ins.numo != 2 || (the_ins.opcode[1] & 0xff)))
-    return;
-
-  if ((op & 0xf1ff) == 0x203c && the_ins.numo == 3 && !the_ins.opcode[1]
+  if ((amiga_phx_opt || amiga_opt_speed)
+      && (op & 0xf1ff) == 0x203c && the_ins.numo == 3 && !the_ins.opcode[1]
       && the_ins.opcode[2] >= 128 && the_ins.opcode[2] <= 254
       && !(the_ins.opcode[2] & 1))
     {
@@ -1625,6 +1624,9 @@ amiga_phx_encoding (unsigned op)
       the_ins.opcode[1] = 0xd040 | (reg << 9) | reg;
       the_ins.numo = 2;
     }
+  else if (!amiga_phx_opt
+	   && (op != 0x4cdf || the_ins.numo != 2 || (the_ins.opcode[1] & 0xff)))
+    return;
   else if (op == 0x2f3c && the_ins.numo == 3
 	   && the_ins.opcode[1] == (the_ins.opcode[2] < 0 ? -1 : 0))
     {
@@ -1713,6 +1715,14 @@ amiga_select_encoding (const char *mnemonic)
     }
   if (!amiga_optimize)
     return;
+  /* ADDA.W and LEA use the same signed displacement.  A forward
+     difference can retain its original word fixup unchanged.  */
+  if ((op & 0xf1ff) == 0xd0fc && the_ins.numo == 2 && the_ins.nrel == 1
+      && the_ins.reloc[0].exp.X_op == O_subtract)
+    {
+      the_ins.opcode[0] = 0x41e8 | (reg << 9) | reg;
+      return;
+    }
   if (((op & 0xf1ff) == 0x207c || (op & 0xf1ff) == 0x203c)
       && the_ins.nrel == 1
       && the_ins.reloc[0].n == 2 && !the_ins.reloc[0].pcrel
@@ -1978,7 +1988,9 @@ m68k_ip (char *instring)
      are generated at the right offsets.  */
   if (amiga_mot && amiga_optimize && opsfound == 2
       && (current_architecture & (m68020 | m68030 | m68040 | m68060))
-      && pdot && pdot - instring == 4 && !strncasecmp (instring, "move", 4)
+      && pdot && ((pdot - instring == 4 && !strncasecmp (instring, "move", 4))
+		  || (pdot - instring == 3 && !strncasecmp (instring, "cmp", 3)
+		      && the_ins.operands[1].mode == ABSL))
       && the_ins.operands[0].mode == IMMED
       && the_ins.operands[0].disp.exp.X_op == O_constant
       && the_ins.operands[0].disp.exp.X_add_number == 0
@@ -1987,6 +1999,8 @@ m68k_ip (char *instring)
 	  || the_ins.operands[1].mode == ABSL))
     {
       char clear[] = "clrw";
+      if (pdot - instring == 3)
+	memcpy (clear, "tst", 3);
       clear[3] = TOLOWER (pdot[1]);
       if (clear[3] == 'b' || clear[3] == 'w' || clear[3] == 'l')
 	{
@@ -3133,8 +3147,9 @@ m68k_ip (char *instring)
 		  && the_ins.nfrag == 0
 		  && (s[1] == 'd'
 		      || (opP == the_ins.operands
-			  && the_ins.opcode[0] >= 0x1000
-			  && the_ins.opcode[0] < 0x4000))
+			  && ((the_ins.opcode[0] >= 0x1000
+			       && the_ins.opcode[0] < 0x4000)
+			      || (the_ins.opcode[0] & 0xf0c0) == 0x50c0)))
 		  && opP->reg >= ADDR0 && opP->reg <= ADDR7
 		  && opP->disp.size == SIZE_UNSPEC
 		  && (op (&opP->disp) == O_subtract
@@ -5320,6 +5335,8 @@ md_begin (void)
   int i;
 
 #ifdef TE_AMIGA
+  if ((amiga_small_code || amiga_opt_speed) && !amiga_mot)
+    as_fatal (_("Amiga optimization options require --amiga-mot"));
   if (amiga_esc && !amiga_mot)
     as_fatal (_("--amiga-esc requires --amiga-mot"));
   if (amiga_phx_opt && !amiga_mot)
@@ -6330,6 +6347,20 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 #endif
 	    fragP->fr_subtype = TAB (ABSTOPCREL, SHORT);
 	  }
+#ifdef TE_AMIGA
+	else if (amiga_small_code && !S_IS_DEFINED (fragP->fr_symbol)
+		 && (unsigned char) fragP->fr_opcode[0] == 0x4e
+		 && ((unsigned char) fragP->fr_opcode[1] == 0xba
+		     || (unsigned char) fragP->fr_opcode[1] == 0xfa))
+	  {
+	    /* Leave external call reachability to the linker.  A known
+	       target in a separate hunk keeps its absolute relocation.  */
+	    fragP->fr_subtype = TAB (ABSTOPCREL, SHORT);
+	    md_convert_frag_1 (fragP);
+	    frag_wane (fragP);
+	    return 2;
+	  }
+#endif
 	else
 	  {
 	    fragP->fr_subtype = TAB (ABSTOPCREL, LONG);
@@ -8858,6 +8889,10 @@ const struct option md_longopts[] = {
   {"amiga-phx-opt", no_argument, NULL, OPTION_AMIGA_PHX_OPT},
 #define OPTION_AMIGA_PHX_BRANCHES (OPTION_MD_BASE + 11)
   {"amiga-phx-branches", no_argument, NULL, OPTION_AMIGA_PHX_BRANCHES},
+#define OPTION_AMIGA_SMALL_CODE (OPTION_MD_BASE + 14)
+  {"amiga-small-code", no_argument, NULL, OPTION_AMIGA_SMALL_CODE},
+#define OPTION_AMIGA_OPT_SPEED (OPTION_MD_BASE + 15)
+  {"amiga-opt-speed", no_argument, NULL, OPTION_AMIGA_OPT_SPEED},
 #define OPTION_AMIGA_ESC (OPTION_MD_BASE + 13)
   {"amiga-esc", no_argument, NULL, OPTION_AMIGA_ESC},
 #define OPTION_AMIGA_SPACES (OPTION_MD_BASE + 12)
@@ -8885,6 +8920,12 @@ md_parse_option (int c, const char *arg)
     case OPTION_AMIGA_PHX_OPT:
       amiga_phx_opt = true;
       amiga_esc = true;
+      break;
+    case OPTION_AMIGA_SMALL_CODE:
+      amiga_small_code = true;
+      break;
+    case OPTION_AMIGA_OPT_SPEED:
+      amiga_opt_speed = true;
       break;
     case OPTION_AMIGA_ESC:
       amiga_esc = true;
@@ -9079,6 +9120,8 @@ md_show_usage (FILE *stream)
   fprintf (stream, _("--amiga-sdreg=N\t\tset initial small data register A0 to A7\n"));
   fprintf (stream, _("--amiga-phx-opt\t\tlegacy optimizations that may change flags\n"));
   fprintf (stream, _("--amiga-phx-branches\trelax explicit byte and word branches\n"));
+  fprintf (stream, _("--amiga-small-code\tuse PC16 for external JSR/JMP targets\n"));
+  fprintf (stream, _("--amiga-opt-speed\tbuild even constants with MOVEQ and ADD (changes flags)\n"));
   fprintf (stream, _("--amiga-esc\t\tinterpret escapes in DC.B strings\n"));
   fprintf (stream, _("--amiga-spaces\t\tallow spaces in instruction operands\n"));
 #endif
