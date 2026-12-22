@@ -220,7 +220,25 @@ def hagen_reference(data):
                   rb'\1"\2"', data)
 
 
+def utility_reference(data):
+    """Put FBlit data indexes last for vasm. Leave comments untouched."""
+    index = rb"d[0-7](?:\.[wl])?(?:\*[1248])?"
+    def reorder(match):
+        line = re.sub(rb"\((" + index + rb"),(a[0-7])\)", rb"(\2,\1)", match[0], flags=re.I)
+        line = re.sub(rb"\((bm_Planes),(" + index + rb"),(a[0-7])\)",
+                      rb"(\1,\3,\2)", line, flags=re.I)
+        return re.sub(rb"\((" + index + rb"),(bm_Planes),(a[0-7])\)",
+                      rb"(\2,\3,\1)", line, flags=re.I)
+    return re.sub(rb"(?m)^[^;\r\n]+", reorder, data)
+
+
 def cases(project, root, cpu):
+    if project in ("utils", "utils-compat"):
+        for path in sorted(root.rglob("*")):
+            if (path.is_file() and path.suffix.lower() in (".s", ".asm")
+                    and not path.name.startswith("._")):
+                yield path.relative_to(root).as_posix(), "68040", []
+        return
     if project in ("vernon", "vernon-flat"):
         standalone = {"3d_example.s", "ccgame_main.s", "ccgame_main_commented.s",
                       "shotrack1custom.s"}
@@ -646,6 +664,10 @@ def probe(args, root, case):
         cwd, includes = source.parent, [source.parent]
     if args.project == "boing":
         includes = [args.ndk]
+    if args.project in ("utils", "utils-compat"):
+        cwd = source.parent
+        includes = [*args.extra_include, args.ndk, root / "BlizKick/BlizKick/Modules",
+                    root / "fblit_source/FBlit_Library", root / "fblit_source"]
     if args.project == "knightmare":
         cwd, includes = root, []
     if args.project in ("darko", "darko-kick1"):
@@ -730,6 +752,8 @@ def probe(args, root, case):
                     cmd.append("-m68881")
             if args.project == "alkis":
                 cmd.append("--amiga-esc")
+            if args.project in ("utils", "utils-compat") and name.startswith("fblit_source/"):
+                cmd.append("--amiga-opt-speed")
             if args.project == "knightmare":
                 cmd.extend(["--amiga-include-once", "--amiga-opt-speed"])
             if args.project in ("storm", "fa18", "kalms", "pt4-compat"):
@@ -922,7 +946,7 @@ def probe(args, root, case):
                 cmd.append("-opt-allbra")
             elif args.project in ("t7d-examples", "t7d-demos"):
                 cmd.append("-opt-speed")
-            elif args.project not in ("sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
+            elif args.project not in ("utils", "utils-compat", "sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
                                      "lessons", "lessons-compat"):
                 cmd.append("-phxass")
             if args.project in ("adoom", "doomattack"):
@@ -993,6 +1017,9 @@ def probe(args, root, case):
                 includes = [args.out / kind, *includes, root / "Argon-ShootEmUp-Game",
                             root / "Beast-Scroller/med-res", root / "Argon-ShootEmUp-Game/old/raw"]
             cmd.extend("-I" + p.as_posix() for p in includes)
+            if kind == "reference" and args.project == "utils-compat" and name.startswith("fblit_source/"):
+                source = args.out / "vasm-src" / name
+                cwd = source.parent
             if kind == "reference" and args.project == "hippo-compat":
                 # vasm 2.0f rejects <>. Change only these five assertions in
                 # a private reference copy, never in the input seen by GAS.
@@ -1161,6 +1188,7 @@ def main():
               "vernon": ".", "vernon-flat": ".",
               "code198x": "commodore-amiga",
               "ab3di": ".",
+              "utils": ".", "utils-compat": ".",
               "knightmare": ".", "boing": ".", "darko": ".", "darko-kick1": ".",
               "pt4-compat": ".",
               "lessons": "DISKS", "lessons-compat": "DISKS",
@@ -1219,6 +1247,14 @@ def main():
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()
+    if args.project == "utils-compat" and args.reference:
+        if args.out.is_relative_to(root):
+            p.error("stage outside the source tree")
+        for path in (root / "fblit_source").rglob("*"):
+            if path.is_file() and not path.name.startswith("._") and path.suffix.lower() in (".i", ".s"):
+                dest = args.out / "vasm-src" / path.relative_to(root)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(utility_reference(path.read_bytes()))
     if args.project in ("lessons", "lessons-compat"):
         (args.out / "nocase.s").write_text(" opt c-\n")
         if args.project == "lessons-compat":

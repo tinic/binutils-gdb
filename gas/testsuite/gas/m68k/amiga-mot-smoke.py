@@ -202,6 +202,8 @@ limit
          " dc.b %00000 * 59 \";\"\n dc.b %00011 * 60 \"<\"\n"
          " lea dest(pc),a0\n opt p-\n dc.l dest\n opt p+\ndest: rts",
          ["--amiga-genam"], ["3080343c 000c0003 41fa0006 00000010", "0000000c RELOC32"]),
+        ("offset1 equ 8\n move.l (d3*4,offset1,a3),d0\n move.l d0,(d3*4,offset1,a4)\n"
+         " move.l (d3.l*4,-4,a3),d0\n rts", [], ["20333408 29803408 20333cfc 4e754e71"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"
          " move.l #item,d0\n add.l #((rows/2)-1)*stride,a1\n rts",
          ["--amiga-opt-speed"], ["703443e9 70804e75"]),

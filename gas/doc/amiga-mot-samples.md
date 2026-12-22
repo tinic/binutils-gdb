@@ -400,6 +400,39 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### BlizKick and FBlit
+
+Use [amiga_m68k_utils at 37718386](https://github.com/threader/amiga_m68k_utils/tree/377183866cb21de740808dd4b3b8be289d08d205)
+with DevPac headers at 979237ca before the NDK headers. The probe uses
+a case-insensitive filesystem. It excludes 22 AppleDouble metadata files
+named with the ._ prefix. The gfxroute makefile builds C.
+
+```sh
+for mode in utils utils-compat; do
+  python "$probe" "$mode" "$AS" "$UTILS" "$OUT/$mode" \
+    --reference "$VASM" --ndk "$NDK" --extra-include "$DEVPAC/Include"
+done
+```
+
+The initial CPU is 68040 for the control registers used in the alert
+modules. Individual sources can switch CPU. FBlit uses --amiga-opt-speed.
+Of 79 sources and fragments, GAS accepted 73. With original inputs vasm
+2.0f accepted 55, and 52 pairs matched all six object measures. For
+utils-compat only the vasm copy reorders FBlit indexed operands to put
+the base before the index and the displacement first. This includes the
+nested EmuBlit072.s. The adjustment changes 40 lines in nine files.
+It raises the comparison to 59 pairs with 57 exact matches. GAS always
+reads the original inputs.
+
+Two differences remain after the adjustment. PatchMath020.ASM retains
+zero displacements in GAS after OPT O-. GenAm 2.14 also preserves them
+in a reduced test. FanVeVanScroll001.s references an unresolved _Planes
+when assembled alone, and the two tools choose different index extension
+widths. In the original FBltBitMap217.s vasm also treated a base register
+as an external symbol. Check relocations before using any standalone
+fragment. The six shared failures involve missing include files, Barfly
+commands or generated dates. No utility was installed or run.
+
 ### AMOS Professional
 
 Use [the official AMOS checkout at 533b4b1f](https://github.com/AOZ-Studio/AMOS-Professional-Official/tree/533b4b1f5acd604814513f78e02c7b4796cb0531).

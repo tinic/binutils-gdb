@@ -287,6 +287,19 @@ motorola_operand:
 		  op->disp = $2;
 		  op->index = $4;
 		}
+	| '(' zdireg ',' EXPR ',' zapc ')'
+		{
+		  /* Some Amiga assemblers also place the displacement
+		     between a data index and its base register.  */
+#ifdef TE_AMIGA
+		  if (!amiga_mot)
+#endif
+		    yyerror (_("syntax error"));
+		  op->mode = BASE;
+		  op->reg = $6;
+		  op->disp = $4;
+		  op->index = $2;
+		}
 	| '(' zdireg ',' EXPR ')'
 		{
 		  op->mode = BASE;
