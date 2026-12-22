@@ -12,6 +12,7 @@ union amiga_frag_data
   {
     unsigned char near_reg;
     bool relax_branches;
+    bool from_jump;
   } absolute;
   struct
   {

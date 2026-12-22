@@ -55,6 +55,7 @@ native PhxAss rows, the Ambermoon 1.9 row and Planet Rocklobster (bundled vasm 1
 | Alien Breed 3D II hires.s CPU and build variants | 9 | 9 | 9 | 9 |
 | Ambermoon with bundled vasm 1.9 | 3 | 3 | 3 | 3 |
 | Ambermoon with vasm 2.0f | 3 | 3 | 3 | 3 |
+| UADE amigasrc with staged SDK | 186 | 163 | 165 | 163 |
 | AmigaAudioMixer object rules | 45 | 45 | 45 | 45 |
 | agaos (native PhxAss 4.40) | 40 | 38 | 38 | 38 |
 | Parcade DevPac wrapper | 1 | 1 | 1 | 1 |

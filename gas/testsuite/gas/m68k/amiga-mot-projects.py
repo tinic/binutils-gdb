@@ -167,6 +167,11 @@ def cases(project, root, cpu):
             elif not (root / path.with_suffix(".c")).is_file():
                 raise ValueError(f"missing source for {obj}")
         return
+    if project == "uade":
+        for path in sorted(root.rglob("*")):
+            if path.is_file() and path.suffix.lower() in (".s", ".asm"):
+                yield path.relative_to(root).as_posix(), "68020", []
+        return
     if project in ("ambermoon", "ambermoon-19"):
         yield "LOADER/Ambermoon.s", "68030", []
         yield "AMBERMOON.S", "68030", []
@@ -460,6 +465,8 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project == "uade":
+                cmd.extend(["--amiga-phx-branches", "--amiga-opt-speed"])
             if ambermoon:
                 cmd.extend(["--amiga-no-opt", "--amiga-kick1-hunks"])
                 if args.project == "ambermoon-19":
@@ -573,6 +580,8 @@ def probe(args, root, case):
                 cmd.extend(["-wfail", "-x", "-kick1hunks"])
             elif args.project in ("xsysinfo", "identify"):
                 cmd.extend(["-esc", "-sc"])
+            elif args.project == "uade":
+                cmd.extend(["-ldots", "-opt-allbra"])
             elif ambermoon:
                 cmd.extend(["-nosym", "-kick1hunks", "-keepempty", "-no-opt"])
                 if name == "AMBERMOON.S":
@@ -616,6 +625,17 @@ def probe(args, root, case):
             cmd = native_phxass(args, root, source, folder, mode, defines=defines,
                                 includes=includes, cpu=cpu)
         else:
+            if args.project == "uade":
+                tree = root if kind == "gas" else args.out / "vasm-src"
+                source = tree / name
+                cwd = source.parent
+                includes = [cwd, args.extra_include[0], args.ndk, *args.extra_include[1:],
+                            tree / "score", tree / "players/tracker/common", cwd.parent / "include"]
+                if cwd.name == "artofnoise":
+                    if kind == "reference":
+                        cmd.append("-nocase")
+                    else:
+                        cmd.append(args.out / "nocase.s")
             cmd.extend("-I" + p.as_posix() for p in includes)
             if kind == "reference" and args.project == "hippo-compat":
                 # vasm 2.0f rejects <>. Change only these five assertions in
@@ -720,7 +740,7 @@ def main():
     subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
-              "ambermoon": "AmbermoonSource/src", "ambermoon-19": "AmbermoonSource/src",
+              "uade": "amigasrc", "ambermoon": "AmbermoonSource/src", "ambermoon-19": "AmbermoonSource/src",
               "ab3d2": "ab3d2_source", "blockyskies": "game", "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
               "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
               "playsid": ".", "resid": "resid-68k", "t7d": "framework", "t7d-examples": ".",
@@ -764,6 +784,26 @@ def main():
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()
+    if args.project == "uade":
+        if not args.extra_include:
+            p.error("uade requires the staged EaglePlayer include tree")
+        (args.out / "nocase.s").write_text(" opt c-\n")
+        if args.reference:
+            stage = args.out / "vasm-src"
+            if stage.is_relative_to(root):
+                p.error("stage outside the source tree")
+            shutil.copytree(root, stage)
+            stripped = {}
+            for path in stage.rglob("*"):
+                if path.is_file() and path.suffix.lower() in (".s", ".asm", ".i"):
+                    data = path.read_bytes()
+                    if data.startswith(bytes.fromhex("f9faf9fa")):
+                        size = 44 if data[4:5] == b"\0" else 4
+                        if len(data) < size:
+                            p.error(f"truncated editor header in {path}")
+                        stripped[path.relative_to(stage).as_posix()] = size
+                        path.write_bytes(data[size:])
+            (args.out / "editor-headers.json").write_text(json.dumps(stripped, indent=2))
     if args.reference and args.project == "adebug-compat":
         stage = args.out / "vasm-src"
         if stage.is_relative_to(root):

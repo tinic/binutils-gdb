@@ -154,6 +154,15 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" jsr distant\n ds.b 126\ndistant: rts",
+         ["--amiga-opt-speed", "--amiga-phx-branches"], ["61000080"]),
+        (" suba.w #last-first,a1\n suba.l #last-first,a6\nfirst: ds.b 36\nlast: rts",
+         [], ["43e9ffdc 4deeffdc"]),
+        (" movem.l (a0)+,a1\n movem.l (a0)+,d1\n andi.b #$20,x-y(a6)\n"
+         " btst #1,x-y(a4)\n move.w tab-ms(a5,d1.w),d6\nx:\ny:\ntab: ds.b 128\nms: rts",
+         [], ["22584cd8 00020216 00200814 00013c35", "0010 1080"]),
+        (" moveq #0,d0 * it's a comment ;-)\n rts\n AUTO wb\\VolList\\VolListEnd",
+         [], ["70004e75"]),
         (" opt o2+,o4+,o5+,o11+\n move.l #1,d0\n move.l 0(a2),d0\n"
          " add.w #2,d2\n lea 2(a0),a0\n opt o2-,o4-,o5-,o11-\n"
          " move.l #1,d0\n move.l 0(a2),d0\n add.w #2,d2\n lea 2(a0),a0",
@@ -483,6 +492,13 @@ field equ 16
         run(args.assembler, "--amiga-mot", "-l", "-m68020", *flags, "-o", obj, forward)
         dump = run(args.objdump, "-sr", obj)
         assert all(chunk in dump for chunk in chunks), (source, dump)
+    signature = bytes.fromhex("f9faf9fa")
+    for size in (0, 40):
+        forward.write_bytes(signature + bytes(size) + b"\n nop\n rts\n")
+        run(args.assembler, "--amiga-mot", "-o", obj, forward)
+        assert "4e714e75" in run(args.objdump, "-s", obj)
+    forward.write_bytes(signature + bytes(12))
+    run(args.assembler, "--amiga-mot", "-o", obj, forward, expected=1)
     forward.write_text("""first:: equ 42
     second:: equ 99
 third:: = 17

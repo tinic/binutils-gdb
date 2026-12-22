@@ -144,6 +144,29 @@ input_file_open (const char *filename,
     }
 
   c = getc (f_in);
+#ifdef TE_AMIGA
+  /* Asm-One sources may carry a four-byte signature followed by ten
+     saved editor positions.  Some text exports keep only the signature.  */
+  if (amiga_mot && c == 0xf9)
+    {
+      fpos_t after_first;
+      if (fgetpos (f_in, &after_first) == 0)
+	{
+	  if (getc (f_in) == 0xfa && getc (f_in) == 0xf9 && getc (f_in) == 0xfa)
+	    {
+	      c = getc (f_in);
+	      if (c == 0)
+		{
+		  if (fread (buf, 1, 39, f_in) != 39)
+		    as_bad (_("truncated Amiga editor header"));
+		  c = getc (f_in);
+		}
+	    }
+	  else if (fsetpos (f_in, &after_first) != 0)
+	    as_bad (_("cannot restore source position"));
+	}
+    }
+#endif
 
   if (ferror (f_in))
     {

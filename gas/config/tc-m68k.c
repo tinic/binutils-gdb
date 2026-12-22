@@ -262,6 +262,11 @@ amiga_keep_word_branch (fragS *frag, offsetT aim)
     }
   if (!(amiga_opt_speed || amiga_vasm_16) || aim < 126)
     return false;
+  /* JMP/JSR first become a word branch.  Unlike an explicit branch,
+     the candidate must be in byte range before losing the word.  */
+  if (frag->tc_frag_data.absolute.from_jump
+      && target->relax_marker != frag->relax_marker)
+    return true;
   if (target->region == frag->region || target->relax_marker == frag->relax_marker)
     return false;
   for (fragS *f = frag->fr_next; f && f != target; f = f->fr_next)
@@ -1801,7 +1806,10 @@ amiga_phx_encoding (unsigned op)
 {
   unsigned reg = (op >> 9) & 7;
   bool push = (op & ~0x40) == 0x48a7;
-  bool pop = (op & ~0x40) == 0x4c9f
+  bool address_pop = !amiga_native_phx && (op & 0xfff8) == 0x4cd8
+    && the_ins.numo == 2 && !(the_ins.opcode[1] & 0xff)
+    && !(the_ins.opcode[1] & (the_ins.opcode[1] - 1));
+  bool pop = address_pop || (op & ~0x40) == 0x4c9f
     || (amiga_opt_movem && (op & ~0x47) == 0x4c98);
 
   if (amiga_phx_nrqbpsmd && (op & 0xff38) == 0xe308)
@@ -1823,7 +1831,7 @@ amiga_phx_encoding (unsigned op)
 	}
     }
   else if (!amiga_phx_opt
-	   && !(amiga_opt_movem && (push || pop))
+	   && !address_pop && !(amiga_opt_movem && (push || pop))
 	   && !(amiga_opt_size && op == 0x2f3c)
 	   && (amiga_native_phx || (op & 0xff38) != 0xe300)
 	   && !(amiga_opt_size && (op & 0xff38) == 0xe308)
@@ -2010,12 +2018,25 @@ amiga_select_encoding (const char *mnemonic)
       the_ins.opcode[0] = 0x41e8 | (reg << 9) | reg;
       return;
     }
+  if (!amiga_native_phx && !amiga_no_lea && (op & 0xf1ff) == 0x90fc
+      && the_ins.numo == 2 && the_ins.nrel == 1 && the_ins.reloc[0].n == 2
+      && the_ins.reloc[0].exp.X_op == O_subtract && !the_ins.reloc[0].baserel)
+    {
+      expressionS *value = &the_ins.reloc[0].exp;
+      the_ins.immediate_base = value->X_op_symbol;
+      the_ins.nrel = 0;
+      the_ins.numo = 1;
+      add_frag (value->X_add_symbol, value->X_add_number, TAB (AMIGA_IMM, SZ_UNDEF));
+      return;
+    }
   if (amiga_no_moveq && ((op & 0xf1ff) == 0x203c
 			 || ((op & 0xfff8) == 0x4280
 			     && !strncasecmp (mnemonic, "move", 4))))
     return;
   if (((op & 0xf1ff) == 0x207c || (op & 0xf1ff) == 0x203c
-       || (op & 0xf1ff) == 0xd1fc)
+       || (op & 0xf1ff) == 0xd1fc
+       || ((op & 0xf1ff) == 0x91fc && !amiga_native_phx && !amiga_no_lea
+	   && the_ins.nrel == 1 && the_ins.reloc[0].exp.X_op == O_subtract))
       && the_ins.nrel == 1
       && the_ins.reloc[0].n == 2 && !the_ins.reloc[0].pcrel
       && !the_ins.reloc[0].baserel)
@@ -3663,13 +3684,17 @@ m68k_ip (char *instring)
 		      || (the_ins.nfrag == 1 && the_ins.source_disp
 			  && s[1] == 'd' && opP == &the_ins.operands[1]))
 		  && (s[1] == 'd'
-		      || (((the_ins.opcode[0] & 0xff00) == 0x0c00
+		      || (((the_ins.opcode[0] & 0xffc0) == 0x0800
+			   || (the_ins.opcode[0] & 0xff00) == 0x0200
+			   || (the_ins.opcode[0] & 0xff00) == 0x0c00
 			   || (the_ins.opcode[0] & 0xf000) == 0x5000)
 			  && opP == &the_ins.operands[1])
 		      || (opP == the_ins.operands
 			  && ((the_ins.opcode[0] >= 0x1000
 			       && the_ins.opcode[0] < 0x4000)
 			      || (the_ins.opcode[0] & 0xf100) == 0xb000
+			      || (the_ins.opcode[0] & 0xf100) == 0xd000
+			      || (the_ins.opcode[0] & 0xf0c0) == 0xd0c0
 			      || (the_ins.opcode[0] & 0xff80) == 0x4e80
 			      || (the_ins.opcode[0] & 0xff00) == 0x4a00
 			      || (the_ins.opcode[0] & 0xff00) == 0x4200
@@ -3678,7 +3703,8 @@ m68k_ip (char *instring)
 		  && opP->reg >= ADDR0 && opP->reg <= ADDR7
 		  && opP->disp.size == SIZE_UNSPEC
 		  && (op (&opP->disp) == O_subtract
-		      || (flag_short_refs && op (&opP->disp) == O_symbol))
+		      || (flag_short_refs && (op (&opP->disp) == O_symbol
+				      || op (&opP->disp) == O_multiply)))
 		  && offs (&opP->disp) == 0)
 		{
 		  if (op (&opP->disp) == O_symbol && opP->reg == amiga_near_reg)
@@ -3702,7 +3728,9 @@ m68k_ip (char *instring)
 		  if (opP == the_ins.operands)
 		    the_ins.source_disp = true;
 		  tmpreg = 0x28 + opP->reg - ADDR;
-		  add_frag (adds (&opP->disp), 0, TAB (AMIGA_DISP, SHORT));
+		  add_frag (op (&opP->disp) == O_multiply
+			    ? make_expr_symbol (&opP->disp.exp) : adds (&opP->disp),
+			    0, TAB (AMIGA_DISP, SHORT));
 		  break;
 		}
 	      if (amiga_mot && amiga_near_reg && opP->reg == amiga_near_reg
@@ -4068,13 +4096,16 @@ m68k_ip (char *instring)
 	      /* The brief format uses the low byte of the extension.
 		 Keep the full form until a forward offset becomes absolute.  */
 	      if (amiga_mot && amiga_optimize && !amiga_native_phx
-		  && !the_ins.nfrag && !the_ins.nrel && opP->mode == BASE
+		  && !the_ins.nfrag && opP->mode == BASE
 		  && opP->reg >= ADDR0 && opP->reg <= ADDR7
 		  && !(nextword & 0x40) && siz1 == SIZE_WORD
 		  && opP->disp.size == SIZE_UNSPEC && !opP->disp.baserel
-		  && op (&opP->disp) == O_symbol && !S_IS_DEFINED (adds (&opP->disp)))
+		  && ((op (&opP->disp) == O_symbol && !S_IS_DEFINED (adds (&opP->disp)))
+		      || op (&opP->disp) == O_subtract))
 		{
-		  add_frag (adds (&opP->disp), offs (&opP->disp),
+		  bool diff = op (&opP->disp) == O_subtract;
+		  add_frag (diff ? make_expr_symbol (&opP->disp.exp) : adds (&opP->disp),
+			    diff ? 0 : offs (&opP->disp),
 			    TAB (AMIGA_INDEX, SHORT));
 		  break;
 		}
@@ -5936,9 +5967,11 @@ md_assemble (char *str)
 	  struct m68k_exp *disp = &the_ins.operands[source ? 0 : 1].disp;
 	  frag_grow (FRAG_VAR_SIZE);
 	  frag_now->tc_frag_data.displacement.word_immediate = the_ins.word_immediate;
-	  /* CMPI and ADDQ/SUBQ encode the destination in the low EA.  */
+	  /* Immediate operations encode the destination in the low EA.  */
 	  frag_now->tc_frag_data.displacement.source
-	    = source || (the_ins.opcode[0] & 0xff00) == 0x0c00
+	    = source || (the_ins.opcode[0] & 0xffc0) == 0x0800
+	      || (the_ins.opcode[0] & 0xff00) == 0x0200
+	      || (the_ins.opcode[0] & 0xff00) == 0x0c00
 	      || (the_ins.opcode[0] & 0xf000) == 0x5000;
 	  frag_now->tc_frag_data.displacement.subtract
 	    = op (disp) == O_subtract ? subs (disp) : NULL;
@@ -7148,22 +7181,25 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 
 #ifdef TE_AMIGA
     case TAB (AMIGA_INDEX, SHORT):
-      if (S_GET_SEGMENT (fragP->fr_symbol) == absolute_section
-	  && symbol_constant_p (fragP->fr_symbol) && !S_IS_WEAK (fragP->fr_symbol))
-	{
-	  valueT v = S_GET_VALUE (fragP->fr_symbol) + fragP->fr_offset;
-	  if (v + 128 < 256)
-	    {
-	      fragP->fr_literal[fragP->fr_fix - 2] &= ~1;
-	      fragP->fr_literal[fragP->fr_fix - 1] = v;
-	      frag_wane (fragP);
-	      return 0;
-	    }
-	}
+      {
+	valueT v;
+	if (amiga_fixed_term (fragP->fr_symbol, &v))
+	  {
+	    v += fragP->fr_offset;
+	    if (v + 128 >= 256)
+	      break;
+	    fragP->fr_literal[fragP->fr_fix - 2] &= ~1;
+	    fragP->fr_literal[fragP->fr_fix - 1] = v;
+	    frag_wane (fragP);
+	    return 0;
+	  }
+      }
       break;
     case TAB (AMIGA_IMM, SZ_UNDEF):
       {
-	bool adda = (fragP->fr_opcode[0] & 0xf0) == 0xd0;
+	bool suba = (fragP->fr_opcode[0] & 0xf0) == 0x90;
+	bool suba_word = suba && !(fragP->fr_opcode[0] & 1);
+	bool adda = suba || (fragP->fr_opcode[0] & 0xf0) == 0xd0;
 	bool movea = (fragP->fr_opcode[1] & 0x40) != 0;
 	symbolS *base = fragP->tc_frag_data.displacement.subtract;
 	symbolS *target = fragP->fr_symbol;
@@ -7191,15 +7227,33 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		    && (!base || amiga_fixed_term (base, &rhs)))))
 	  {
 	    valueT v = lhs - rhs + fragP->fr_offset;
+	    if (suba)
+	      v = -v;
 	    if (v && v + 8 <= 16)
 	      {
 		unsigned reg = (fragP->fr_opcode[0] >> 1) & 7;
 		fragP->fr_opcode[0] = ((v > 8 ? 0x51 : 0x50)
 				       | (((v > 8 ? -v : v) & 7) << 1));
-		fragP->fr_opcode[1] = 0x88 | reg;
+		fragP->fr_opcode[1] = ((suba_word
+				       ? 0x48 : 0x88) | reg);
 		frag_wane (fragP);
 		return 0;
 	      }
+	    if (suba && v + 32768 < 65536 && !(suba_word && v == (valueT) -32768))
+	      {
+		unsigned reg = (fragP->fr_opcode[0] >> 1) & 7;
+		fragP->fr_opcode[0] = 0x41 | (reg << 1);
+		fragP->fr_opcode[1] = 0xe8 | reg;
+		md_number_to_chars (fragP->fr_literal + fragP->fr_fix, v, 2);
+		fragP->fr_fix += 2;
+		frag_wane (fragP);
+		return 2;
+	      }
+	  }
+	if (suba)
+	  {
+	    fragP->fr_subtype = suba_word ? TAB (AMIGA_IMM, SHORT) : TAB (AMIGA_IMM, LONG);
+	    break;
 	  }
 	offsetT adjustment = 0;
 	int budget = 32;
@@ -7293,6 +7347,9 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		fragP->tc_frag_data.displacement.word_immediate = NULL;
 	      }
 	  }
+	int budget = 32;
+	if (S_GET_SEGMENT (a) == expr_section && amiga_fixed_arithmetic (a, &budget))
+	  resolve_symbol_value (a);
 	/* Only fold labels at the same fixed position.  Coinciding
 	   provisional addresses in different fragments can still move.  */
 	if (S_IS_DEFINED (a) && !S_IS_WEAK (a)
@@ -7375,6 +7432,7 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		&& ((unsigned char) fragP->fr_opcode[1] == 0xba
 		    || (unsigned char) fragP->fr_opcode[1] == 0xfa))
 	      {
+		fragP->tc_frag_data.absolute.from_jump = true;
 		fragP->fr_opcode[0] = ((unsigned char) fragP->fr_opcode[1] == 0xba
 				       ? 0x61 : 0x60);
 		fragP->fr_opcode[1] = 0;
@@ -7920,6 +7978,18 @@ amiga_dr (int width)
   mri_comment_end (stop, stopc);
 }
 
+/* Asm-One AUTO WB is an editor command.  Never execute host commands
+   or create extra files as a side effect of assembly.  */
+static void
+amiga_auto (int unused ATTRIBUTE_UNUSED)
+{
+  if (!strncasecmp (input_line_pointer, "wb", 2) && input_line_pointer[2] == '\\')
+    as_warn (_("ignoring Asm-One AUTO WB request"));
+  else
+    as_bad (_("unsupported Asm-One AUTO command"));
+  ignore_rest_of_line ();
+}
+
 static void
 amiga_rem (int unused ATTRIBUTE_UNUSED)
 {
@@ -8353,6 +8423,7 @@ amiga_m68k_pop_insert (void)
       {"basereg", amiga_basereg, 1},
       {"endb", amiga_basereg, 0},
       {"printt", s_print, 0},
+      {"auto", amiga_auto, 0},
       {"rem", amiga_rem, 0},
       {"db", cons, 1},
       {"dw", cons, 2},

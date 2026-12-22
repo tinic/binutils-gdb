@@ -7747,7 +7747,7 @@ _find_end_of_line (char *s, int mri_string, int insn ATTRIBUTE_UNUSED,
 	  if (insn && !inquote && s > start && is_whitespace (*s)
 	      && s[-1] != ',' && s[1] == '*' && is_whitespace (s[2]))
 	    {
-	      while (!is_end_of_stmt (*s))
+	      while (*s && *s != '\n')
 		++s;
 	      break;
 	    }

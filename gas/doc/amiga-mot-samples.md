@@ -400,6 +400,35 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### UADE
+
+The [UADE snapshot](https://github.com/IntuitionAmiga/uade/tree/09015ae7913984b864fe8a59d0160e10f2d23587/amigasrc)
+contains 186 .s and .asm files under amigasrc, including fragments. To
+reproduce the Windows sweep, extract the .i files from Eagleplayer2.04/Include
+in the [EaglePlayer source archive](https://ftp.fau.de/aminet/mus/play/Eagleplayer2.04-Sources.zip)
+into a private EP_STAGE directory, preserving paths relative to Include.
+Copy misc/EaglePlayer.i (2.02) to misc/EaglePlayer2.01.i there. In both
+copies insert `USIB_8BIT EQU 1<<USIF_8Bit` immediately before the USIB_8Bit
+definition for case-sensitive callers. Copy the NDK lvo directory to
+EP_STAGE/lvo3.0 and amigasrc/score/rmacros.i to EP_STAGE/heikki/RMacros.i.
+These aliases approximate the missing historical SDK versions.
+
+```sh
+python "$probe" uade "$AS" "$UADE" "$OUT/uade" --reference "$VASM" \
+  --ndk "$NDK" --extra-include "$EP_STAGE" --extra-include "$WHD/Include"
+```
+
+The 68020 sweep uses vasm 2.0f with -ldots -opt-allbra and GAS with
+--amiga-phx-branches --amiga-opt-speed. Only artofnoise uses case-insensitive
+symbols. GAS reads the original sources. The runner removes F9 FA F9 FA
+editor headers from seven files in a private reference copy and records
+their lengths in editor-headers.json. GAS warns and ignores AUTO WB
+editor requests without writing their output files.
+
+All 163 jointly accepted objects match. Only GAS accepted the two
+SoundMon2.x cases. Both assemblers rejected 21 inputs. The sweep checks
+object structure and bytes and does not exercise audio playback.
+
 ### SonnetAmiga
 
 Use DevPac Include plus the assembly headers from
