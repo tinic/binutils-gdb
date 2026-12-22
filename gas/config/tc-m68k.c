@@ -666,6 +666,7 @@ struct m68k_it
   bool movem_operand;
   symbolS *immediate_base;
   symbolS *word_immediate;
+  expressionS *quick_count;
 #endif
 
   int nexp;			/* Number of exprs in use.  */
@@ -3259,6 +3260,18 @@ m68k_ip (char *instring)
 		case 'Q':
 		  if (opP->mode != IMMED)
 		    losing++;
+#ifdef TE_AMIGA
+		  /* Only explicit quick arithmetic and shift/rotate counts
+		     have a fixed encoding before a forward EQU is known.  */
+		  else if (amiga_mot && s[1] == 'd'
+			   && opP->disp.exp.X_op == O_symbol
+			   && (!S_IS_DEFINED (opP->disp.exp.X_add_symbol))
+			   && (startswith (instring, "addq")
+			       || startswith (instring, "subq")
+			       || (!startswith (instring, "add")
+				   && !startswith (instring, "sub"))))
+		    break;
+#endif
 		  else if (opP->disp.exp.X_op != O_constant
 			   || TRUNC (opP->disp.exp.X_add_number) - 1 > 7)
 		    losing++;
@@ -4984,6 +4997,13 @@ m68k_ip (char *instring)
 	  break;
 
 	case 'Q':
+#ifdef TE_AMIGA
+	  if (amiga_mot && opP->disp.exp.X_op == O_symbol)
+	    {
+	      the_ins.quick_count = &opP->disp.exp;
+	      break;
+	    }
+#endif
 	  tmpreg = get_num (&opP->disp, 10);
 	  if (tmpreg == 8)
 	    tmpreg = 0;
@@ -5201,7 +5221,7 @@ m68k_ip (char *instring)
   /* By the time when get here (FINALLY) the_ins contains the complete
      instruction, ready to be emitted. . .  */
 #ifdef TE_AMIGA
-  if (amiga_mot)
+  if (amiga_mot && !the_ins.quick_count)
     amiga_select_encoding (instring);
 #endif
 }
@@ -6078,6 +6098,16 @@ md_assemble (char *str)
   dwarf2_emit_insn (0);
 #endif
 
+#ifdef TE_AMIGA
+  if (the_ins.quick_count)
+    {
+      /* Keep the fixup on the opcode even with a relaxing destination.  */
+      frag_grow (2 * the_ins.numo + FRAG_VAR_SIZE + 2);
+      fixS *count = fix_new_exp (frag_now, frag_now_fix () + (the_ins.bank ? 2 : 0),
+				 1, the_ins.quick_count, 0, BFD_RELOC_8, 0);
+      count->fx_tcbit3 = 1;
+    }
+#endif
   if (the_ins.nfrag == 0)
     {
       /* No frag hacking involved; just put it out.  */
@@ -6751,6 +6781,18 @@ md_apply_fix (fixS *fixP, valueT *valP, segT seg ATTRIBUTE_UNUSED)
   buf += fixP->fx_where;
   /* End ibm compiler workaround.  */
 
+#ifdef TE_AMIGA
+  if (fixP->fx_tcbit3)
+    {
+      if (fixP->fx_addsy || fixP->fx_subsy || *valP < 1 || *valP > 8)
+	as_bad_where (fixP->fx_file, fixP->fx_line,
+		      _("quick count must be a constant from 1 to 8"));
+      else
+	buf[0] = (buf[0] & 0xf1) | ((*valP & 7) << 1);
+      fixP->fx_done = 1;
+      return;
+    }
+#endif
   /* PERM has no relocation for its 12-bit selector.  A resolved
      forward expression must preserve the destination register.  */
   if (fixP->fx_tcbit2)

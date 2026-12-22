@@ -75,6 +75,13 @@ def check(args, d):
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")
+    private = d / "private.s"
+    listing = d / "private.lst"
+    private.write_text("field_width equ 6\n dc.w field_width\n")
+    run(args.assembler, "--amiga-mot", "-as=" + str(listing), "-o", obj, private)
+    if ("*ABS*:00000006 field_width" not in listing.read_text(errors="replace")
+            or "field_width" in run(args.objdump, "-t", obj)):
+        raise ValueError("listing lost a private equate or Hunk exported it")
     macros = d / "macros.s"
     (d / "macros.i").write_text("""Chosen macro
  dc.w 2
@@ -162,6 +169,8 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" addq.l #cnt,a1\n lsr.b #step,d3\n subq.w #off,addr(a2)\n"
+         "cnt equ 6\nstep equ 8\noff equ 1\naddr equ 4", [], ["5c89e00b 536a0004"]),
         (" STATUS      : nop\n clr.b STATUS\nthere : rts", [], ["4e714239 00000000 4e75"]),
         (" lea target(pc),a1\n ds.b 32768\ntarget: rts", [], ["43fb0170 00008006"]),
         (" lea 0,a2\n rts", ["--amiga-opt-speed"], ["95ca4e75"]),
@@ -1488,6 +1497,8 @@ other:
     print("Forward differences, fall-through branches and escapes passed")
     source = here / "amiga-mot-run.s"
     for bad in (" opt o+\n bra.s distant\n ds.b 130\ndistant: rts",
+                " addq.w #cnt,d0\ncnt equ 9", " subq.l #cnt,a0\ncnt equ 0",
+                " lsl.w #unknown,d0", " ror.b #target,d2\ntarget: nop",
                 " emitbad macro\n dc.b \"\\<missing>\"\n endm\n emitbad",
                 " machine 68080\n perm #-1,d0,d1",
                 " machine 68080\n perm #4096,d1,d2",

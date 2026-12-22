@@ -400,6 +400,27 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Starbraze 2
+
+Use the [Starbraze 2 snapshot](https://github.com/codeEbooks/Starbraze2_AMIGA/tree/9f7f5ba579db6c05e68bc110da859f48c027d3a5).
+This probe executes Python code from the supplied checkout. It uses the
+checked-in generated assets and the project's address calculation and
+disk packaging routines. The assembler and symbol reader use GAS only.
+Private EQU constants appear in the -as listing without being exported
+in Hunk objects. This lets the level code and main program exchange
+addresses on each pass.
+
+```sh
+python gas/testsuite/gas/m68k/amiga-mot-starbraze.py "$STARBRAZE" "$AS" \
+    "$OBJCOPY" "$OUT/starbraze"
+```
+
+Use --case game for just the final pair. The full run covers game and
+test configurations for the final source, ten chapters and 30 variants.
+All 572 SHA-256 checks in reference/builds.json pass, including 82 full
+901,120-byte ADF images. These checks include copied assets. They do
+not exercise boot or gameplay.
+
 ### Alien Breed 3D I and Code198x
 
 Use [AB3DI](https://github.com/Agrigaatti/Alien-Breed-3D-I/tree/5f6d7b9da6a94e05e240fb4ede5b6d40c372ee0f)
