@@ -369,6 +369,13 @@ def cases(project, root, cpu):
             if path.is_file() and path.suffix.lower() in (".asm", ".s"):
                 yield path.relative_to(root).as_posix(), "68000", []
         return
+    if project in ("egregious", "prevue"):
+        yield "loader.s" if project == "egregious" else "src/Prevue.asm", "68000", []
+        return
+    if project == "amigameboy":
+        yield "AmiGameBoy_Main.asm", "68020", []
+        yield "hybrid/hybrid.asm", "68020", ["HY_MENU=1"]
+        return
     if project == "knightmare":
         yield "knightmare.asm", "68000", []
         return
@@ -728,6 +735,8 @@ def probe(args, root, case):
     folder = args.out / key
     folder.mkdir(parents=True)
     includes = [root, (root / name).parent]
+    if args.project == "amigameboy" and name.startswith("hybrid/"):
+        includes = [root / "engine", root]
     if args.project == "chalamet":
         includes = [root, (root / name).parent, root / "Common", root / "Datas",
                     args.out / "aliases", *args.extra_include, args.ndk]
@@ -778,7 +787,7 @@ def probe(args, root, case):
         includes = [*args.extra_include, args.ndk, root, root / "Include"]
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
-    cwd = source.parent if args.project in ("ldos", "alpine", "t7d-examples", "t7d-demos") else root
+    cwd = source.parent if args.project in ("amigameboy", "ldos", "alpine", "t7d-examples", "t7d-demos") else root
     if args.project == "tom":
         cwd, includes = source.parent, [root, args.ndk]
     if args.project == "code198x":
@@ -881,7 +890,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-org-stream")
             if args.project == "moon70" and source.name.lower() == "moonlib1.0.s":
                 cmd.append("--amiga-align")
-            if args.project in ("circumvent", "moon70", "chunky3d", "chalamet"):
+            if args.project in ("circumvent", "moon70", "chunky3d", "chalamet", "prevue"):
                 cmd.append("--amiga-opt-speed")
             if args.project == "zero":
                 cmd.append(f"--amiga-assign=ZERO={root}")
@@ -950,7 +959,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-phx-branches")
             if args.project in ("alpine", "blockyskies"):
                 cmd.append("--amiga-esc")
-            if args.project in ("vernon", "menace"):
+            if args.project in ("vernon", "menace", "amigameboy", "egregious"):
                 cmd.append("--amiga-devpac")
                 if source.name.lower() in ("ccgame_start.s", "datastorm400.s"):
                     cmd.append("--amiga-org-stream")
@@ -1068,7 +1077,13 @@ def probe(args, root, case):
                 cmd.extend(["-esc", "-allmp"])
             elif args.project == "alpine":
                 cmd.append("-esc")
-            elif args.project in ("vernon", "menace"):
+            elif args.project == "prevue":
+                cmd.append("-linedebug")
+            elif args.project == "amigameboy":
+                cmd.append("-devpac")
+                if name == "AmiGameBoy_Main.asm":
+                    cmd.append("-nocase")
+            elif args.project in ("vernon", "menace", "egregious"):
                 cmd.append("-devpac")
             elif args.project in ("chunky3d", "realtime3d", "monochrome"):
                 cmd.append("-nosym")
@@ -1254,7 +1269,7 @@ def probe(args, root, case):
             cmd[cmd.index("-Fhunk")] = "-Fhunkexe"
             if args.project == "boing":
                 cmd[cmd.index("-linedebug")] = "-nosym"
-            elif args.project in ("zero", "menace"):
+            elif args.project in ("zero", "menace", "amigameboy", "egregious"):
                 cmd.insert(1, "-nosym")
             cmd[cmd.index(obj)] = exe
             with (folder / "executable.log").open("wb") as log:
@@ -1264,7 +1279,7 @@ def probe(args, root, case):
                 subprocess.run([args.project_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
                                timeout=15, check=True, stdout=log, stderr=subprocess.STDOUT)
             if target.read_bytes() != exe.read_bytes():
-                if (args.project not in ("chunky3d", "realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
+                if (args.project not in ("prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
                         and name not in ("src/dd.s", "AMBERMOON.S", "Protracker.asm", "src/boing.s")):
                     raise ValueError(f"{key} stripped executable differs")
                 compare = Path(__file__).with_name("amiga-mot-compare.py")
@@ -1417,6 +1432,7 @@ def main():
               "playground-flat": ".", "playground-compat": ".",
               "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
+              "amigameboy": "src", "egregious": ".", "prevue": ".",
               "circumvent": ".", "moon70": ".", "nova68": "rom", "chalamet": ".", "ramjam-compat": "src", "ramjam": "src", "chunky3d": ".", "realtime3d": ".", "zero": "code", "atari800": "amiga68k", "ap040-flat": "tb", "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
               "knightmare": ".", "boing": ".", "darko": ".", "darko-kick1": ".",
               "pt4-compat": ".",
@@ -1457,7 +1473,7 @@ def main():
         p.error(f"{args.project} requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
-    if args.project not in ("nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -1468,10 +1484,10 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+        if (args.project not in ("prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
                 or not args.reference or args.volamos):
-            p.error("--project-ld requires chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+            p.error("--project-ld requires prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
@@ -1507,6 +1523,17 @@ def main():
                     dest.write_bytes(data)
     if args.project in ("hagen", "hagen-compat"):
         hagen_paths(root, args.out, args.reference)
+    if args.project == "egregious":
+        if not args.objcopy or not args.objdump:
+            p.error("egregious requires --objcopy and --objdump")
+        data = flat_binary(args, root, "egregious.s", "68000",
+                           ["--amiga-devpac", "--amiga-org-stream"], ["-devpac"],
+                           origin=0x10804)
+        # Assemble the loader against this run's payload, even if the
+        # project working tree already contains a different binary.
+        (args.out / "egregious.bin").write_bytes(data)
+        (args.out / "loader.s").write_bytes((root / "loader.s").read_bytes())
+        root = args.out
     if args.project == "nova68":
         if not args.objcopy or not args.objdump:
             p.error("nova68 requires --objcopy and --objdump")
@@ -1661,7 +1688,7 @@ def main():
                         "68010", ["--amiga-vasm-16", "--amiga-phx-branches", include],
                         ["-phxass", include])
         return 0
-    if args.objdump or args.objcopy:
+    if args.project != "egregious" and (args.objdump or args.objcopy):
         if args.project != "haujobb" or not (args.objdump and args.objcopy):
             p.error("--objdump and --objcopy must be used together for haujobb")
         root = stage_haujobb(args, root)

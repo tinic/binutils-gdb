@@ -517,6 +517,11 @@ colon (/* Just seen "x:" - rattle symbols & frags.  */
   /* Sun local labels go out of scope whenever a non-local symbol is
      defined.  */
   if (LOCAL_LABELS_DOLLAR
+#ifdef TE_AMIGA
+      /* amiga_scope_label knows which definitions start a scope before
+	 rewriting local names.  The BFD prefix test cannot tell.  */
+      && !amiga_mot
+#endif
       && !bfd_is_local_label_name (stdoutput, sym_name))
     dollar_label_clear ();
 

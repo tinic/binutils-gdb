@@ -240,6 +240,16 @@ limit
         (" lea 32768(a3),a0", [], ["41f30170 00008000"]),
         (" lea fwd+3(a1),a1\n lea fwd-4(a2),a2\n lea fwd-8(a3),a3\n opt o11-\n lea fwd(a4),a4\nfwd equ 4",
          [], ["5e89598b 49ec0004"]),
+        (" clr.w (-4.W,[8.W,A3])\n lea ($12.L),a4\n lea target.L,a1\n"
+         " move.b foo(a3,d3.w*4),d1\nfoo equ 125\ntarget: rts",
+         ["--amiga-devpac"], ["42730162 0008fffc 49f90000 001243f9",
+                              "00000018 1233347d 4e754e71", "00000010 RELOC32"]),
+        ("NextFunc: bra.s 1$\n nop\n1$: rts\nLWaitFunc: bra.s 1$\n nop\n1$: rts",
+         [], ["60024e71 4e756002 4e714e75"]),
+        ("Main: nop\n0$: nop\n.NextPlane: dbf d5,0$\n rts",
+         [], ["4e714e71 51cdfffc 4e754e71"]),
+        (" move.w foo:W(a5),d0\n move.w foo.W(a5),d0", [],
+         ["302d0000 302d0000", "00000002 DREL16", "00000006 RELOC16"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"

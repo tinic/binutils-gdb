@@ -1118,6 +1118,12 @@ yylex (void)
 	default:
 	  break;
 	}
+#ifdef TE_AMIGA
+      /* Motorola dot sizes are case insensitive.  GNU colon sizes
+	 retain the AmigaPorts base-relative convention.  */
+      if (amiga_mot && s[-2] == '.')
+	yylval.exp.baserel = 0;
+#endif
       if (yylval.exp.size != SIZE_UNSPEC)
 	tail = 2;
     }

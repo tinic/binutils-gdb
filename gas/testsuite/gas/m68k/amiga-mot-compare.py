@@ -121,7 +121,7 @@ def compare_links(args, summary):
 
 
 def load_image(path):
-    """Read loadable hunks, ignoring symbols and normalizing relocation encoding."""
+    """Read loadable hunks, ignoring symbols and debug records, normalizing relocations."""
     with path.open("rb") as stream:
         def word(width=4):
             data = stream.read(width)
@@ -160,13 +160,16 @@ def load_image(path):
                 if stream.tell() % 4 and word(2):
                     raise ValueError(f"Unexpected relocation padding in {path}")
                 marker = word()
-            if marker == 1008:  # HUNK_SYMBOL, omitted from the loaded image
-                while (n := word()):
-                    if n > 0xffffff:
-                        raise ValueError(f"Invalid Hunk symbol length in {path}")
-                    stream.seek(4 * n, 1)
-                    word()  # symbol value, also catches truncated strings
-                marker = word()
+            while marker in (1008, 1009):  # HUNK_SYMBOL or HUNK_DEBUG
+                if marker == 1009:
+                    stream.seek(4 * word(), 1)  # debug length in longwords
+                else:
+                    while (n := word()):
+                        if n > 0xffffff:
+                            raise ValueError(f"Invalid Hunk symbol length in {path}")
+                        stream.seek(4 * n, 1)
+                        word()  # symbol value
+                marker = word()  # also catches truncated metadata
             if marker != 1010:  # HUNK_END
                 raise ValueError(f"Unexpected Hunk record {marker} in {path}")
             relocations.sort()

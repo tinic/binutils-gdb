@@ -435,7 +435,12 @@ amiga_scope_label (char *name, int definition)
   if (*name != '.' && !(len > 1 && name[len - 1] == '$'))
     {
       if (definition)
-	amiga_scope = amiga_label_prefix (name);
+	{
+	  /* BFD regards L-prefixed names as local, but a Motorola
+	     label such as Loop starts a new scope for 1$ as well.  */
+	  dollar_label_clear ();
+	  amiga_scope = amiga_label_prefix (name);
+	}
       return name;
     }
   if (!name[1])
@@ -4345,7 +4350,8 @@ m68k_ip (char *instring)
 		 full absolute relocation.  The outer offset is independent.  */
 	      if (amiga_mot && !m68k_rel32_from_cmdline
 		  && (!opP->reg || (opP->reg >= ZADDR0 && opP->reg <= ZADDR7))
-		  && siz1 == SIZE_UNSPEC && op (&opP->disp) == O_symbol
+		  && siz1 == SIZE_UNSPEC
+		  && (op (&opP->disp) == O_symbol || op (&opP->disp) == O_add)
 		  && (opP->mode == PRE || opP->mode == POST || opP->mode == BASE))
 		siz1 = SIZE_LONG;
 #endif
@@ -4557,7 +4563,7 @@ m68k_ip (char *instring)
 #ifdef TE_AMIGA
 	      /* The brief format uses the low byte of the extension.
 		 Keep the full form until a forward offset becomes absolute.  */
-	      if (amiga_mot && amiga_optimize && !amiga_native_phx
+	      if (amiga_mot && (amiga_optimize || amiga_devpac) && !amiga_native_phx
 		  && !the_ins.nfrag && opP->mode == BASE
 		  && opP->reg >= ADDR0 && opP->reg <= ADDR7
 		  && !(nextword & 0x40) && siz1 == SIZE_WORD
@@ -5700,6 +5706,62 @@ install_gen_operand (int mode, int val)
     }
 }
 
+#ifdef TE_AMIGA
+/* Normalize two Motorola operand spellings before the shared parser.
+   Keep the original operand intact for diagnostics.  */
+static int
+amiga_parse_operand (char *s, struct m68k_op *operand)
+{
+  if (amiga_mot && *s == '(')
+    {
+      size_t n = strlen (s);
+      char *copy = NULL;
+      if (n >= 7 && s[n - 1] == ')' && s[n - 2] == ']')
+	{
+	  /* (outer,[base,An]) is ([base,An],outer).  */
+	  char *comma = strchr (s, ',');
+	  if (comma && comma > s + 1 && comma[1] == '['
+	      && strchr (s, '[') == comma + 1 && strchr (s, ']') == s + n - 2)
+	    {
+	      size_t inner = s + n - 2 - comma;
+	      copy = xstrdup (s);
+	      memcpy (copy + 1, comma + 1, inner);
+	      copy[1 + inner] = ',';
+	      memcpy (copy + 2 + inner, s + 1, comma - s - 1);
+	    }
+	}
+      /* Move the size on a numeric absolute operand outside the parens.
+	 Avoid registers, index sizes and identifiers ending in .w or .l.  */
+      else if (n >= 5 && s[n - 1] == ')' && s[n - 3] == '.'
+	       && (TOLOWER (s[n - 2]) == 'w' || TOLOWER (s[n - 2]) == 'l')
+	       && ISXDIGIT (s[n - 4]) && !strpbrk (s + 1, ",[("))
+	{
+	  char *p = s + n - 3;
+	  while (p > s + 1 && ISXDIGIT (p[-1]))
+	    --p;
+	  if (p > s + 1 && p[-1] == '$')
+	    --p;
+	  else if (p + strspn (p, "0123456789") != s + n - 3)
+	    return m68k_ip_op (s, operand);
+	  if (p == s + 1 || strchr ("+-*/", p[-1]))
+	    {
+	      copy = xstrdup (s);
+	      copy[n - 3] = ')';
+	      copy[n - 2] = '.';
+	      copy[n - 1] = s[n - 2];
+	    }
+	}
+      if (copy)
+	{
+	  int result = m68k_ip_op (copy, operand);
+	  free (copy);
+	  return result;
+	}
+    }
+  return m68k_ip_op (s, operand);
+}
+#endif
+
 /* Verify that we have some number of paren pairs, do m68k_ip_op(), and
    then deal with the bitfield hack.  */
 
@@ -5818,9 +5880,10 @@ crack_operand (char *str, struct m68k_op *opP)
       opP->mode = CONTROL;
       opP->reg = FPC;
     }
-  else
-#endif
+  else if (amiga_parse_operand (beg_str, opP) != 0)
+#else
   if (m68k_ip_op (beg_str, opP) != 0)
+#endif
     {
       *str = c;
       return str;

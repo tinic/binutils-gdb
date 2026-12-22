@@ -400,6 +400,44 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### AmiGameBoy, Egregious and Prevue
+
+Use `amiga-mot-projects.py PROFILE AS CHECKOUT OUT --reference VASM
+--project-ld LD` with vasm 2.0f, the fork's ld and a case-insensitive
+filesystem. Compare the Hunk objects with amiga-mot-compare.py. Load
+image checks ignore debug records and symbols but retain allocation
+flags, payloads and relocation locations and targets.
+
+* `amigameboy`, z00p/AmiGameBoy at
+  `2ed92a576b6e5b9fc56cae79065e9eec86a1256d`. Both 68020 menu builds
+  match as objects and loaded images. The main build has 3561
+  relocations and the hybrid menu has 4589. No game ROM is required.
+  The embedded ROM configurations are separate from these tests.
+* `egregious`, sboulais/Egregious-Kefrens-Amiga at
+  `f1f316708c12350cb66bf9a0baa48eb8e3556dc4`. Also pass
+  `--objdump OBJDUMP --objcopy OBJCOPY`. The 68000 payload at
+  $10804 matches all 297222 bytes. The runner stages the loader in
+  OUT with this payload. The complete 297384-byte executable matches
+  byte for byte. The test does not run the demo.
+* `prevue`, rickz0rz/esq-decomp at
+  `2cd9882c86da111e409c3dd3ab48f1278b00a329`. The project entry point
+  src/Prevue.asm matches as an object (9052 relocations) and a load
+  image with line debugging enabled on the vasm side.
+
+For individual source probes, use `sample` with `--opt-speed --ndk NDK`
+and omit `--project-ld`. All jointly accepted files match across the
+object checks for these checkouts.
+
+* renestraub/amiga-rolling-ronny at
+  `3aca92012f90906ca5377dfad3face52bd684f17`, 27 of 53 inputs.
+  drawbob.s reuses 1$ after an L-prefixed global label and references
+  0$ across an intervening dot-local label.
+* Ozzyboshi/AProcessing at
+  `b1326d6a4cbcd7d68e6e75ce741cb6c521b62092`, 62 of 88.
+* cobour/amiga at
+  `7879f26c37166d6bf38abf9cbf69f292835f1ed2`, 11 of 56.
+* z00p/AmiGameBoy as above, 20 of 54.
+
 ### Circumvent, Moon70 and nested include directories
 
 Run `amiga-mot-projects.py PROFILE AS CHECKOUT OUT --reference VASM

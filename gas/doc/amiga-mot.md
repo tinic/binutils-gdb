@@ -400,9 +400,11 @@ invoke a third-party makefile, linker, or game.
   overrides. Check addends on same-hunk, cross-hunk and undefined targets.
 - AmigaPorts already generates base-relative relocations. In the initial
   030 probe, foo(a5) produced RELOC32, foo.w(a5) produced RELOC16, and
-  foo.W(a5) produced DREL16. Preserve those GNU behaviors outside the
-  new mode. An unqualified Amiga source operand needs a semantic decision,
-  not a blanket textual substitution.
+  foo.W(a5) produced DREL16. GNU mode retains that convention.
+  With --amiga-mot, dot suffixes are case insensitive. Use foo:W(a5)
+  for the explicit AmigaPorts base-relative form. A Motorola global
+  label starts a fresh numeric dollar scope even if its name starts
+  with L. A dot-local label keeps the current scope.
 - Test the effects of optimizations on flags, branch reach, alignment
   and address-sensitive code. Separate mandatory compatibility from
   optional code quality choices and preserve explicit disable controls.
