@@ -167,6 +167,15 @@ def cases(project, root, cpu):
             elif not (root / path.with_suffix(".c")).is_file():
                 raise ValueError(f"missing source for {obj}")
         return
+    if project == "blockyskies":
+        makefile = (root / "Makefile").read_text()
+        sources = re.search(r"^SRCS=(.+)$", makefile, re.M)[1].split()
+        largest = max(p.stat().st_size for p in (root / "assets").glob("P61.*"))
+        for loader in (0, 1):
+            for name in ["blockyskies.s", *sources]:
+                yield name, "68000", [f"TRACKLOADER={loader}", "SFX=1",
+                                      f"MAX_P61_SIZE={largest}"]
+        return
     if project == "ahi":
         for name in ("Drivers/Aura/asmfuncs.a", "Drivers/Toccata/asmfuncs.a",
                      "Drivers/Paula/debug.a", "Drivers/Paula/paula_audio.a",
@@ -460,7 +469,7 @@ def probe(args, root, case):
                 cmd.append("-m68881")
             if args.project == "symphonie":
                 cmd.append("--amiga-phx-branches")
-            if args.project == "alpine":
+            if args.project in ("alpine", "blockyskies"):
                 cmd.append("--amiga-esc")
             if args.project == "jst":
                 cmd.extend(["--amiga-kick1-hunks", "--amiga-no-opt"])
@@ -474,7 +483,7 @@ def probe(args, root, case):
             if args.project in ("identify", "xsysinfo"):
                 cmd.extend(["--amiga-esc", "--amiga-small-code", "--amiga-opt-speed"])
             elif (args.opt_speed or hippo
-                  or args.project in ("alpine", "haujobb", "symphonie", "resid", "fat95",
+                  or args.project in ("blockyskies", "alpine", "haujobb", "symphonie", "resid", "fat95",
                                       "t7d", "t7d-examples", "t7d-demos")
                   or (args.project == "mixer" and cpu != "68010")):
                 cmd.append("--amiga-opt-speed")
@@ -535,6 +544,8 @@ def probe(args, root, case):
                 cmd.extend(["-wfail", "-x", "-kick1hunks"])
             elif args.project in ("xsysinfo", "identify"):
                 cmd.extend(["-esc", "-sc"])
+            elif args.project == "blockyskies":
+                cmd.extend(["-esc", "-allmp"])
             elif args.project == "alpine":
                 cmd.append("-esc")
             elif args.project in ("playsid", "resid"):
@@ -674,7 +685,7 @@ def main():
     subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
-              "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
+              "blockyskies": "game", "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
               "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
               "playsid": ".", "resid": "resid-68k", "t7d": "framework", "t7d-examples": ".",
               "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo", "resource": ".", "hrtmon": ".", "diagrom": ".", "sonnet": ".", "winstalls": ".",

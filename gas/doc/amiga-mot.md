@@ -35,6 +35,7 @@ native PhxAss rows and Planet Rocklobster (bundled vasm 1.6a).
 | JST with WHDLoad includes | 6 | 6 | 6 | 6 |
 | LDOS demos with branch relaxation | 2 | 2 | 2 | 2 |
 | Alpine examples with staged assets | 59 | 59 | 59 | 59 |
+| Blocky Skies with staged assets, two loaders | 52 | 52 | 52 | 52 |
 | AmigaAudioMixer object rules | 45 | 45 | 45 | 45 |
 | agaos (native PhxAss 4.40) | 40 | 38 | 38 | 38 |
 | Parcade DevPac wrapper | 1 | 1 | 1 | 1 |

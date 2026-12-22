@@ -1670,7 +1670,9 @@ mri_comment_field (char *stopcp)
 	{
 	  if (*s == '\0' || *s == '\n')
 	    break;
-	  if (*s == inquote)
+	  if (amiga_esc && inquote && *s == '\\' && s[1] && s[1] != '\n')
+	    ++s;
+	  else if (*s == inquote)
 	    inquote = 0;
 	  else if (!inquote && (*s == '\'' || *s == '"'))
 	    inquote = *s;

@@ -2023,7 +2023,9 @@ amiga_select_encoding (const char *mnemonic)
       else if (value->X_add_symbol
 	  && ((value->X_op == O_subtract && value->X_op_symbol)
 	      || (!value->X_add_number && (op & 0xf1ff) != 0x207c && value->X_op == O_symbol
-		  && !S_IS_DEFINED (value->X_add_symbol))))
+		  && (!S_IS_DEFINED (value->X_add_symbol)
+		      || (!amiga_native_phx && (op & 0xf1ff) == 0xd1fc
+			  && S_GET_SEGMENT (value->X_add_symbol) == expr_section)))))
 	{
 	  the_ins.immediate_base = (value->X_op == O_subtract
 				    ? value->X_op_symbol : NULL);
@@ -2132,7 +2134,9 @@ amiga_select_encoding (const char *mnemonic)
 	}
       if (!(op & 0x4000))
 	displacement = -displacement;
-      if (displacement && displacement >= -8 && displacement <= 8)
+      if (!displacement && !amiga_native_phx && !amiga_no_lea)
+	the_ins.numo = 0;
+      else if (displacement && displacement >= -8 && displacement <= 8)
 	{
 	  unsigned magnitude = displacement < 0 ? -displacement : displacement;
 	  the_ins.opcode[0] = (0x5008 | (displacement < 0 ? 0x100 : 0)
@@ -6884,6 +6888,42 @@ amiga_fixed_arithmetic (symbolS *sym, int *budget)
 	  && amiga_fixed_arithmetic (e->X_op_symbol, budget));
 }
 
+/* A difference of two fixed distances can itself be a quick immediate.
+   Account for fragments whose addresses have yet to be assigned.  */
+static bool
+amiga_fixed_difference (symbolS *a, symbolS *b, valueT *result)
+{
+  offsetT adjust;
+  if (!a || !b || !SEG_NORMAL (S_GET_SEGMENT (a))
+      || S_GET_SEGMENT (a) != S_GET_SEGMENT (b)
+      || !relaxable_symbol (a) || !relaxable_symbol (b)
+      || !frag_offset_fixed_p (symbol_get_frag (b), symbol_get_frag (a), &adjust))
+    return false;
+  *result = S_GET_VALUE (a) - S_GET_VALUE (b) + adjust;
+  return true;
+}
+
+static bool
+amiga_fixed_term (symbolS *sym, valueT *result)
+{
+  if (S_IS_WEAK (sym))
+    return false;
+  if (S_GET_SEGMENT (sym) == absolute_section && symbol_constant_p (sym))
+    {
+      *result = S_GET_VALUE (sym);
+      return true;
+    }
+  if (S_GET_SEGMENT (sym) != expr_section
+      && S_GET_SEGMENT (sym) != absolute_section)
+    return false;
+  expressionS *e = symbol_get_value_expression (sym);
+  if (e->X_op != O_subtract
+      || !amiga_fixed_difference (e->X_add_symbol, e->X_op_symbol, result))
+    return false;
+  *result += e->X_add_number;
+  return true;
+}
+
 /* Prove that a forward distance fits even if every intervening branch
    grows to its maximum size.  Leave unknown layouts at full width.  */
 static bool
@@ -6916,6 +6956,16 @@ amiga_distance_fits (symbolS *end, symbolS *start, valueT limit)
 	  if (left < FRAG_VAR_SIZE)
 	    return false;
 	  left -= FRAG_VAR_SIZE;
+	}
+      else if (f->fr_type == rs_align || f->fr_type == rs_align_code
+	       || f->fr_type == rs_align_test)
+	{
+	  if (f->fr_offset < 0 || f->fr_offset >= 16)
+	    return false;
+	  valueT padding = ((valueT) 1 << f->fr_offset) - 1;
+	  if (padding > left)
+	    return false;
+	  left -= padding;
 	}
       else if (f->fr_type == rs_fill)
 	{
@@ -7033,6 +7083,23 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	    fragP->fr_subtype = (fragP->fr_opcode[1] & 0x80)
 	      ? TAB (AMIGA_IMM, LONG) : TAB (AMIGA_IMM, SHORT);
 	    break;
+	  }
+	valueT lhs, rhs = 0;
+	if (adda && !amiga_native_phx
+	    && ((base && amiga_fixed_difference (target, base, &lhs))
+		|| (amiga_fixed_term (target, &lhs)
+		    && (!base || amiga_fixed_term (base, &rhs)))))
+	  {
+	    valueT v = lhs - rhs + fragP->fr_offset;
+	    if (v && v + 8 <= 16)
+	      {
+		unsigned reg = (fragP->fr_opcode[0] >> 1) & 7;
+		fragP->fr_opcode[0] = ((v > 8 ? 0x51 : 0x50)
+				       | (((v > 8 ? -v : v) & 7) << 1));
+		fragP->fr_opcode[1] = 0x88 | reg;
+		frag_wane (fragP);
+		return 0;
+	      }
 	  }
 	offsetT adjustment = 0;
 	int budget = 32;

@@ -287,6 +287,39 @@ All 59 staged objects match. The runner
 does not invoke host build scripts. Reference options include -esc.
 GAS uses --amiga-esc and --amiga-opt-speed.
 
+### Blocky Skies
+
+Use a private copy of [alpine9000/blockyskies](https://github.com/alpine9000/blockyskies/tree/08de70af9bfb9f89ac4401996b72e01762ddbfd4).
+Build resize and croppa against GraphicsMagick 1.3.45, imagecon with
+libpng and libimagequant, fade, and mapgen with [libtmx 0.16.0](https://github.com/baylej/tmx/tree/22e03b83d4d0f9192abbecd5405843031fe48ba7)
+and -fcommon. Use SoX 14.4.2 on PATH. In game, adapt BSD sed -i ''
+to GNU sed -i if necessary. Create out/adf and out/workbench.
+
+The Makefile leaves eight background variables unset, emitting a bare
+dollar sign that both assemblers reject. For this comparison take the
+high nibble of each of the first three decimal channels of the corresponding
+_BACKGROUND_COLOR_LONG. These are assumed colors, not verified against
+a release. SoX also reported clipping during sample generation.
+
+```sh
+cd "$BLOCKY_STAGE/game"
+printf 'include Makefile\nassembly-assets: $(ASSETS)\n' >asset.mk
+colors=$(awk -F= '/^palette[A-H]_BACKGROUND_COLOR_LONG=/ {
+  split($2,c," ")
+  sub(/_LONG/,"",$1)
+  printf "%s=%x%x%x ",$1,int(c[1]/16),int(c[2]/16),int(c[3]/16)
+}' Makefile)
+make -j1 -f asset.mk $colors assembly-assets out/credits_copperlist.i
+cd -
+python "$probe" blockyskies "$AS" "$BLOCKY_STAGE" "$OUT/blockyskies" \
+  --reference "$VASM" --ndk "$NDK"
+```
+
+The 25 modules in SRCS and blockyskies.s match for TRACKLOADER=0 and 1,
+with SFX=1 and MAX_P61_SIZE=31708. Both assemblers read the same staged
+assets and original assembly sources. This excludes the boot block that
+requires a linked game and does not test playback or graphics.
+
 ### SonnetAmiga
 
 Use DevPac Include plus the assembly headers from

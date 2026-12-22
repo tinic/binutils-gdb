@@ -154,6 +154,22 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (r' dc.b "aa \"AS IS\" and "', ["--amiga-esc"],
+         ["61612022 41532049 53222061 6e642000"]),
+        (" add.w #0,a1\n sub.l #0,a2\n rts", [], ["4e75"]),
+        (" add.w #0,a1\n sub.l #0,a2", ["--amiga-no-opt"], ["d2fc0000 95fc0000 0000"]),
+        (" add.l #last-first,a1\nfirst: ds.b 42\n align 4\nlast: rts", [], ["43e9002c"]),
+        (" add.l #last-first,a1\nfirst: ds.b 32767\n align 4\nlast: rts",
+         [], ["d3fc0000 800a"]),
+        (""" add.l #second-first,a5
+ add.l #off,a0
+ add.l #off-off2,a0
+ add.l #off2-off,a1
+off equ second-first
+off2 equ third-second
+first: ds.b 8
+second: ds.b 4
+third: rts""", [], ["508d5088 58885989"]),
         ("""std equrl d2-d7/a2-a6
 fpreglist fequrl fp2-fp4
 fplist freg fp2-fp4
