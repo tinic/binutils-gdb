@@ -2231,7 +2231,8 @@ amiga_select_encoding (const char *mnemonic)
 	    }
 	}
       if ((op & 0xf1ff) == 0x203c && !amiga_native_phx
-	  && (value->X_op == O_multiply || value->X_op == O_divide))
+	  && (value->X_op == O_multiply || value->X_op == O_divide
+	      || value->X_op == O_left_shift || value->X_op == O_right_shift))
 	{
 	  symbolS *expr = make_expr_symbol (value);
 	  the_ins.nrel = 0;

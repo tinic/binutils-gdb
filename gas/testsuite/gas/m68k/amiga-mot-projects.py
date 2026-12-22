@@ -277,6 +277,14 @@ def leonardo_reference(data):
 
 
 def cases(project, root, cpu):
+    if project == "realtime3d":
+        for i in range(1, 10):
+            yield f"src/Program_{i:02}.s", "68000", []
+        return
+    if project == "zero":
+        for path in sorted(root.rglob("*.s")):
+            yield path.relative_to(root).as_posix(), "68020", []
+        return
     if project == "atari800":
         yield "c2p1x1_8_c5_040.s", "68060", []
         for cycle in ("0", "1"):
@@ -715,7 +723,9 @@ def probe(args, root, case):
     folder = args.out / key
     folder.mkdir(parents=True)
     includes = [root, (root / name).parent]
-    if args.project == "jst":
+    if args.project == "realtime3d":
+        includes = [root / "src/lib", root / "include"]
+    elif args.project == "jst":
         includes = [root, args.ndk, root.parent / "include", *args.extra_include]
     elif args.project == "doomattack":
         includes.append(root / "plugins/Include")
@@ -859,6 +869,8 @@ def probe(args, root, case):
             if args.project in ("hagen", "hagen-compat"):
                 cmd.append("--amiga-assign=makros=" + str(root / "Makros"))
                 cmd.extend(f"--amiga-assign={v}={args.out / kind}" for v in HAGEN_VOLUMES)
+            if args.project == "zero":
+                cmd.append(f"--amiga-assign=ZERO={root}")
             if args.project == "vamigats":
                 cmd.append("--amiga-opt-speed" if trace else "--amiga-no-opt")
                 if spaces:
@@ -1044,7 +1056,7 @@ def probe(args, root, case):
                 cmd.append("-esc")
             elif args.project in ("vernon", "menace"):
                 cmd.append("-devpac")
-            elif args.project == "monochrome":
+            elif args.project in ("realtime3d", "monochrome"):
                 cmd.append("-nosym")
             elif args.project == "boing":
                 cmd.append("-linedebug")
@@ -1073,7 +1085,7 @@ def probe(args, root, case):
             elif args.project == "femu":
                 if name != "femu.asm":
                     cmd.append("-m68881")
-            elif args.project not in ("ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
+            elif args.project not in ("zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
                                       "playground-compat", "utils", "utils-compat", "sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
                                      "lessons", "lessons-compat"):
                 cmd.append("-phxass")
@@ -1144,6 +1156,10 @@ def probe(args, root, case):
             if args.project in ("hagen", "hagen-compat"):
                 includes = [args.out / kind, *includes, root / "Argon-ShootEmUp-Game",
                             root / "Beast-Scroller/med-res", root / "Argon-ShootEmUp-Game/old/raw"]
+            if args.project == "zero" and kind == "reference":
+                cwd = args.out / "reference"
+                source = cwd / name
+                includes = [cwd, source.parent]
             if args.project == "playground-compat" and kind == "reference":
                 source = args.out / "reference" / name
                 includes = [args.out / "reference", *includes]
@@ -1205,12 +1221,13 @@ def probe(args, root, case):
                 raise ValueError(f"{key} GNU ld load images differ")
             print(key, "GNU ld load images matched")
         elif (kind == "reference" and args.project_ld and name != "resid-68k.s"
+              and (args.project != "zero" or name == "ch18/zero.s")
               and (args.project != "menace" or name == "Source/MENACE.S")):
             exe = folder / "reference.exe"
             cmd[cmd.index("-Fhunk")] = "-Fhunkexe"
             if args.project == "boing":
                 cmd[cmd.index("-linedebug")] = "-nosym"
-            elif args.project == "menace":
+            elif args.project in ("zero", "menace"):
                 cmd.insert(1, "-nosym")
             cmd[cmd.index(obj)] = exe
             with (folder / "executable.log").open("wb") as log:
@@ -1220,7 +1237,7 @@ def probe(args, root, case):
                 subprocess.run([args.project_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
                                timeout=15, check=True, stdout=log, stderr=subprocess.STDOUT)
             if target.read_bytes() != exe.read_bytes():
-                if (args.project not in ("monochrome", "menace", "darko", "darko-kick1")
+                if (args.project not in ("realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
                         and name not in ("src/dd.s", "AMBERMOON.S", "Protracker.asm", "src/boing.s")):
                     raise ValueError(f"{key} stripped executable differs")
                 compare = Path(__file__).with_name("amiga-mot-compare.py")
@@ -1371,7 +1388,7 @@ def main():
               "playground-flat": ".", "playground-compat": ".",
               "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
-              "atari800": "amiga68k", "ap040-flat": "tb", "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
+              "realtime3d": ".", "zero": "code", "atari800": "amiga68k", "ap040-flat": "tb", "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
               "knightmare": ".", "boing": ".", "darko": ".", "darko-kick1": ".",
               "pt4-compat": ".",
               "lessons": "DISKS", "lessons-compat": "DISKS",
@@ -1411,7 +1428,7 @@ def main():
         p.error(f"{args.project} requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
-    if args.project not in ("atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -1422,10 +1439,10 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+        if (args.project not in ("realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
                 or not args.reference or args.volamos):
-            p.error("--project-ld requires monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+            p.error("--project-ld requires realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
@@ -1461,6 +1478,11 @@ def main():
                     dest.write_bytes(data)
     if args.project in ("hagen", "hagen-compat"):
         hagen_paths(root, args.out, args.reference)
+    if args.project == "zero" and args.reference:
+        tree = args.out / "reference"
+        shutil.copytree(root, tree)
+        for path in tree.rglob("*.s"):
+            path.write_bytes(path.read_bytes().replace(b'"ZERO:', b'"'))
     if args.project in ("playground-flat", "playground-compat"):
         playground_paths(root, args.out, args.reference)
     if args.project in ("ap040-flat", "playground-flat", "scoopex-flat", "tom-flat", "vernon-flat"):

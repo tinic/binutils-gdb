@@ -400,6 +400,25 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### From Zero to Demo and Amiga Real-Time 3D
+
+Run `amiga-mot-projects.py PROFILE AS CHECKOUT OUT --reference VASM
+--project-ld LD` with a fresh output directory per project. All 120
+object pairs match vasm 2.0f on all six checks. GNU ld uses --unique
+and -s. The ten linked comparisons check loaded hunks and relocations
+without executing the demos.
+
+* `zero` uses from-zero-to-demo/amiga at
+  `e010781f616090a25df79ca90fc6ad263e0f3726`. The 111 inputs include
+  exercises and component files. GAS maps ZERO: to code/ using
+  --amiga-assign. The reference copy removes this prefix from quoted
+  paths. The final 68020 build ch18/zero.s matches the vasm load image.
+* `realtime3d` uses johangardhage/amiga-realtime3d at
+  `45743e8e6399e4c8f39018692005a391737ab9f8`. All nine 68000 programs
+  from meson.build match the vasm load images. The startup file uses
+  `move.l #DEPTH<<2,d0` before including the equate for DEPTH. GAS
+  waits until the shift resolves to decide whether MOVEQ fits.
+
 ### Atari800 for 68060
 
 Use `amiga-mot-projects.py atari800 AS CHECKOUT OUT --reference VASM`

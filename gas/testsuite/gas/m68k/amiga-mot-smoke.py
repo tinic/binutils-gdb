@@ -211,6 +211,8 @@ limit
         (" nop\n cnop 8,4\n rts", [], ["4e714e71 4e714e71 4e714e71 4e754e71"]),
         (" opt P=68040,L1,O+\n beq.s target\n ds.b 132\ntarget: rts",
          ["--amiga-phx-branches"], ["67000086"]),
+        (" move.l #DEPTH<<2,d0\n move.l #DEPTH>>1,d1\n move.l #DEPTH<<7,d2\nDEPTH equ 4",
+         [], ["70107202 243c0000 02004e71"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"
