@@ -1881,7 +1881,7 @@ def main():
               "code198x": "commodore-amiga",
               "ab3di": ".",
               "jetpac": "assets", "scoopex": ".", "scoopex-flat": ".", "playground": ".",
-              "playground-flat": ".", "playground-compat": ".",
+              "cpm-flat": ".", "playground-flat": ".", "playground-compat": ".",
               "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
               "renestraub-boot": ".", "defender": ".", "amimsx": ".", "amipcengine": ".", "tdw": "tdw-intro-1", "planartunnel": ".", "amimastergear": "src", "amigameboy": "src", "egregious": ".", "prevue": ".",
@@ -1927,7 +1927,7 @@ def main():
         p.error("--volamos requires volamos-libs, agaos, ahi, adoom-phx, devpac-phx or startup and --reference pointing at native PhxAss")
     if args.project == "devpac-context" and not args.extra_include:
         p.error("devpac-context requires --extra-include with devices/ahi.i")
-    if args.project not in ("swaptro", "desire-fm", "volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("cpm-flat", "swaptro", "desire-fm", "volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -2160,6 +2160,40 @@ def main():
                 raise ValueError(f"{source} differs from stored binary")
             total += len(data)
         print(len(sources), "stored binaries matched,", total, "bytes")
+        return 0
+    if args.project == "cpm-flat":
+        if not (args.objdump and args.objcopy and args.reference):
+            p.error("cpm-flat requires --objdump, --objcopy and --reference")
+        cwd = root / "amiga/bios"
+        flags = ["--amiga-org-stream", "--amiga-opt-speed"]
+        disk = (root / "amiga/adf/cpm-boot.adf").read_bytes()
+        for program, offset, length in (("format", 761856, 896),
+                                        ("setbaud", 763904, 1024),
+                                        ("setmap", 765952, 1280)):
+            data = flat_binary(args, cwd, f"../programs/{program}.asm",
+                               "68000", flags, [], origin=0x4e4)
+            if data != disk[offset:offset + length]:
+                raise ValueError(f"{program} differs from archived disk")
+        bios = flat_binary(args, cwd, "bios.asm", "68020", flags, [], origin=0x66000)
+        system = (root / "cpm/system/cpm60000.bin").read_bytes()
+        payload = system[:24576].ljust(24576, b"\0") + bios
+        (args.out / "cpm.bin").write_bytes(payload)
+        loader = "boot_loader.asm"
+        (args.out / loader).write_bytes((cwd / loader).read_bytes())
+        boot = flat_binary(args, args.out, loader, "68000", flags, [], origin=0)
+        if (len(boot) != 35840 or boot[4:8] != bytes(4)
+                or boot[1024:1024 + len(payload)] != payload
+                or boot[1024 + len(payload):] != b"\x4e\x71" * ((-len(payload) % 512) // 2)):
+            raise ValueError("unexpected boot payload layout")
+        total = sum(struct.unpack(">256I", boot[:1024]))
+        while total >> 32:
+            total = (total & 0xffffffff) + (total >> 32)
+        image = boot[:4] + struct.pack(">I", total ^ 0xffffffff) + boot[8:]
+        (args.out / "boot-with-checksum.bin").write_bytes(image)
+        # The archived BIOS differs from the version built from source.
+        if image[:25600] != disk[:25600]:
+            raise ValueError("boot block or CP/M system differs from archived disk")
+        print("Boot block, system and three utilities matched archived disk")
         return 0
     if args.project == "fa18-flat":
         if not (args.objdump and args.objcopy):

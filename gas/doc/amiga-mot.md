@@ -132,6 +132,14 @@ the extraction marker. Branches between blocks are sized for the
 addresses given by ORG. Absolute references to undefined symbols may
 still require a linker. Inspect the object before extracting raw bytes.
 
+In a stream, `RORG offset[,fill]` pads to a minimum byte offset from
+the current block's start. The optional fill byte defaults to zero.
+Reaching or passing the offset leaves the output unchanged. In a
+sorted image the offset is relative to the current ORG address.
+The optimized stream can use MOVEA.W for low addresses and PC-relative
+addressing for nearby literals. An explicit absolute long suffix
+preserves the long operand.
+
 ## Current differential results
 
 The counts below supersede the earlier development notes. Each match

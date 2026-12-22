@@ -3427,8 +3427,40 @@ static symbolS *amiga_equ_regs[32];
 static segT amiga_org_code;
 symbolS *amiga_zero_origin;
 struct amiga_origin *amiga_low_origins;
-static fragS *amiga_stream_first;
+static fragS *amiga_stream_first, *amiga_stream_current;
 static subsegT amiga_org_min, amiga_org_max;
+
+/* RORG pads up to an offset from the current block.  Leave the gap to
+   rs_org so it follows changes in instruction sizes during relaxation.  */
+void
+amiga_rorg (int unused ATTRIBUTE_UNUSED)
+{
+  char stopc, *stop = mri_comment_field (&stopc);
+  offsetT offset = get_absolute_expression ();
+  int fill = 0;
+  if (*input_line_pointer == ',')
+    {
+      ++input_line_pointer;
+      fill = get_absolute_expression ();
+    }
+  demand_empty_rest_of_line ();
+  mri_comment_end (stop, stopc);
+  if (now_seg == absolute_section || offset < 0
+      || (valueT) offset > UINT32_MAX)
+    {
+      as_bad (_("expected a nonnegative RORG offset in a section"));
+      return;
+    }
+  symbolS *base = NULL;
+  if (amiga_org_stream && now_seg == amiga_org_code && amiga_stream_current)
+    base = symbol_temp_new (now_seg, amiga_stream_current, 0);
+  else if (amiga_org && now_seg == amiga_org_code)
+    offset += now_subseg;
+  if (fill && in_bss ())
+    as_warn (_("ignoring fill value in section `%s'"), segment_name (now_seg));
+  /* Subtype one marks a minimum offset, unlike an exact .org.  */
+  *frag_var (rs_org, 1, 1, 1, base, offset, NULL) = fill;
+}
 
 /* Asm-One sources may start with JMP address immediately before
    ORG address. Keep this entry stub at offset zero, separate from
@@ -3654,6 +3686,7 @@ s_org (int ignore ATTRIBUTE_UNUSED)
 	      /* A zero-width alignment prevents folding a difference
 		 across independent origins as a physical byte count.  */
 	      frag_align (0, 0, 0);
+	      amiga_stream_current = frag_now;
 	      frag_now->tc_frag_data.origin = frag_now;
 	      frag_now->tc_frag_data.origin_address = addr;
 	      if (amiga_opt_speed && (valueT) addr < 32768)

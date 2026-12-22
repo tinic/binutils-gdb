@@ -1869,6 +1869,37 @@ finish:
     dump = run(args.objdump, "-sr", obj)
     assert "3e7c5000 41fa0002 60040000 600043fa" in dump and "fff84e75" in dump
     assert "RELOCATION RECORDS" not in dump
+    fixed.write_text(" org $4e4\n move.l #foo,a0\n move.l #foo+4,a1\n lea foo,a2\nfoo: rts\n")
+    run(*optimized)
+    dump = run(args.objdump, "-sr", obj)
+    assert "307c04f0 327c04f4 45f804f0 4e75" in dump and "RELOCATION RECORDS" not in dump, dump
+    fixed.write_text(" org $66000\n lea $64f50,a0\n lea $64f50.l,a1\n"
+                     " move.l #$64f50,a2\n move.l $64f50,d0\n rts\n")
+    run(*optimized)
+    dump = run(args.objdump, "-sr", obj)
+    assert "41faef4e 43f90006 4f50247c 00064f50" in dump and "203aef3e 4e75" in dump, dump
+    assert "RELOCATION RECORDS" not in dump
+    fixed.write_text(" org $20000\n lea $18002,a0\n lea $28005,a1\n"
+                     " lea $2800a,a2\n lea $1800f,a3\n")
+    run(*optimized)
+    dump = run(args.objdump, "-sr", obj)
+    assert "41fa8000 43fa7fff 45f90002 800a47f9" in dump and "0001800f" in dump, dump
+    assert "RELOCATION RECORDS" not in dump
+    fixed.write_text(" org $100\n dc.b 1\n rorg 6,$aa\nhere: dc.w here\n"
+                     " org $40\n dc.b 2\n rorg 4\nend2: dc.w end2\n")
+    run(*optimized)
+    dump = run(args.objdump, "-sr", obj)
+    assert "01aaaaaa aaaa0106 02000000 00444e71" in dump, dump
+    fixed.write_text(" org $200\n bra lab\n rorg 12\nlab: rts\n")
+    run(*optimized)
+    dump = run(args.objdump, "-sr", obj)
+    assert "600a0000 00000000 00000000 4e754e71" in dump, dump
+    fixed.write_text(" org $200\n dc.l 2\n rorg 2\nfoo: dc.w foo\n")
+    run(*optimized)
+    dump = run(args.objdump, "-sr", obj)
+    assert "00000002 02044e71" in dump, dump
+    fixed.write_text(" org $200\n rorg -1\n")
+    run(*optimized, expected=1)
     fixed.write_text(" org $f0000000\nstart: dc.l start\n lea start(pc),a1\n rts\n")
     run(*optimized)
     dump = run(args.objdump, "-sr", obj)

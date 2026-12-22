@@ -2077,3 +2077,17 @@ from both sets of objects, 28016 bytes for mon and 116 for patchtrace.
 The latter matches the archived program exactly. The archived monitor
 is 28024 bytes and uses other encodings, including CMPI.B in place of
 CMP.B with an immediate. This test does not claim A68k binary identity.
+
+## CP/M-68K boot loader and disk utilities
+
+Use `cpm-flat` with [juollila/cpm68k-amiga](https://github.com/juollila/cpm68k-amiga/tree/e68dfbd4f200528237a777c2fa64e95f41c9da5e)
+and supply `--reference`, `--objdump` and `--objcopy`. This profile
+runs the 68000 utilities and loader and the 68020 BIOS through GAS
+with `--amiga-org-stream --amiga-opt-speed` and through vasm in binary
+mode. All five flat outputs matched. The profile stages the CP/M
+system in a 24 KiB slot, appends the 9,922-byte BIOS and checks the
+35,840-byte loader image including sector padding. It calculates
+the boot checksum independently and compares the first 25,600 bytes
+and the three utility binaries against the archived ADF. The disk
+contains a different BIOS. This test does not check booting or a
+complete ADF rebuild.

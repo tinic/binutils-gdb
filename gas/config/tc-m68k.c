@@ -4701,7 +4701,8 @@ m68k_ip (char *instring)
 #ifdef TE_AMIGA
 		  /* In a fixed-origin image even literal addresses can be
 		     reached relative to PC.  Defer the range check to layout.  */
-		  if (amiga_org && amiga_fixed_origin () && amiga_optimize && !flag_long_jumps
+		  if ((amiga_org || (amiga_org_stream && op (&opP->disp) == O_constant))
+		      && amiga_fixed_origin () && amiga_optimize && !flag_long_jumps
 		      && (op (&opP->disp) == O_constant
 			  || op (&opP->disp) == O_subtract)
 		      && !strchr ("~%&$?", s[0]))
@@ -7835,7 +7836,8 @@ md_convert_frag_1 (fragS *fragP)
 #endif
     case TAB (ABSTOPCREL, SHORT):
 #ifdef TE_AMIGA
-      if (amiga_org && S_GET_SEGMENT (fragP->fr_symbol) == absolute_section)
+      if ((amiga_org || (amiga_org_stream && fragP->tc_frag_data.origin))
+	  && S_GET_SEGMENT (fragP->fr_symbol) == absolute_section)
 	{
 	  if (!issword (disp))
 	    as_bad_where (fragP->fr_file, fragP->fr_line,
@@ -8514,7 +8516,13 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		  || !amiga_distance_fits (fragP->fr_symbol, o->base, 32767 - start))
 		continue;
 	      unsigned char *code = (unsigned char *) fragP->fr_opcode;
-	      if ((code[0] & 0xf1) == 0x20 && code[1] == 0x7c)
+	      if (origin && fragP->tc_frag_data.absolute.from_movea)
+		{
+		  /* Low fixed addresses fit MOVEA.W without changing flags.  */
+		  code[0] = 0x30 | (code[0] & 0x0e);
+		  code[1] = 0x7c;
+		}
+	      else if ((code[0] & 0xf1) == 0x20 && code[1] == 0x7c)
 		code[0] |= 0x10;
 	      else if (fragP->fr_subtype == TAB (AMIGA_ABS, SZ_UNDEF)
 		  && (code[0] & 0xf0) >= 0x10 && (code[0] & 0xf0) <= 0x30
@@ -8605,6 +8613,8 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 #endif
 	if (
 #ifdef TE_AMIGA
+	    (amiga_org_stream && fragP->tc_frag_data.origin
+	     && fragP->fr_symbol == &abs_symbol) ||
 	    (amiga_org && (fragP->fr_symbol == &abs_symbol
 			   || ((S_GET_SEGMENT (fragP->fr_symbol) == expr_section
 				|| S_GET_SEGMENT (fragP->fr_symbol) == absolute_section)
@@ -8694,9 +8704,10 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		if (l->fr_fix != 0)
 		  break;
 #ifdef TE_AMIGA
-		else if (amiga_mot && l->fr_type == rs_fill
-			 && l->fr_var && l->fr_offset)
-		  /* DS can reserve bytes without a fixed prefix.  */
+		else if (amiga_mot
+			 && ((l->fr_type == rs_fill && l->fr_var && l->fr_offset)
+			     || l->fr_type == rs_org))
+		  /* DS and RORG can reserve bytes without a fixed prefix.  */
 		  break;
 	      if (M68K_CAN_REMOVE_BRANCH (fragP) && l == sym_frag
 		  && !fragP->fr_offset)
@@ -9892,6 +9903,7 @@ amiga_m68k_pop_insert (void)
       {"near", amiga_near, 1},
       {"far", amiga_near, 0},
       {"cnop", amiga_cnop, 0},
+      {"rorg", amiga_rorg, 0},
       {"nop", amiga_nop, 0},
       {"incdir", amiga_incdir, 0},
       {"inciff", s_incbin, 1},

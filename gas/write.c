@@ -2615,6 +2615,10 @@ relax_frag (segT segment, fragS *fragP, long stretch)
 	    address -= AMIGA_ORIGIN_BIAS (fragP);
 	  stretch = 0;
 	}
+      else if (amiga_org_stream && fragP->tc_frag_data.origin
+	       && symbolP == &abs_symbol)
+	/* Match the runtime PC used by md_convert_frag for a literal.  */
+	address -= AMIGA_ORIGIN_BIAS (fragP);
 #endif
 
       /* If SYM_FRAG has yet to be reached on this pass, assume it
@@ -2790,7 +2794,20 @@ relax_segment (struct frag *segment_frag_root, segT segment, int pass)
 	  break;
 
 	case rs_org:
-	  /* Assume .org is nugatory. It will grow with 1st relax.  */
+#ifdef TE_AMIGA
+	  /* A stream RORG is relative to a block already visited.
+	     Seed its gap now so a branch over it does not initially
+	     look like a short branch with a zero displacement.  */
+	  if (amiga_mot && fragP->fr_subtype == 1)
+	    {
+	      addressT end = fragP->fr_offset;
+	      if (fragP->fr_symbol)
+		end += symbol_get_frag (fragP->fr_symbol)->fr_address;
+	      if (address < end)
+		address = end;
+	    }
+#endif
+	  /* Other .org gaps grow on the first relaxation pass.  */
 	  region += 1;
 	  break;
 
@@ -3077,6 +3094,12 @@ relax_segment (struct frag *segment_frag_root, segT segment, int pass)
 
 		  know (fragP->fr_next);
 		  after = fragP->fr_next->fr_address + stretch;
+#ifdef TE_AMIGA
+		  /* RORG leaves an already reached offset alone.  */
+		  if (amiga_mot && fragP->fr_subtype == 1
+		      && target < (offsetT) (address + fragP->fr_fix))
+		    target = address + fragP->fr_fix;
+#endif
 		  growth = target - after;
 
 		  /* Growth may be negative, but variable part of frag
