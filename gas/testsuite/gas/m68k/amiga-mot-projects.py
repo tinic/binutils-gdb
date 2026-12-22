@@ -438,6 +438,16 @@ def cases(project, root, cpu):
     if project == "amimsx":
         yield "AmiMSX_Main_v3.1.asm", "68020", []
         return
+    if project == "amipcengine":
+        # Pin BUILDNUM so shallow clones produce identical titles.
+        yield "src/Build.asm", "68020", ["BUILDNUM=455"], "test"
+        for variant, switches in [("release", []), ("debug", ["DbgRows"]),
+                                  ("colour", ["AGC"]), ("colourdebug", ["AGC", "DbgRows"]),
+                                  ("rtgahi", ["AGC", "AHI"])]:
+            flags = ["NO_BUILDINFO=1", "BUILDNUM=455"] + [s + "=1" for s in switches]
+            yield "src/Build.asm", "68020", flags, variant
+        yield "tools/padcheck/PadCheck.asm", "68000", []
+        return
     if project == "amimastergear":
         main = "AmiMasterGear_Main.asm"
         yield main, "68020", [], "default"
@@ -822,6 +832,8 @@ def probe(args, root, case):
         includes.extend(args.extra_include)
     if args.project == "amimsx":
         includes.insert(0, args.out)
+    if args.project == "amipcengine":
+        includes = [args.out, root / "src"]
     if args.project == "defender":
         includes = [(root / name).parent / "include"]
     if args.project == "amigameboy" and name.startswith("hybrid/"):
@@ -898,7 +910,7 @@ def probe(args, root, case):
         includes = [*args.extra_include, args.ndk, root, root / "Include"]
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
-    cwd = source.parent if args.project in ("defender", "amigameboy", "ldos", "alpine", "t7d-examples", "t7d-demos") else root
+    cwd = source.parent if args.project in ("defender", "amipcengine", "amigameboy", "ldos", "alpine", "t7d-examples", "t7d-demos") else root
     if args.project == "devpac-adjusted":
         cwd = args.out / "headers"
     if args.project == "tom":
@@ -1072,7 +1084,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-phx-branches")
             if args.project in ("alpine", "blockyskies"):
                 cmd.append("--amiga-esc")
-            if args.project in ("vernon", "menace", "amigameboy", "egregious", "amimsx", "amimastergear"):
+            if args.project in ("vernon", "menace", "amigameboy", "egregious", "amimsx", "amipcengine", "amimastergear"):
                 cmd.append("--amiga-devpac")
                 if source.name.lower() in ("ccgame_start.s", "datastorm400.s"):
                     cmd.append("--amiga-org-stream")
@@ -1113,7 +1125,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-phxass=" + ("nrqbpsmd" if args.project == "ahi" else mode))
             elif args.phx_opt:
                 cmd.append("--amiga-phx-opt")
-            if args.project == "amimsx":
+            if args.project in ("amimsx", "amipcengine"):
                 cmd.append(args.out / "nocase.s")
             for item in defines:
                 cmd.extend(["--defsym", item])
@@ -1201,7 +1213,7 @@ def probe(args, root, case):
                     cmd.extend(["-linedebug", "-devpac"])
             elif args.project == "prevue":
                 cmd.append("-linedebug")
-            elif args.project in ("amigameboy", "amimsx", "amimastergear"):
+            elif args.project in ("amigameboy", "amimsx", "amipcengine", "amimastergear"):
                 cmd.append("-devpac")
                 if not name.startswith("hybrid/"):
                     cmd.append("-nocase")
@@ -1391,7 +1403,7 @@ def probe(args, root, case):
             cmd[cmd.index("-Fhunk")] = "-Fhunkexe"
             if args.project == "boing":
                 cmd[cmd.index("-linedebug")] = "-nosym"
-            elif args.project in ("zero", "menace", "amigameboy", "egregious", "amimsx", "amimastergear"):
+            elif args.project in ("zero", "menace", "amigameboy", "egregious", "amimsx", "amipcengine", "amimastergear"):
                 cmd.insert(1, "-nosym")
             cmd[cmd.index(obj)] = exe
             with (folder / "executable.log").open("wb") as log:
@@ -1401,7 +1413,7 @@ def probe(args, root, case):
                 subprocess.run([args.project_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
                                timeout=15, check=True, stdout=log, stderr=subprocess.STDOUT)
             if target.read_bytes() != exe.read_bytes():
-                if (args.project not in ("amimsx", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
+                if (args.project not in ("amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
                         and name not in ("src/dd.s", "AMBERMOON.S", "Protracker.asm", "src/boing.s")):
                     raise ValueError(f"{key} stripped executable differs")
                 compare = Path(__file__).with_name("amiga-mot-compare.py")
@@ -1554,7 +1566,7 @@ def main():
               "playground-flat": ".", "playground-compat": ".",
               "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
-              "renestraub-boot": ".", "defender": ".", "amimsx": ".", "amimastergear": "src", "amigameboy": "src", "egregious": ".", "prevue": ".",
+              "renestraub-boot": ".", "defender": ".", "amimsx": ".", "amipcengine": ".", "amimastergear": "src", "amigameboy": "src", "egregious": ".", "prevue": ".",
               "circumvent": ".", "moon70": ".", "nova68": "rom", "chalamet": ".", "ramjam-compat": "src", "ramjam": "src", "chunky3d": ".", "realtime3d": ".", "zero": "code", "atari800": "amiga68k", "ap040-flat": "tb", "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
               "knightmare": ".", "boing": ".", "darko": ".", "darko-kick1": ".",
               "pt4-compat": ".",
@@ -1597,7 +1609,7 @@ def main():
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
     if args.project == "devpac-context" and not args.extra_include:
         p.error("devpac-context requires --extra-include with devices/ahi.i")
-    if args.project not in ("devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -1608,16 +1620,22 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("amimsx", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+        if (args.project not in ("amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
                 or not args.reference or args.volamos):
-            p.error("--project-ld requires amimsx, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+            p.error("--project-ld requires amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()
     if args.project == "devpac-adjusted":
         stage_devpac(root, args.out / "headers")
+    if args.project == "amipcengine":
+        if (root / "src" / "buildinfo.i").exists():
+            p.error("amipcengine needs a clean checkout without src/buildinfo.i")
+        (args.out / "buildinfo.i").write_text(
+            "\tDC.B\t'AmiPC-Engine Emulator  -  test build 455 22.12.2026 (4955a62)',0\n")
+        (args.out / "nocase.s").write_text(" opt nocase\n")
     if args.project == "amimsx":
         # Generate a deterministic equivalent of tools/buildid.sh outside
         # the checkout. Both assemblers must see the same date and revision.

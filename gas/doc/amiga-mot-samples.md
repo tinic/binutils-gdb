@@ -454,11 +454,11 @@ failures. Keep these results separate from the original acceptance rate.
   This checks the remaining definitions and the emitted strings. The
   original string equates and C array syntax remain unsupported.
 
-### AmiMSX, AmiMasterGear and Defender
+### AmiMSX, AmiMasterGear, AmiPCEngine and Defender
 
 Use `amiga-mot-projects.py PROFILE AS CHECKOUT OUT --reference VASM`
 with a new output directory per profile and vasm 2.0f. Include
-`--project-ld LD` for the first two profiles. Use a case-insensitive
+`--project-ld LD` for the first three profiles. Use a case-insensitive
 filesystem. The tests compare object sections, exports, relocation
 targets and offsets, and section bytes. Linked images are compared
 after decoding their Hunk records. The tests do not run the resulting
@@ -476,6 +476,14 @@ programs.
   5615 relocations. The runner reads literal switch groups from build.sh
   for rel11, rel12, rel, rtgrel, rtgrel21 and rtgrel22. All seven
   objects and load images match.
+* `amipcengine`, z00p/AmiPCEngine at
+  `4955a6281bebb783dea84db726c8aa50f6ff043a`. The runner pins
+  BUILDNUM to 455 and uses the release, debug, colour, colourdebug
+  and rtgahi switches from build.sh with NO_BUILDINFO. It assembles
+  Build.asm on 68020 and PadCheck.asm on 68000. The default test
+  build uses a fixed date and revision in OUT/buildinfo.i. Start with
+  a clean checkout without src/buildinfo.i. All seven objects and
+  load images match.
 * `defender`, jonsole/amiga-defender at
   `eaa29918692d0203032a009b4bdec2a2ae864c30`. The two makefiles
   list 35 sources. Both assemblers accept and match 32. Three files
