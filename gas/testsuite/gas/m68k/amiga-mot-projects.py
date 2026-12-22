@@ -277,6 +277,9 @@ def leonardo_reference(data):
 
 
 def cases(project, root, cpu):
+    if project == "chunky3d":
+        yield "Doom.s", "68000", []
+        return
     if project == "realtime3d":
         for i in range(1, 10):
             yield f"src/Program_{i:02}.s", "68000", []
@@ -869,6 +872,8 @@ def probe(args, root, case):
             if args.project in ("hagen", "hagen-compat"):
                 cmd.append("--amiga-assign=makros=" + str(root / "Makros"))
                 cmd.extend(f"--amiga-assign={v}={args.out / kind}" for v in HAGEN_VOLUMES)
+            if args.project == "chunky3d":
+                cmd.append("--amiga-opt-speed")
             if args.project == "zero":
                 cmd.append(f"--amiga-assign=ZERO={root}")
             if args.project == "vamigats":
@@ -1056,7 +1061,7 @@ def probe(args, root, case):
                 cmd.append("-esc")
             elif args.project in ("vernon", "menace"):
                 cmd.append("-devpac")
-            elif args.project in ("realtime3d", "monochrome"):
+            elif args.project in ("chunky3d", "realtime3d", "monochrome"):
                 cmd.append("-nosym")
             elif args.project == "boing":
                 cmd.append("-linedebug")
@@ -1237,7 +1242,7 @@ def probe(args, root, case):
                 subprocess.run([args.project_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
                                timeout=15, check=True, stdout=log, stderr=subprocess.STDOUT)
             if target.read_bytes() != exe.read_bytes():
-                if (args.project not in ("realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
+                if (args.project not in ("chunky3d", "realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
                         and name not in ("src/dd.s", "AMBERMOON.S", "Protracker.asm", "src/boing.s")):
                     raise ValueError(f"{key} stripped executable differs")
                 compare = Path(__file__).with_name("amiga-mot-compare.py")
@@ -1388,7 +1393,7 @@ def main():
               "playground-flat": ".", "playground-compat": ".",
               "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
-              "realtime3d": ".", "zero": "code", "atari800": "amiga68k", "ap040-flat": "tb", "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
+              "chunky3d": ".", "realtime3d": ".", "zero": "code", "atari800": "amiga68k", "ap040-flat": "tb", "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
               "knightmare": ".", "boing": ".", "darko": ".", "darko-kick1": ".",
               "pt4-compat": ".",
               "lessons": "DISKS", "lessons-compat": "DISKS",
@@ -1428,7 +1433,7 @@ def main():
         p.error(f"{args.project} requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
-    if args.project not in ("realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -1439,10 +1444,10 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+        if (args.project not in ("chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
                 or not args.reference or args.volamos):
-            p.error("--project-ld requires realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+            p.error("--project-ld requires chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()

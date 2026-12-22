@@ -400,6 +400,18 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Amiga3dEngine
+
+For Iceman1975/Amiga3dEngine at
+`0b4f868b1606b4e53a01863e08cc646bcf2abfea`, use
+`amiga-mot-projects.py chunky3d AS CHECKOUT OUT --reference VASM
+--project-ld LD`. The default 68000 Doom.s build with --amiga-opt-speed
+matches vasm 2.0f on all six object checks and the stripped load image.
+ChipData contains 296036 bytes and Data contains 212528 bytes. Two
+SUB.W instructions refer forward to MAP_X0_INIT, which evaluates to
+zero. Comparisons against Z_CLIPPING can use TST.W even when the
+field offset is still unknown.
+
 ### From Zero to Demo and Amiga Real-Time 3D
 
 Run `amiga-mot-projects.py PROFILE AS CHECKOUT OUT --reference VASM

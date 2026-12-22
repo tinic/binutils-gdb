@@ -2405,6 +2405,7 @@ amiga_low_ea_destination (unsigned op)
 	  || (op & 0xff00) == 0x0600  /* ADDI */
 	  || (op & 0xb100) == 0x9100  /* ADD/SUB Dn,<ea> */
 	  || (op & 0xff00) == 0x0c00  /* CMPI */
+	  || (op & 0xff00) == 0x4a00  /* TST after folding CMPI #0 */
 	  || (op & 0xf000) == 0x5000); /* ADDQ/SUBQ */
 }
 #endif
@@ -4059,6 +4060,7 @@ m68k_ip (char *instring)
 		      || (opP == the_ins.operands
 			  && ((the_ins.opcode[0] >= 0x1000
 			       && the_ins.opcode[0] < 0x4000)
+			      || (the_ins.opcode[0] & 0xf100) == 0x9000
 			      || (the_ins.opcode[0] & 0xf100) == 0xb000
 			      || (the_ins.opcode[0] & 0xf100) == 0xd000
 			      || (the_ins.opcode[0] & 0xf0c0) == 0xd0c0
@@ -4076,6 +4078,15 @@ m68k_ip (char *instring)
 		{
 		  if (op (&opP->disp) == O_symbol && opP->reg == amiga_near_reg)
 		    opP->disp.baserel = 1;
+		  /* A pending displacement bypasses the final immediate
+		     optimizer.  Fold a known CMPI.W #0 before emitting it.  */
+		  if (opP == &the_ins.operands[1] && !amiga_devpac
+		      && (the_ins.opcode[0] & 0xffc0) == 0x0c40
+		      && the_ins.numo == 2 && !the_ins.nrel && !the_ins.opcode[1])
+		    {
+		      the_ins.opcode[0] = 0x4a40;
+		      the_ins.numo = 1;
+		    }
 		  /* A zero EQU can remove the immediate as well as the
 		     displacement. Keep a single word pending until layout.  */
 		  if (opP == &the_ins.operands[1] && the_ins.nrel == 1
@@ -4084,9 +4095,9 @@ m68k_ip (char *instring)
 		      && the_ins.reloc[0].exp.X_op == O_symbol
 		      && !the_ins.reloc[0].exp.X_add_number
 		      && !the_ins.reloc[0].baserel && !the_ins.reloc[0].pcrel
-		      && (current_architecture & m68020up)
-		      && ((the_ins.opcode[0] & 0xf03f) == 0x303c
-			  || (the_ins.opcode[0] & 0xffc0) == 0x0c40))
+		      && (((current_architecture & m68020up)
+			   && (the_ins.opcode[0] & 0xf03f) == 0x303c)
+			  || (!amiga_devpac && (the_ins.opcode[0] & 0xffc0) == 0x0c40)))
 		    {
 		      the_ins.word_immediate = the_ins.reloc[0].exp.X_add_symbol;
 		      the_ins.numo = 1;

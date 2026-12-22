@@ -213,6 +213,10 @@ limit
          ["--amiga-phx-branches"], ["67000086"]),
         (" move.l #DEPTH<<2,d0\n move.l #DEPTH>>1,d1\n move.l #DEPTH<<7,d2\nDEPTH equ 4",
          [], ["70107202 243c0000 02004e71"]),
+        (" machine 68000\n sub.w zero(a0),d0\n cmp.w #0,field(a1)\n"
+         " cmp.w #zero,field(a1)\n cmp.w #0,zero(a0)\n cmp.w #one,zero(a0)\n"
+         "zero equ 0\none equ 1\nfield equ 16",
+         [], ["90504a69 00104a69 00104a50 0c500001"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"
