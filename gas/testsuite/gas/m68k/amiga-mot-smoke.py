@@ -154,6 +154,44 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        ("""start: nop
+foo: cnop 0,8
+bar: dc.w foo-start,bar-start
+ nop
+baz:
+ cnop 2,8
+endx: dc.w baz-start,endx-start""", [],
+         ["4e710000 00000000 00080008 4e714e71", "4e71000e 00124e71"]),
+        (r"""stuff macro
+ dc.b "\2"
+ endm
+ stuff 1,<ab  cd  >
+ stuff 2,<!!>
+ ifeq 1
+ fail
+.skip endc
+ movem.l d0/d1,-(sp)
+ dc.w _MOVEMBYTES
+ movem.w (sp)+,d0/d1
+ dc.w _MOVEMBYTES
+WIDTH equ 5
+ bfextu (a1){d2:WIDTH},d1
+ bra test
+ nop
+test: nop
+ cnop 2,4
+ rts""", [],
+         ["61622020 63642020 212148e7 c0000008", "4c9f0003 0004e9d1 18856002 4e714e71",
+          "0020 4e714e75"]),
+        ("""length = (enddata-startdata)/4
+offset set 12
+offset set offset+length*4
+copy equ offset
+offset set offset+4
+ lea (offset),a0
+ dc.w copy,offset
+startdata: dc.l 42
+enddata: rts""", [], ["41f80014 00100014 0000002a 4e754e71"]),
         (" mc68040\n move.l #$20000,d0\n move.l #later,d1\n"
          " and.w #0,d0\n and.l #0,d1\n mc68020\n move.l #later,d2\nlater equ $20000",
          [], ["203c0002 0000223c 00020000 42404281", "0010 74024842"]),

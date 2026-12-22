@@ -103,6 +103,11 @@ def alpine_cases(root):
 
 
 def cases(project, root, cpu):
+    if project == "winstalls":
+        for path in sorted(root.rglob("*")):
+            if path.is_file() and path.suffix.lower() in (".s", ".asm"):
+                yield path.relative_to(root).as_posix(), "68000", []
+        return
     if project == "sonnet":
         for directory in ("sonnetlib", "tools", "tools750fx"):
             for path in sorted((root / directory).glob("*.s")):
@@ -314,6 +319,9 @@ def probe(args, root, case):
     if args.project == "rocklobster":
         cwd = root / "build"
         includes = [args.ndk, root / "includes"]
+    if args.project == "winstalls":
+        cwd = source.parent
+        includes = [root / "include", root / "sources"]
     if args.project == "sonnet":
         cwd = source.parent
         includes = [root / "common", *args.extra_include, args.ndk]
@@ -334,6 +342,9 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project == "winstalls":
+                cmd.extend(["--defsym", "__VASM=1", "--amiga-opt-st",
+                            "--amiga-opt-size", "--amiga-opt-clr", "--amiga-phx-branches"])
             if args.project == "hrtmon":
                 cmd.extend(["--defsym", "__VASM=1", "--amiga-opt-st",
                             "--amiga-opt-movem", "--amiga-opt-size",
@@ -397,6 +408,10 @@ def probe(args, root, case):
                 cmd.extend(["-nowarn=62", "-kick1hunks", "-allmp"])
                 if cpu == "68010":
                     cmd.append("-no-opt")
+            elif args.project == "winstalls":
+                cmd.extend(["-ignore-mult-inc", "-nosym", "-opt-allbra", "-opt-clr",
+                            "-opt-lsl", "-opt-nmoveq", "-opt-pea", "-opt-size",
+                            "-opt-st", "-ldots"])
             elif args.project == "sonnet":
                 cmd.append("-allmp")
             elif args.project == "hrtmon":
@@ -531,7 +546,7 @@ def main():
               "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
               "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
               "playsid": ".", "t7d": "framework", "t7d-examples": ".",
-              "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo", "resource": ".", "hrtmon": ".", "diagrom": ".", "sonnet": "."}
+              "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo", "resource": ".", "hrtmon": ".", "diagrom": ".", "sonnet": ".", "winstalls": "."}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
     p.add_argument("--objdump", type=Path, help="extract flat binaries with --objcopy")
@@ -555,7 +570,7 @@ def main():
         p.error("startup requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup") or not args.reference):
         p.error("--volamos requires agaos or startup and --reference pointing at native PhxAss")
-    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom") and not args.ndk:
+    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom", "winstalls") and not args.ndk:
         p.error("--ndk is required for application probes")
     args.extra_include = [p.resolve(strict=True) for p in args.extra_include]
     for key in ("assembler", "reference", "ndk", "locale", "volamos", "objdump", "objcopy"):
@@ -565,12 +580,16 @@ def main():
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()
-    if args.project == "hrtmon":
+    if args.project in ("hrtmon", "winstalls"):
         stage = args.out / "stage"
         if stage.is_relative_to(root):
             p.error("stage outside the source tree")
         shutil.copytree(root, stage, ignore=shutil.ignore_patterns(".git", ".date"))
-        (stage / ".date").write_bytes(b"(21.12.2026)")
+        folders = {stage}
+        if args.project == "winstalls":
+            folders = {(stage / name).parent for name, _, _ in cases("winstalls", stage, None)}
+        for folder in folders:
+            (folder / ".date").write_bytes(b"(21.12.2026)")
         root = stage
     if args.project == "t7d-demos":
         stage = args.out / "stage"

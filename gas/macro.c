@@ -286,7 +286,11 @@ getstring (size_t idx, sb *in, sb *acc)
 	  idx++;
 	  while (idx < in->len)
 	    {
-	      if (in->ptr[idx] == '!' && idx + 1 < in->len)
+	      if (in->ptr[idx] == '!' && idx + 1 < in->len
+#ifdef TE_AMIGA
+		  && !amiga_mot
+#endif
+		  )
 		idx++;
 	      else if (in->ptr[idx] == '>')
 		{

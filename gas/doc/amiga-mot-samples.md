@@ -72,7 +72,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [vilcans/amiga-startup](https://github.com/vilcans/amiga-startup/tree/089f9502d46fb628ee24ce9820fa494cb28200f0) | 5 | 0 | [build](https://github.com/vilcans/amiga-startup/blob/089f9502d46fb628ee24ce9820fa494cb28200f0/Makefile) | Startup code with -showopt | 2 / 2 / 5 |
 | [wepl/hrtmon](https://github.com/wepl/hrtmon/tree/3af8d5105f1e01ecc7961475568826e564995068) | 16 | 0 | [build](https://github.com/wepl/hrtmon/blob/3af8d5105f1e01ecc7961475568826e564995068/Makefile) | basm and vasm alternatives | 3/3 objects match without -wfail |
 | [wepl/ReSource](https://github.com/wepl/ReSource/tree/86f02653c4079f8e38261cef205d459f186a121b) | 1 | 0 | [build](https://github.com/wepl/ReSource/blob/86f02653c4079f8e38261cef205d459f186a121b/Makefile) | Single source with basm and vasm alternatives | 1/1 object matches without -wfail |
-| [wepl/winstalls](https://github.com/wepl/winstalls/tree/e94516aff19350f2100530118da307141c286d95) | 86 | 63 | [build](https://github.com/wepl/winstalls/blob/e94516aff19350f2100530118da307141c286d95/Makefile) | Slave build rules, per-directory includes | pending |
+| [wepl/winstalls](https://github.com/wepl/winstalls/tree/e94516aff19350f2100530118da307141c286d95) | 86 | 63 | [build](https://github.com/wepl/winstalls/blob/e94516aff19350f2100530118da307141c286d95/Makefile) | Slave build rules, per-directory includes | 67/86 match, 19 shared failures |
 
 The table uses standalone probes in sample mode, 68000
 except 68060 for playsid.library. Both means both wrote an object.
@@ -250,6 +250,28 @@ All 19 assembly rules in the Makefile match at DEBUG=0 with -no-opt,
 including DOSearlystart.s. The data.s check includes seven absolute
 exports from double-colon EQU declarations. These results cover assembly
 only. The C objects, ROM packaging, checksums and hardware remain untested.
+
+### WHDLoad installs
+
+```sh
+python "$probe" winstalls "$AS" "$WINSTALLS" "$OUT/winstalls" --reference "$VASM"
+```
+
+This file-level sweep runs every .asm and .s in a private copy with each
+file's parent as its working directory. It writes a fixed .date and uses
+the repository's include and sources directories. The shared Maketools
+options are used with -Fhunk, warnings allowed and no dependency generation.
+The runner returns nonzero for the 19 shared failures. Check summary.json
+and the two logs per path. In particular, the include/whdload fragments
+expect a parent source, cddevice.s requires a device selection and the
+imager for IK+ expects patcher.i.
+
+All 67 reference objects agree on the six checks. This covers Flink's
+68020 indexed displacement, Exodus3010's _MOVEMBYTES, Elvira's literal
+spaces and exclamation marks, deferred SET updates in snoopspeed and
+CNOP offsets in the timing macros. The probe does not package or run
+installers. Native executable modes and Makefile-specific defines are
+separate work.
 
 ### HRTmon
 

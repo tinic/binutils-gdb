@@ -48,6 +48,7 @@ static bool amiga_no_opt;
 static bool amiga_no_moveq;
 static bool amiga_no_branch_opt;
 static symbolS *amiga_movem_regs;
+static symbolS *amiga_movem_bytes;
 static bool amiga_vasm_16;
 static bool amiga_opt_size;
 static bool amiga_opt_clr, amiga_opt_movem, amiga_opt_st;
@@ -3328,7 +3329,13 @@ m68k_ip (char *instring)
 #ifdef TE_AMIGA
       /* Save the logical register order before reversing a predecrement mask.  */
       if (amiga_movem_regs && (*s == 'l' || *s == 'L') && s[1] == 'w')
-	S_SET_VALUE (amiga_movem_regs, opP->mask);
+	{
+	  S_SET_VALUE (amiga_movem_regs, opP->mask);
+	  if (amiga_movem_bytes)
+	    S_SET_VALUE (amiga_movem_bytes,
+			 __builtin_popcount (opP->mask)
+			 * ((the_ins.opcode[0] & 0x40) ? 4 : 2));
+	}
 #endif
       switch (s[0])
 	{
@@ -5010,6 +5017,11 @@ crack_operand (char *str, struct m68k_op *opP)
     {
       if (! inquote)
 	{
+#ifdef TE_AMIGA
+	  /* A bit-field width can start with an arbitrary symbol.  */
+	  if (amiga_mot && !parens && *str == ':' && beg_str[-1] == '{')
+	    break;
+#endif
 	  if (*str == '(')
 	    parens++;
 	  else if (*str == ')')
@@ -5868,6 +5880,12 @@ md_begin (void)
       amiga_fo_symbol = symbol_create ("__FO", absolute_section,
 				       &zero_address_frag, 0);
       symbol_table_insert (amiga_fo_symbol);
+    }
+  if (amiga_mot && !symbol_find ("_MOVEMBYTES"))
+    {
+      amiga_movem_bytes = symbol_create ("_MOVEMBYTES", absolute_section,
+					&zero_address_frag, 0);
+      symbol_table_insert (amiga_movem_bytes);
     }
   if (amiga_mot && !symbol_find ("_MOVEMREGS"))
     {
@@ -6997,6 +7015,19 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		fragP->fr_symbol = sum->X_add_symbol;
 	      }
 	  }
+	if (amiga_mot && !amiga_no_opt
+	    && S_GET_SEGMENT (fragP->fr_symbol) == absolute_section
+	    && !S_IS_WEAK (fragP->fr_symbol)
+	    && issword (S_GET_VALUE (fragP->fr_symbol) + fragP->fr_offset)
+	    && (fragP->fr_opcode[1] & 0x3f) == 0x3a)
+	  {
+	    fragP->fr_opcode[1] &= ~2;
+	    fix_new (fragP, fragP->fr_fix, 2, fragP->fr_symbol,
+		     fragP->fr_offset, 0, BFD_RELOC_16, 0);
+	    fragP->fr_fix += 2;
+	    frag_wane (fragP);
+	    return 2;
+	  }
 	if (amiga_mot && fragP->tc_frag_data.absolute.near_reg
 	    && !strcmp (segment_name (S_GET_SEGMENT (fragP->fr_symbol)),
 			"__MERGED"))
@@ -7736,7 +7767,7 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
       as_bad (_("invalid CNOP offset or boundary"));
       return;
     }
-  if (offset || (boundary & (boundary - 1)))
+  if ((offset & 1) || (boundary & (boundary - 1)))
     {
       /* For non-binary boundaries a fixed prefix is sufficient to
 	 compute the exact padding without a power-of-two alignment.  */
@@ -7772,20 +7803,43 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
       ++power;
       boundary >>= 1;
     }
-  if (!amiga_vasm_16 && (bfd_section_flags (now_seg) & SEC_CODE))
+  if (line_label && !amiga_native_phx)
+    {
+      /* A label on CNOP binds to the aligned address before the
+	 explicit offset.  The implicit alignment uses zero fill.  */
+      char zero = 0;
+      do_align (power, &zero, 1, 0);
+      symbol_set_frag (line_label, frag_now);
+      S_SET_VALUE (line_label, frag_now_fix ());
+    }
+  else if (!amiga_vasm_16 && (bfd_section_flags (now_seg) & SEC_CODE))
     {
       if (amiga_native_phx)
 	{
 	  frag_grow (2);
 	  frag_now->tc_frag_data.phx_cnop = true;
 	  do_align (power, NULL, 0, 0);
-	  return;
 	}
-      do_align (1, NULL, 0, 0);
-      do_align (power, nop, 2, 0);
+      else
+	{
+	  do_align (1, NULL, 0, 0);
+	  do_align (power, nop, 2, 0);
+	}
     }
   else
     do_align (power, NULL, 0, 0);
+  /* CNOP adds the requested offset after rounding up to the boundary.
+     Keep it separate so the rounding can follow branch relaxation.  */
+  if (offset)
+    {
+      bool code = !amiga_vasm_16 && (bfd_section_flags (now_seg) & SEC_CODE);
+      int width = code ? 2 : 1;
+      char *fill = frag_var (rs_fill, width, width, 0, NULL, offset / width, NULL);
+      if (code)
+	memcpy (fill, nop, 2);
+      else
+	*fill = 0;
+    }
 }
 
 /* MACHINE and MC68xxx change the instruction set from this line on.
@@ -10095,7 +10149,12 @@ m68k_init_arch (void)
 
   if (cpu_of_arch (current_architecture) < m68020
       || arch_coldfire_p (current_architecture))
-    md_relax_table[TAB (PCINDEX, BYTE)].rlx_more = 0;
+#ifdef TE_AMIGA
+    /* MC68020 may enable full indexed addressing later.  The encoder
+       already forces the brief form for pre-020 instructions.  */
+    if (!amiga_mot)
+#endif
+      md_relax_table[TAB (PCINDEX, BYTE)].rlx_more = 0;
 
   initialized = 1;
 }

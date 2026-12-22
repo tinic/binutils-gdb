@@ -246,6 +246,7 @@ static void s_errwarn_if (int);
 #ifdef TE_AMIGA
 static htab_t amiga_floats;
 static void amiga_float_equ (char *);
+static void pseudo_set_internal (symbolS *, bool);
 #endif
 static void s_reloc (int);
 static int hex_float (int, char *);
@@ -1119,6 +1120,26 @@ read_a_source_file (const char *name)
 		      char *line_start;
 		      int mri_line_macro;
 
+#ifdef TE_AMIGA
+		      /* A label before ENDC or ELSE is part of the skipped
+			 arm.  Still parse the directive in the opcode field.  */
+		      if (amiga_mot && ignore_input ())
+			{
+			  char *rest = input_line_pointer + 1;
+			  while (is_part_of_name (*rest))
+			    ++rest;
+			  if (*rest == ':')
+			    ++rest;
+			  if (is_whitespace (*rest)
+			      && (!strncasecmp (rest + 1, "endc", 4)
+				  || !strncasecmp (rest + 1, "else", 4)
+				  || !strncasecmp (rest + 1, "endif", 5)))
+			    {
+			      input_line_pointer = rest;
+			      continue;
+			    }
+			}
+#endif
 		      HANDLE_CONDITIONAL_ASSEMBLY (0);
 
 		      nul_char = get_symbol_name (& line_start);
@@ -3639,7 +3660,18 @@ assign_symbol (char *name, int mode)
 	 original with the copy, so that previous uses of the symbol will
 	 retain the value of the symbol at the point of use.  */
       else if (S_IS_VOLATILE (symbolP))
-	symbolP = symbol_clone (symbolP, 1);
+	{
+#ifdef TE_AMIGA
+	  /* In a SET update the right side must see the previous value,
+	     including when it still depends on a forward difference.  */
+	  if (amiga_mot && mode == 0 && S_GET_SEGMENT (symbolP) == expr_section)
+	    {
+	      pseudo_set_internal (symbolP, true);
+	      return;
+	    }
+#endif
+	  symbolP = symbol_clone (symbolP, 1);
+	}
       S_CLEAR_WEAKREFR (symbolP);
     }
 
@@ -4489,8 +4521,8 @@ set_zero_frag (symbolS *symbolP)
 	Tried to set symbol to value of expression.
 	Will change symbols type, value, and frag;  */
 
-void
-pseudo_set (symbolS *symbolP)
+static void
+pseudo_set_internal (symbolS *symbolP, bool replace)
 {
   expressionS exp;
   segT seg;
@@ -4508,6 +4540,12 @@ pseudo_set (symbolS *symbolP)
 #else
     (void) expr (0, &exp, expr_defer_incl_dot);
 #endif
+
+  if (replace)
+    {
+      symbolP = symbol_clone (symbolP, 1);
+      S_CLEAR_WEAKREFR (symbolP);
+    }
 
 #if defined(OBJ_AMIGAHUNK)
 // needed to get .stabs working
@@ -4616,6 +4654,12 @@ pseudo_set (symbolS *symbolP)
       set_zero_frag (symbolP);
       break;
     }
+}
+
+void
+pseudo_set (symbolS *symbolP)
+{
+  pseudo_set_internal (symbolP, false);
 }
 
 /*			cons()

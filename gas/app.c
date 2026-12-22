@@ -1521,6 +1521,10 @@ do_scrub_chars (size_t (*get) (char *, size_t), char *tostart, size_t tolen,
 
 		  ch2 = *(unsigned char *) s;
 		  type = lex[ch2];
+#ifdef TE_AMIGA
+		  if (amiga_mot && ch2 == '<')
+		    break;
+#endif
 		  if (type != 0
 		      && type != LEX_IS_SYMBOL_COMPONENT)
 		    break;
@@ -1551,6 +1555,20 @@ do_scrub_chars (size_t (*get) (char *, size_t), char *tostart, size_t tolen,
 	  /* Fall through.  */
 	default:
 	de_fault:
+#ifdef TE_AMIGA
+	  /* Preserve whitespace in angle-quoted Motorola macro arguments.
+	     A less-than operator after a value stays an operator.  */
+	  if (amiga_mot && ch == '<' && state == 3
+	      && ((to > tostart ? to[-1] : last_char) == ','
+		  || (to > tostart ? to[-1] : last_char) == ' '))
+	    {
+	      quotechar = '>';
+	      old_state = 9;
+	      state = 5;
+	      PUT (ch);
+	      break;
+	    }
+#endif
 	  /* Some relatively `normal' character.  */
 	  if (state == 0)
 	    {

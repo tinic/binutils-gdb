@@ -38,6 +38,7 @@ native PhxAss rows and Planet Rocklobster (bundled vasm 1.6a).
 | Symphonie (68020, -phxass) | 1 | 1 | 1 | 1 |
 | SonnetAmiga 68k Makefile inputs | 7 | 7 | 7 | 7 |
 | DiagROMV2 with generated globalvars.i | 19 | 19 | 19 | 19 |
+| winstalls file probes (warnings allowed) | 86 | 67 | 67 | 67 |
 | HRTmon (warnings allowed, object mode) | 3 | 3 | 3 | 3 |
 | ReSource (warnings allowed, object mode) | 1 | 1 | 1 | 1 |
 | Planet Rocklobster demo objects | 23 | 23 | 23 | 23 |
