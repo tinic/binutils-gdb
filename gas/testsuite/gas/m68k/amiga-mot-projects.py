@@ -13,6 +13,33 @@ import struct
 import subprocess
 
 
+SHAPE = ("shapeshifter", "shapeshifter-compat")
+SHAPE_FIXED = ("src/MacEmulSERD.asm", "src/MacEmulVideo.asm")
+
+
+def stage_shape(args, root):
+    sdk, generated = args.extra_include
+    # Follow asm.sh, keeping the SDK and original sources intact.
+    header = args.out / "libraries/cybergraphics.i"
+    header.parent.mkdir()
+    data = (sdk / "cybergraphx/cybergraphics.i").read_bytes()
+    data = re.sub(rb"0x([0-9a-fA-F]+)", rb"$\1", data)
+    if args.project == "shapeshifter-compat":
+        data, count = re.subn(rb"(?m)^(CYBRMREQ_\w+\s+EQU\s+\(CYBRMREQ_TB\+\d+)(?![\d)])",
+                              rb"\1)", data)
+        if count not in (0, 4):
+            raise ValueError("unexpected CyberGraphX requester definitions")
+        source = (root / "src/MacEmul.asm").read_bytes()
+        for old, new in [(b"#~SF_SAR,", b"#($ffff-SF_SAR),"),
+                         (b'"--\\"\\"\x60\\\x27\xf7 "', b'45,45,34,34,96,39,247,32')]:
+            if source.count(old) != 1:
+                raise ValueError("unexpected MacEmul source")
+            source = source.replace(old, new)
+        (args.out / "MacEmul.asm").write_bytes(source)
+    header.write_bytes(data)
+    shutil.copyfile(generated / "Strings.asm", args.out / "Strings.asm")
+
+
 def check_tdw(path, edition):
     # Mirror rebuild.py's packaging step only after checking the complete
     # single-hunk layout. Preserve every code byte and relocation offset.
@@ -474,6 +501,15 @@ def cases(project, root, cpu):
         return
     if project == "amimsx":
         yield "AmiMSX_Main_v3.1.asm", "68020", []
+        return
+    if project in SHAPE:
+        mods = re.search(r'^MODS="([A-Za-z0-9 ]+)"', (root / "build.sh").read_text(), re.M)
+        if not mods or len(mods[1].split()) != 24:
+            raise ValueError("unexpected ShapeShifter module list")
+        for stem in ["startup", *mods[1].split()]:
+            yield "src/" + stem + ".asm", "68000", []
+        yield "src/MacEmulGUI.s", "68000", []
+        yield "Strings.asm", "68000", []
         return
     if project == "volamos-libs":
         for variant in range(4):
@@ -965,6 +1001,10 @@ def probe(args, root, case):
             includes.append(args.ndk)
         if args.project in ("agaos", "symphonie", "resid"):
             includes.extend(args.extra_include)
+    if args.project in SHAPE:
+        includes = [root / "src", root / "include", args.out, args.ndk, args.extra_include[0]]
+        if name == "Strings.asm" or (name == "src/MacEmul.asm" and args.project == SHAPE[1]):
+            source = args.out / Path(name).name
     if args.project == "adoom-c2p-compat":
         # Remove only the Macro68 pass/debug preamble. The sibling
         # c2p_020.s uses CNOP 0,4 before mybltnode and chunky.
@@ -1109,6 +1149,8 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project in SHAPE:
+                cmd.append("--amiga-no-opt" if name in SHAPE_FIXED else "--amiga-opt-speed")
             if args.project in ("hagen", "hagen-compat"):
                 cmd.append("--amiga-assign=makros=" + str(root / "Makros"))
                 cmd.extend(f"--amiga-assign={v}={args.out / kind}" for v in HAGEN_VOLUMES)
@@ -1240,6 +1282,12 @@ def probe(args, root, case):
             continue
         else:
             cmd = [args.reference, "-quiet", "-Fhunk"]
+            if args.project in SHAPE:
+                cmd.extend(["-phxass", "-x", "-noesc"])
+                if name in SHAPE_FIXED:
+                    cmd.append("-no-opt")
+                elif name == "src/MacEmulExtFS.asm":
+                    cmd.append("-nowarn=62")
             if args.project == "kalms":
                 cmd.append("-no-opt")
             elif args.project in ("coppi", "coppi-extra"):
@@ -1368,7 +1416,7 @@ def probe(args, root, case):
             elif args.project == "femu":
                 if name != "femu.asm":
                     cmd.append("-m68881")
-            elif args.project not in ("circumvent", "moon70", "chalamet", "ramjam-compat", "ramjam", "zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
+            elif args.project not in (*SHAPE, "circumvent", "moon70", "chalamet", "ramjam-compat", "ramjam", "zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
                                       "playground-compat", "utils", "utils-compat", "sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
                                      "lessons", "lessons-compat"):
                 cmd.append("-phxass")
@@ -1733,7 +1781,7 @@ def stage_haujobb(args, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    subdir = {"volamos-libs": "fixtures", "ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
+    subdir = {**dict.fromkeys(SHAPE, "."), "volamos-libs": "fixtures", "ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
               "sample": ".", "hagen": "Sources", "hagen-compat": "Sources", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
@@ -1805,7 +1853,11 @@ def main():
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
+    if args.project in SHAPE and len(args.extra_include) != 2:
+        p.error("ShapeShifter needs --extra-include SDK and --extra-include STRINGS_DIR")
     args.out.mkdir()
+    if args.project in SHAPE:
+        stage_shape(args, root)
     if args.project == "tdw":
         (args.out / "nocase.s").write_text(" opt nocase\n")
     if args.project == "devpac-adjusted":

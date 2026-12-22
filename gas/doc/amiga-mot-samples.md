@@ -1961,3 +1961,32 @@ The keep variant branches to the following instruction. PhxAss retains
 the explicitly short BRA and widens it to 6000 0002. A two-byte branch
 would have a zero displacement, which signals a word extension. Check
 this separately from vasm and from unsized branches under OPT !.
+
+## ShapeShifter
+
+At lainejones/ShapeShifter f0a208eb, generate Strings.asm in an empty
+directory outside the checkout. SDK is the toolchain include directory
+containing cybergraphx/cybergraphics.i. NDK is ndk-include.
+
+    python -I CHECKOUT/tools/catcomp.py code CHECKOUT/src/Catalogs/ShapeShifter.cd GENERATED/Strings.asm
+    python amiga-mot-projects.py shapeshifter AS CHECKOUT OUT --reference VASM --ndk NDK --extra-include SDK --extra-include GENERATED
+    python amiga-mot-projects.py shapeshifter-compat AS CHECKOUT OUT2 --reference VASM --ndk NDK --extra-include SDK --extra-include GENERATED
+
+Use build.sh's 24 modules plus startup, MacEmulGUI and Strings. Put src
+first to keep the SDK's unrelated macros.i from hiding the local file.
+Disable optimisation for MacEmulSERD and MacEmulVideo. The other modules
+use --amiga-opt-speed. Preserve the order of -phxass and -noesc for the
+literal backslash in MacEmulSlot. Both probes mirror asm.sh's conversion
+of C hexadecimal constants in a private copy of cybergraphics.i.
+
+The unmodified sources matched in 23 of 27 cases. GAS rejected four
+missing closing parentheses in the SDK header used by MacEmulPrefs,
+MacEmulSetup and MacEmulVideo. Both tools rejected MacEmul for different
+reasons. GAS diagnosed escaped quotes with escapes disabled. Vasm 2.0f
+rejected the unmasked complement of SF_SAR in a word instruction.
+
+The compatibility probe closes those four expressions, spells the eight
+character codes numerically and limits the complemented mask to 16 bits
+in OUT2. All 27 object comparisons matched including section bytes,
+exported symbols and relocations. This covers the assembly modules only.
+The C modules, final link and Macintosh emulation remain untested here.
