@@ -5041,6 +5041,16 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
 	  emit_expr_with_reloc (&exp, nbytes, ret);
 	  continue;
 	}
+      /* An empty byte string contributes no elements.  A pair of
+	 doubled quotes, however, still represents one literal quote.  */
+      if (amiga_mot && nbytes == 1 && !rva
+	  && (*input_line_pointer == '\'' || *input_line_pointer == '"')
+	  && input_line_pointer[1] == *input_line_pointer
+	  && (input_line_pointer[2] == ',' || is_end_of_stmt (input_line_pointer[2])))
+	{
+	  input_line_pointer += 2;
+	  continue;
+	}
       if (amiga_esc && nbytes == 1 && !rva
 	  && (*input_line_pointer == '\'' || *input_line_pointer == '"'))
 	{

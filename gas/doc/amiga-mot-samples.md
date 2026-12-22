@@ -375,6 +375,31 @@ including gaps between ORG blocks. It reports lengths and the first
 differing offset on failure. All 1,766 programs match. No RTL or hardware
 assertions are evaluated here.
 
+### Ambermoon
+
+At [Pyrdacor/Ambermoon](https://github.com/Pyrdacor/Ambermoon/tree/96e686374838a53b97fd62c2709ceedd608ce804/AmbermoonSource),
+the source mixes explicitly encoded and optimized modules. The project's
+bundled vasm 1.9 honors individual optimization switches after -no-opt.
+Version 2.0f leaves them disabled. The same sources therefore produce
+different builds. Use the reference matching each profile.
+
+```sh
+python "$probe" ambermoon-19 "$AS" "$AMBER" "$OUT/amber19" \
+  --reference "$AMBER/Disks/Bugfixing/Executables/vasmm68k_mot.exe" --project-ld "$LD"
+python "$probe" ambermoon "$AS" "$AMBER" "$OUT/amber20" \
+  --reference "$VASM" --project-ld "$LD"
+```
+
+Both runs compare the loader, default main program and DEBUG=1 build.
+Use -m68030, -nosym, -kick1hunks, -keepempty and -no-opt, plus -align
+for the main program. GAS and reference objects match on all six checks.
+Using GNU ld --unique -s against -Fhunkexe, the 9,924-byte loader is
+identical. The main executables have matching load images with different
+relocation ordering. Default and debug sizes are 322,876 and 323,560
+bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
+a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
+matches both references. No game data or execution is required.
+
 ### SonnetAmiga
 
 Use DevPac Include plus the assembly headers from

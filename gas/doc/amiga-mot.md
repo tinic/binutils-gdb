@@ -29,7 +29,7 @@ The counts below supersede the earlier development notes. Each match
 checks ordered sections, export names and values, relocation targets
 and offsets, and section contents. Reference acceptance is the number
 that produced a Hunk object under the tested vasm 2.0f options, except for the
-native PhxAss rows and Planet Rocklobster (bundled vasm 1.6a).
+native PhxAss rows, the Ambermoon 1.9 row and Planet Rocklobster (bundled vasm 1.6a).
 
 | Corpus | Probes | Reference accepted | GAS accepted | All six checks |
 |---|---:|---:|---:|---:|
@@ -53,6 +53,8 @@ native PhxAss rows and Planet Rocklobster (bundled vasm 1.6a).
 | Alpine examples with staged assets | 59 | 59 | 59 | 59 |
 | Blocky Skies with staged assets, two loaders | 52 | 52 | 52 | 52 |
 | Alien Breed 3D II hires.s CPU and build variants | 9 | 9 | 9 | 9 |
+| Ambermoon with bundled vasm 1.9 | 3 | 3 | 3 | 3 |
+| Ambermoon with vasm 2.0f | 3 | 3 | 3 | 3 |
 | AmigaAudioMixer object rules | 45 | 45 | 45 | 45 |
 | agaos (native PhxAss 4.40) | 40 | 38 | 38 | 38 |
 | Parcade DevPac wrapper | 1 | 1 | 1 | 1 |
@@ -843,7 +845,8 @@ Zero-operand instructions now check the current processor, including
 the different PFLUSHA encodings. Added PUBLIC, ECHO, frame offsets,
 macro size qualifiers, argument counts and implicit shift counts.
 Use --amiga-align for the Motorola -align convention on multi-byte DC,
-DCB and DS directives. This includes DS.W 0. A label on the directive
+DCB and DS directives. This includes DS.W 0. RS and FO also align their
+structure counters with this option. A label on the directive
 moves past padding, while a label on a preceding line retains its value.
 In Motorola mode ALIGN takes an exponent. Values from 32 through INT_MAX
 are reduced modulo 32 with a warning, matching the 32-bit reference
@@ -854,6 +857,11 @@ value of an absolute symbol in decimal and uppercase hexadecimal respectively.
 A SET on an earlier line of the expansion takes effect immediately.
 OPT O+ keeps explicitly sized branches unless --amiga-phx-branches
 is used. OPT O1+ also requests branch relaxation.
+
+Use --amiga-vasm-19 with --amiga-no-opt when the source selectively
+enables OPT O2 (zero displacement), O4 (MOVEQ), O5 (ADDQ/SUBQ) or O11
+(LEA to quick arithmetic). The default --amiga-no-opt behavior follows
+2.0f, which leaves those transformations disabled.
 
 Use --amiga-esc for escapes in DC.B strings and double-quoted immediate
 constants independently of PhxAss optimizations.

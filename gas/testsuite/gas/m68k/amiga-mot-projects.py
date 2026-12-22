@@ -167,6 +167,11 @@ def cases(project, root, cpu):
             elif not (root / path.with_suffix(".c")).is_file():
                 raise ValueError(f"missing source for {obj}")
         return
+    if project in ("ambermoon", "ambermoon-19"):
+        yield "LOADER/Ambermoon.s", "68030", []
+        yield "AMBERMOON.S", "68030", []
+        yield "AMBERMOON.S", "68030", ["DEBUG=1"]
+        return
     if project == "ab3d2":
         for flavor in ("dev", "test", "release"):
             for target in ("030", "040", "060"):
@@ -421,6 +426,9 @@ def probe(args, root, case):
     if args.project == "ahi":
         cwd = source.parent
         includes = [cwd, *ahi_includes(args, root, source, folder)]
+    ambermoon = args.project in ("ambermoon", "ambermoon-19")
+    if ambermoon:
+        cwd, includes = source.parent, []
     if args.project == "ab3d2":
         media = root.parent / "media"
         includes = [root.parent, args.ndk, media, media / "includes"]
@@ -452,6 +460,12 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if ambermoon:
+                cmd.extend(["--amiga-no-opt", "--amiga-kick1-hunks"])
+                if args.project == "ambermoon-19":
+                    cmd.append("--amiga-vasm-19")
+                if name == "AMBERMOON.S":
+                    cmd.append("--amiga-align")
             if args.project == "ab3d2":
                 cmd.append("--amiga-align")
             if args.project == "fat95" and name == "src/fat95.s":
@@ -559,6 +573,10 @@ def probe(args, root, case):
                 cmd.extend(["-wfail", "-x", "-kick1hunks"])
             elif args.project in ("xsysinfo", "identify"):
                 cmd.extend(["-esc", "-sc"])
+            elif ambermoon:
+                cmd.extend(["-nosym", "-kick1hunks", "-keepempty", "-no-opt"])
+                if name == "AMBERMOON.S":
+                    cmd.append("-align")
             elif args.project == "ab3d2":
                 cmd.extend(["-linedebug", "-chklabels", "-align"])
             elif args.project == "blockyskies":
@@ -622,13 +640,13 @@ def probe(args, root, case):
             cmd[cmd.index("-Fhunk")] = "-Fhunkexe"
             cmd[cmd.index(obj)] = exe
             with (folder / "executable.log").open("wb") as log:
-                subprocess.run(cmd, cwd=root, timeout=15, check=True,
+                subprocess.run(cmd, cwd=cwd, timeout=15, check=True,
                                stdout=log, stderr=subprocess.STDOUT)
                 target = folder / "gas.exe"
                 subprocess.run([args.project_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
                                timeout=15, check=True, stdout=log, stderr=subprocess.STDOUT)
             if target.read_bytes() != exe.read_bytes():
-                if name != "src/dd.s":
+                if name not in ("src/dd.s", "AMBERMOON.S"):
                     raise ValueError(f"{key} stripped executable differs")
                 compare = Path(__file__).with_name("amiga-mot-compare.py")
                 load = runpy.run_path(str(compare))["load_image"]
@@ -702,6 +720,7 @@ def main():
     subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
+              "ambermoon": "AmbermoonSource/src", "ambermoon-19": "AmbermoonSource/src",
               "ab3d2": "ab3d2_source", "blockyskies": "game", "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
               "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
               "playsid": ".", "resid": "resid-68k", "t7d": "framework", "t7d-examples": ".",
@@ -709,7 +728,7 @@ def main():
               "adebug": "src", "adebug-compat": "src", "inflate": "inflate", "fat95": "."}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
-    p.add_argument("--project-ld", "--resid-ld", type=Path, help="link reSID or fat95")
+    p.add_argument("--project-ld", "--resid-ld", type=Path, help="link reSID, Ambermoon or fat95")
     p.add_argument("--objdump", type=Path, help="extract flat binaries with --objcopy")
     p.add_argument("--objcopy", type=Path, help="extract flat binaries with --objdump")
     p.add_argument("--opt-speed", action="store_true",
@@ -731,7 +750,7 @@ def main():
         p.error(f"{args.project} requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
-    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom", "winstalls", "inflate", "fat95") and not args.ndk:
+    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom", "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19") and not args.ndk:
         p.error("--ndk is required for application probes")
     args.extra_include = [p.resolve(strict=True) for p in args.extra_include]
     for key in ("assembler", "reference", "ndk", "locale", "volamos", "objdump", "objcopy"):
@@ -739,8 +758,8 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if args.project not in ("resid", "fat95") or not args.reference or args.volamos:
-            p.error("--project-ld requires resid or fat95 with a vasm reference")
+        if args.project not in ("resid", "fat95", "ambermoon", "ambermoon-19") or not args.reference or args.volamos:
+            p.error("--project-ld requires resid, Ambermoon or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()

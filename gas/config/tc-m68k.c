@@ -47,6 +47,8 @@ static bool amiga_opt_o, amiga_all_branches;
 static bool amiga_opt_zero;
 static bool amiga_no_opt;
 static bool amiga_no_moveq;
+static bool amiga_no_zero_disp, amiga_no_addq, amiga_no_lea_quick;
+static bool amiga_vasm_19;
 static bool amiga_no_lea;
 static bool amiga_no_branch_opt;
 static symbolS *amiga_movem_regs;
@@ -1918,7 +1920,7 @@ amiga_select_encoding (const char *mnemonic)
 				       : (op & 0x40) ? 0xffffu : 0xffu)))
 	replacement = ((op & 0x0800) ? 0x4600 : 0x4a00) | (op & 0xff);
       else if (((op & 0xff00) == 0x0600 || (op & 0xff00) == 0x0400)
-	       && imm >= 1 && imm <= 8 && m68k_quick)
+	       && imm >= 1 && imm <= 8 && m68k_quick && !amiga_no_addq)
 	replacement = 0x5000 | ((imm & 7) << 9) | (op & 0xff)
 		      | ((op & 0xff00) == 0x0400 ? 0x100 : 0);
       if (replacement && the_ins.numo > words)
@@ -1984,6 +1986,17 @@ amiga_select_encoding (const char *mnemonic)
       if (!(amiga_native_phx && base == 0xb000)
 	  && TOLOWER (mnemonic[base == 0x8000 ? 2 : 3]) != 'i')
 	the_ins.opcode[0] = base | ((op & 7) << 9) | (op & 0xc0) | 0x3c;
+      return;
+    }
+  /* A selected LEA rewrite does not require general optimization.  */
+  if (!amiga_no_lea_quick && !the_ins.nrel
+      && (op & 0xf1ff) == (0x41e8 | reg) && the_ins.numo == 2
+      && the_ins.opcode[1] && the_ins.opcode[1] >= -8 && the_ins.opcode[1] <= 8)
+    {
+      int delta = the_ins.opcode[1];
+      the_ins.opcode[0] = ((delta < 0 ? 0x5188 : 0x5088)
+			   | ((abs (delta) & 7) << 9) | reg);
+      the_ins.numo = 1;
       return;
     }
   if (!amiga_optimize)
@@ -2100,14 +2113,6 @@ amiga_select_encoding (const char *mnemonic)
       the_ins.numo = 2;
     }
   amiga_phx_encoding (op);
-  if ((op & 0xf1ff) == (0x41e8 | reg) && the_ins.numo == 2
-      && the_ins.opcode[1] && the_ins.opcode[1] >= -8 && the_ins.opcode[1] <= 8)
-    {
-      int delta = the_ins.opcode[1];
-      the_ins.opcode[0] = ((delta < 0 ? 0x5188 : 0x5088)
-			   | ((abs (delta) & 7) << 9) | reg);
-      the_ins.numo = 1;
-    }
   if ((op & 0xf1ff) == 0xb0fc && the_ins.numo == 2 && !the_ins.opcode[1]
       && (current_architecture & m68020up))
     {
@@ -2142,7 +2147,7 @@ amiga_select_encoding (const char *mnemonic)
 	displacement = -displacement;
       if (!displacement && !amiga_native_phx && !amiga_no_lea)
 	the_ins.numo = 0;
-      else if (displacement && displacement >= -8 && displacement <= 8)
+      else if (!amiga_no_addq && displacement && displacement >= -8 && displacement <= 8)
 	{
 	  unsigned magnitude = displacement < 0 ? -displacement : displacement;
 	  the_ins.opcode[0] = (0x5008 | (displacement < 0 ? 0x100 : 0)
@@ -3061,7 +3066,11 @@ m68k_ip (char *instring)
 		  else if (opP->disp.exp.X_op != O_constant
 			   || TRUNC (opP->disp.exp.X_add_number) - 1 > 7)
 		    losing++;
-		  else if (! m68k_quick
+		  else if ((!m68k_quick
+#ifdef TE_AMIGA
+			    || amiga_no_addq
+#endif
+			    )
 			   && (startswith (instring, "add")
 			       || startswith (instring, "sub"))
 			   && instring[3] != 'q')
@@ -3710,7 +3719,7 @@ m68k_ip (char *instring)
 		 word.  */
 	      if (! isvar (&opP->disp)
 #ifdef TE_AMIGA
-		  && !amiga_opt_zero
+		  && !amiga_no_zero_disp
 #endif
 		  && (nextword == 0)
 		  && (opP->disp.size == SIZE_UNSPEC)
@@ -6018,6 +6027,8 @@ md_begin (void)
   int i;
 
 #ifdef TE_AMIGA
+  if (amiga_vasm_19 && !amiga_mot)
+    as_fatal (_("--amiga-vasm-19 requires --amiga-mot"));
   if (amiga_vasm_16 && !amiga_mot)
     as_fatal (_("--amiga-vasm-16 requires --amiga-mot"));
   if (amiga_case_macros && !amiga_mot)
@@ -6033,6 +6044,8 @@ md_begin (void)
 	as_fatal (_("--amiga-no-opt conflicts with optimization options"));
       amiga_opt_zero = true;
       amiga_optimize = false;
+      amiga_no_zero_disp = amiga_no_addq = amiga_no_lea_quick = true;
+      amiga_no_moveq = true;
       m68k_quick = 0;
     }
   if ((amiga_small_code || amiga_opt_speed || amiga_opt_clr
@@ -7825,8 +7838,7 @@ s_fopt (int ignore ATTRIBUTE_UNUSED)
 }
 
 #ifdef TE_AMIGA
-/* RS assigns the previous structure offset to the field.  No bytes or
-   padding are emitted, even for a word following an odd-sized field.  */
+/* RS and FO move a structure counter without emitting any bytes.  */
 static void
 amiga_offset (int width, bool frame)
 {
@@ -7845,6 +7857,14 @@ amiga_offset (int width, bool frame)
     {
       /* FO pre-decrements the frame offset, RS post-increments.  */
       valueT size = (valueT) get_absolute_expression () * width;
+      if (amiga_auto_align && width > 1)
+	{
+	  /* FO steps to the preceding even boundary before allocating.  */
+	  if (frame)
+	    offset -= 2 - (offset & 1);
+	  else
+	    offset += offset & 1;
+	}
       if (frame)
 	offset -= size;
       if (line_label != NULL)
@@ -8464,6 +8484,7 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
       amiga_no_opt = false;
       amiga_opt_zero = true;
       amiga_optimize = amiga_relax_branches = false;
+      amiga_no_zero_disp = amiga_no_addq = amiga_no_lea_quick = true;
       m68k_quick = 0;
       demand_empty_rest_of_line ();
       return;
@@ -8529,11 +8550,26 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 	  amiga_relax_branches = c == '+';
 	  continue;
 	}
-      if (amiga_mot && !strcasecmp (s, "o4") && (c == '+' || c == '-'))
+      if (amiga_mot && (c == '+' || c == '-')
+	  && (!strcasecmp (s, "o2") || !strcasecmp (s, "o4")
+	      || !strcasecmp (s, "o5") || !strcasecmp (s, "o11")))
 	{
+	  int option = atoi (s + 1);
 	  restore_line_pointer (c);
 	  ++input_line_pointer;
-	  amiga_no_moveq = c == '-';
+	  /* vasm 1.9 lets source options override -no-opt individually.  */
+	  if (amiga_optimize || (amiga_vasm_19 && amiga_no_opt))
+	    {
+	      switch (option)
+		{
+		case 2: amiga_no_zero_disp = c == '-'; break;
+		case 4: amiga_no_moveq = c == '-'; break;
+		case 5: amiga_no_addq = c == '-'; break;
+		case 11: amiga_no_lea_quick = c == '-'; break;
+		}
+	      if (amiga_no_opt && (option == 4 || option == 5))
+		m68k_quick = !amiga_no_moveq || !amiga_no_addq;
+	    }
 	  continue;
 	}
       if (amiga_mot && strcasecmp (s, "o") == 0 && (c == '+' || c == '-'))
@@ -8547,6 +8583,7 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 	    amiga_opt_speed = true;
 	  amiga_relax_branches = c == '+' && (!amiga_opt_o || amiga_all_branches);
 	  amiga_no_moveq = amiga_no_branch_opt = amiga_no_lea = false;
+	  amiga_no_zero_disp = amiga_no_addq = amiga_no_lea_quick = c == '-';
 	  if (c == '-' && !amiga_phx_opt && !amiga_native_phx)
 	    {
 	      /* OPT O- preserves explicitly sized branches, unlike OPT 0.  */
@@ -10268,6 +10305,8 @@ const struct option md_longopts[] = {
   {"amiga-small-code", no_argument, NULL, OPTION_AMIGA_SMALL_CODE},
 #define OPTION_AMIGA_OPT_SPEED (OPTION_MD_BASE + 15)
   {"amiga-opt-speed", no_argument, NULL, OPTION_AMIGA_OPT_SPEED},
+#define OPTION_AMIGA_VASM_19 (OPTION_MD_BASE + 27)
+  {"amiga-vasm-19", no_argument, NULL, OPTION_AMIGA_VASM_19},
 #define OPTION_AMIGA_ORG (OPTION_MD_BASE + 26)
   {"amiga-org", no_argument, NULL, OPTION_AMIGA_ORG},
 #define OPTION_AMIGA_ALIGN (OPTION_MD_BASE + 25)
@@ -10336,6 +10375,9 @@ md_parse_option (int c, const char *arg)
       /* Fall through.  */
     case OPTION_AMIGA_OPT_SPEED:
       amiga_opt_speed = true;
+      break;
+    case OPTION_AMIGA_VASM_19:
+      amiga_vasm_19 = true;
       break;
     case OPTION_AMIGA_ORG:
       amiga_org = true;
@@ -10552,6 +10594,7 @@ md_show_usage (FILE *stream)
   fprintf (stream, _("--amiga-opt-clr\tallow CLR on 68000 (reads destination)\n"));
   fprintf (stream, _("--amiga-opt-size\tcompact constant loads and stack pushes (changes flags)\n"));
   fprintf (stream, _("--amiga-opt-speed\tbuild even constants with MOVEQ and ADD (changes flags)\n"));
+  fprintf (stream, _("--amiga-vasm-19\tallow individual OPT switches after --amiga-no-opt\n"));
   fprintf (stream, _("--amiga-org\t\tplace fixed ORG blocks in a zero-based code hunk\n"));
   fprintf (stream, _("--amiga-align\t\talign multi-byte data directives to even addresses\n"));
   fprintf (stream, _("--amiga-esc\t\tinterpret escapes in DC.B strings\n"));

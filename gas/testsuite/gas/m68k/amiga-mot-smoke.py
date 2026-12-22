@@ -154,6 +154,19 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" opt o2+,o4+,o5+,o11+\n move.l #1,d0\n move.l 0(a2),d0\n"
+         " add.w #2,d2\n lea 2(a0),a0\n opt o2-,o4-,o5-,o11-\n"
+         " move.l #1,d0\n move.l 0(a2),d0\n add.w #2,d2\n lea 2(a0),a0",
+         ["--amiga-no-opt", "--amiga-vasm-19"],
+         ["70012012 54425488 203c0000 0001202a", "0000d47c 000241e8 0002"]),
+        (" opt o2+,o4+,o5+,o11+\n move.l #1,d0\n move.l 0(a2),d0\n"
+         " add.w #2,d2\n lea 2(a0),a0", ["--amiga-no-opt"],
+         ["203c0000 0001202a 0000d47c 000241e8", "0002"]),
+        (" rsreset\nfirst rs.b 1\nsecond rs.w 1\nthird rs.l 1\n"
+         " dc.w first,second,third\n dc.b \"\",0,'',42", ["--amiga-align"],
+         ["00000002 0004002a"]),
+        (" clrfo\nf0 fo.l 1\nf1 fo.l 1\nf2 fo.w 1\nf3 fo.l 1\n dc.w f0,f1,f2,f3",
+         ["--amiga-align"], ["fffafff4 fff0ffea"]),
         (" ifeq 0\n dc.w 2\n else\nX1: ifd MUT_D\n dc.w 3\n else\n"
          " dc.w 4\n endc\n endc\n rts", [], ["00024e75"]),
         ("LOC0 equ A1\nLOC1 equ A0L\nA1 equ $61000\nA0L equ $60100\n"
