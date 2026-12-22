@@ -62,7 +62,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [MastaTabs/Symphonie](https://github.com/MastaTabs/Symphonie/tree/c7d8854f9c9dafa9f74cb339838009072a20a404) | 9 | 47 | [build](https://github.com/MastaTabs/Symphonie/blob/c7d8854f9c9dafa9f74cb339838009072a20a404/build.sh) | -phxass -m68020 with NDK 3.9 | pending |
 | [miniupnp/Amiga](https://github.com/miniupnp/Amiga/tree/6684404fc4fb255c6d93a141a0ccb07396e77a94) | 3 | 0 | [build](https://github.com/miniupnp/Amiga/blob/6684404fc4fb255c6d93a141a0ccb07396e77a94/PlayVOC/Makefile) | -kick1hunks -no-fpu and CODE | 3 / 3 / 3 |
 | [nicodex/amiga-font-luett](https://github.com/nicodex/amiga-font-luett/tree/b6671ae50c502d2f7d1ee744ac3b2cb278d6732e) | 14 | 2 | [build](https://github.com/nicodex/amiga-font-luett/blob/b6671ae50c502d2f7d1ee744ac3b2cb278d6732e/Makefile) | Font data, library and executable targets | 0 / 0 / 14 |
-| [nicodex/HelloAmi](https://github.com/nicodex/HelloAmi/tree/6dae73b6968cc2caaea356b7a35b0ae1dd78fe09) | 25 | 1 | pending | Boot blocks and conditional examples, recipe unresolved | 24 / 25 / 25 |
+| [nicodex/HelloAmi](https://github.com/nicodex/HelloAmi/tree/6dae73b6968cc2caaea356b7a35b0ae1dd78fe09) | 25 | 1 | pending | Boot blocks and conditional examples, recipe unresolved | 25 / 25 / 25 |
 | [pararaum/amigaexamples](https://github.com/pararaum/amigaexamples/tree/5afeb7aea54a5a9ca4f6f64f04d18d2208317528) | 80 | 15 | [build](https://github.com/pararaum/amigaexamples/blob/5afeb7aea54a5a9ca4f6f64f04d18d2208317528/tools/Makefile) | Scroller and demos with shared include paths | pending |
 | [pulchart/fat95](https://github.com/pulchart/fat95/tree/45266f2df6fca99aac7700d9e813086cef762c7e) | 9 | 10 | [build](https://github.com/pulchart/fat95/blob/45266f2df6fca99aac7700d9e813086cef762c7e/Makefile) | -Fhunkexe with filesystem definitions | 8 / 8 / 9 |
 | [reinauer/xSysInfo](https://github.com/reinauer/xSysInfo/tree/92b65746b025294f0da2987d1ab51bea51ead4fe) | 2 | 0 | [build](https://github.com/reinauer/xSysInfo/blob/92b65746b025294f0da2987d1ab51bea51ead4fe/Makefile) | -esc -sc -m68020up and mixed C | pending |
@@ -76,8 +76,8 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 
 The table uses standalone probes in sample mode, 68000
 except 68060 for playsid.library. Both means both wrote an object.
-Reference includes the shared successes. Of 70 inputs, 48 passed both,
-one passed only vasm and 21 passed neither. These probes force Hunk
+Reference includes the shared successes. Of 70 inputs, 49 passed both
+and 21 passed neither. These probes force Hunk
 objects even for projects that normally produce executables, ROMs or
 VOBJ. Reproduce each native recipe before attributing a failure to GAS.
 No source, tools or binaries from these projects are vendored here.

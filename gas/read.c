@@ -2347,6 +2347,7 @@ static struct deferred_diag {
   const char *file;
   unsigned int lineno;
   bool err;
+  operatorT test;
   expressionS exp;
   char *message;
 } *deferred_diag_head, **deferred_diag_tail = &deferred_diag_head;
@@ -2366,6 +2367,7 @@ s_errwarn_if (int err)
     }
 
   diag->err = err;
+  diag->test = O_ne;
   diag->message = NULL;
   diag->file = as_where (&diag->lineno);
   diag->next = NULL;
@@ -2379,6 +2381,9 @@ void
 evaluate_deferred_diags (void)
 {
   struct deferred_diag *diag;
+#ifdef TE_AMIGA
+  amiga_resolve_data ();
+#endif
 
   while ((diag = deferred_diag_head) != NULL)
     {
@@ -2391,7 +2396,7 @@ evaluate_deferred_diags (void)
 	    as_warn_where (diag->file, diag->lineno,
 			   _("expression does not evaluate to a constant"));
 	}
-      else if (diag->exp.X_add_number == 0)
+      else if (!conditional_test (diag->test, diag->exp.X_add_number))
 	;
       else if (diag->message)
 	as_bad_where (diag->file, diag->lineno, "%s", diag->message);
@@ -2420,7 +2425,8 @@ s_fail (int ignore ATTRIBUTE_UNUSED)
 #ifdef TE_AMIGA
   if (amiga_mot)
     {
-      expressionS *guard = amiga_fail_guard ();
+      operatorT test;
+      expressionS *guard = amiga_fail_guard (&test);
       char *end = find_end_of_line (input_line_pointer, 1);
       if (!guard)
 	as_bad (_("FAIL: %.*s"), (int) (end - input_line_pointer),
@@ -2429,6 +2435,7 @@ s_fail (int ignore ATTRIBUTE_UNUSED)
 	{
 	  struct deferred_diag *diag = XNEW (struct deferred_diag);
 	  diag->exp = *guard;
+	  diag->test = test;
 	  diag->err = true;
 	  diag->message = xstrndup (input_line_pointer, end - input_line_pointer);
 	  diag->file = as_where (&diag->lineno);
@@ -4596,6 +4603,14 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
 
   if (nbytes == 0)
     nbytes = TC_ADDRESS_BYTES ();
+
+#ifdef TE_AMIGA
+  if (amiga_mot && amiga_conditional_data (nbytes))
+    {
+      mri_comment_end (stop, stopc);
+      return;
+    }
+#endif
 
 #ifdef md_cons_align
   md_cons_align (nbytes);

@@ -124,6 +124,34 @@ limit
 """)
         run(args.assembler, "--amiga-mot", "-o", obj, guard, expected=status)
     print("Deferred size assertions and unconditional FAIL passed")
+    for predicate, first, second, expected in [
+            ("ifeq limit-base-4", "dc.b ' '", "dc.b 1", "207b"),
+            ("ifgt limit-base-4", "dc.b 1", "dc.b limit-base+'0'", "347b"),
+            ("ifle limit-base-4", "dc.w $1234", "dc.w 0", "12347b"),
+            ("ifne limit-base-4", "dc.l 0", "dc.l $12345678", "12345678 7b"),
+            ("ifeq missing", "dc.b 1", "dc.b 2", None),
+            ("ifeq limit-base-4", "dc.b 1", "dc.w 2", None),
+            ("ifeq limit-base-4", "dc.b 'AB'", "dc.b 0", None),
+            ("ifeq limit-base-4", "dc.b 256", "dc.b 0", None),
+            ("ifeq limit-base-4", "dc.b 1,2", "dc.b 0", None),
+            ("ifeq limit-base-4", "dc.l external", "dc.l 0", None)]:
+        guard.write_text(f"""base bra limit
+ dc.w 1
+limit
+ {predicate}
+ {first}
+ else
+ {second}
+ endc
+ dc.b 123
+""")
+        run(args.assembler, "--amiga-mot", "-o", obj, guard,
+            expected=0 if expected else 1)
+        if expected:
+            dump = run(args.objdump, "-s", obj)
+            if "60020001 " + expected not in dump:
+                raise ValueError(dump)
+    print("Fixed-width conditional data and invalid alternatives passed")
     features = d / "features.s"
     features.write_text(r""" machine 68020 pmmu
  machine 68851

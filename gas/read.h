@@ -189,8 +189,11 @@ extern void s_endif (int);
 extern void s_err (int);
 extern void s_errwarn (int);
 extern void s_fail (int);
+extern bool conditional_test (operatorT, offsetT);
 #ifdef TE_AMIGA
-extern expressionS *amiga_fail_guard (void);
+extern expressionS *amiga_fail_guard (operatorT *);
+extern bool amiga_conditional_data (int);
+extern void amiga_resolve_data (void);
 #endif
 extern void s_file (int);
 extern void s_fill (int);

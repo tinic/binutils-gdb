@@ -20,7 +20,8 @@ that produced a Hunk object under the tested vasm 2.0f options.
 | DevPac header wrappers (-devpac) | 287 | 274 | 274 | 274 |
 | ADoom | 23 | 19 | 19 | 19 |
 | DoomAttack | 38 | 38 | 38 | 38 |
-| Ten generic project checkouts | 70 | 49 | 48 | 47 |
+| Ten generic project checkouts | 70 | 49 | 49 | 48 |
+| Same checkouts with --opt-speed | 70 | 49 | 49 | 49 |
 | Luett Makefile inputs | 10 | 8 | 10 | 8 |
 | xSysInfo m68k inputs | 2 | 2 | 2 | 2 |
 | identify with FlexCat and MMU includes | 25 | 25 | 25 | 25 |
@@ -813,3 +814,19 @@ Tests cover all four switch combinations, ADDA.W with a forward
 difference, zero-displacement Scc, and a zero compare with a memory
 operand on 68020 and later. The fat95 row is a second run of the same
 inputs in the ten-project suite. It does not add nine new files.
+
+### Conditional data after layout
+
+For an unresolved IF with one scalar DC.B, DC.W or DC.L on each side
+of ELSE, GAS reserves the common width and selects the absolute value
+after symbol resolution. Different widths, additional statements,
+unresolved conditions and relocatable selected values are errors.
+This is a limited alternative to a general second source pass. A
+conditional that changes layout or defines symbols still needs a known
+condition at parse time.
+
+HelloAmi.adf.asm now agrees on all six checks. In the ten-project set
+all 49 inputs accepted by vasm match with --opt-speed. Without that
+option the main fat95 source still differs. The remaining 21 probes
+fail in both assemblers. These results compare objects, not disk boot
+behavior.
