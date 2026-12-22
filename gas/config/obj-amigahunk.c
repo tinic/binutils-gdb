@@ -392,6 +392,25 @@ static void obj_amiga_section(int push) {
 		return;
 	      }
 	    restore_line_pointer (delim);
+	    SKIP_WHITESPACE ();
+	    if (*input_line_pointer == ',')
+	      {
+		++input_line_pointer;
+		SKIP_WHITESPACE ();
+		delim = get_symbol_name (&kind);
+		if (!strcasecmp (kind, "chip"))
+		  memory = MEMF_CHIP;
+		else if (!strcasecmp (kind, "fast"))
+		  memory = MEMF_FAST;
+		else
+		  {
+		    as_bad (_("unsupported Amiga memory type '%s'"), kind);
+		    restore_line_pointer (delim);
+		    ignore_rest_of_line ();
+		    return;
+		  }
+		restore_line_pointer (delim);
+	      }
 	    demand_empty_rest_of_line ();
 	    amiga_select_section (name, flags, memory);
 	    return;

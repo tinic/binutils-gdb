@@ -108,6 +108,11 @@ def cases(project, root, cpu):
         for name in re.findall(r"\$\(SRCDIR\)/([\w-]+\.s)", rules):
             yield "chunky/" + name, "68020", []
         return
+    if project == "rocklobster":
+        rules = (root / "build/build.bat").read_text()
+        for name in re.findall(r'(?im)^vc .*?"\.\.\\([^"]+\.asm)"', rules):
+            yield name.replace("\\", "/"), "68000", ["_DEMO=1"]
+        return
     if project in ("t7d-examples", "t7d-demos"):
         directories = ("simple", "examples") if project == "t7d-examples" else ("scroller", "demos")
         for directory in directories:
@@ -290,6 +295,9 @@ def probe(args, root, case):
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
     cwd = source.parent if args.project in ("ldos", "alpine", "t7d-examples", "t7d-demos") else root
+    if args.project == "rocklobster":
+        cwd = root / "build"
+        includes = [args.ndk, root / "includes"]
     result = {}
     kinds = ["gas", "reference"]
     if args.project == "devpac" and args.reference:
@@ -304,7 +312,9 @@ def probe(args, root, case):
                 # Select the CLI build and the MC68020 guard around xxhash32.
                 cmd.extend(["--amiga-case-macros", "--amiga-kick1-hunks",
                             "--defsym", "__VASM=1"])
-            if args.project == "haujobb-c2p":
+            if args.project == "rocklobster":
+                cmd.append("--amiga-zero-pad")
+            if args.project in ("haujobb-c2p", "rocklobster"):
                 cmd.append("--amiga-no-opt")
             if args.project == "haujobb":
                 cmd.append("-m68881")
@@ -362,6 +372,8 @@ def probe(args, root, case):
                 cmd.extend(["-kick1hunks", "-nosym", "-showcrit"])
             elif hippo:
                 cmd.extend(["-kick1hunks", "-nosym"])
+            elif args.project == "rocklobster":
+                cmd.extend(["-x", "-maxerrors=50", "-no-opt", "-align", "-phxass"])
             elif args.project == "haujobb-c2p":
                 cmd.append("-no-opt")
             elif args.project == "haujobb":
@@ -464,7 +476,7 @@ def main():
               "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
               "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
               "playsid": ".", "t7d": "framework", "t7d-examples": ".",
-              "t7d-demos": "."}
+              "t7d-demos": ".", "rocklobster": "demo"}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
     p.add_argument("--objdump", type=Path, help="stage Haujobb with --objcopy")

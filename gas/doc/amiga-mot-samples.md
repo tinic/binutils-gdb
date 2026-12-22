@@ -48,7 +48,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [amigadev/agaos](https://github.com/amigadev/agaos/tree/0462dd88f0888e8437e4187d54bd4ea5284c5509) | 41 | 1 | [build](https://github.com/amigadev/agaos/blob/0462dd88f0888e8437e4187d54bd4ea5284c5509/Makefile) | Native PhxAss, separate preprocessed .S | 38/40 match native 4.40 |
 | [amigadev/trackloader](https://github.com/amigadev/trackloader/tree/53679d83aeb1e4f686849cae0ca87e271cdb115e) | 3 | 1 | [build](https://github.com/amigadev/trackloader/blob/53679d83aeb1e4f686849cae0ca87e271cdb115e/Makefile) | vasm -Fvobj -m68000 boot blocks | 2 / 2 / 3 |
 | [arnaud-carre/ldos](https://github.com/arnaud-carre/ldos/tree/9eb7d694e30856c66d1529fad9c73545ff2638ca) | 15 | 2 | [build](https://github.com/arnaud-carre/ldos/blob/9eb7d694e30856c66d1529fad9c73545ff2638ca/demo/build.sh) | Demo build delegation to inspect | 2/2 match with branch relaxation |
-| [AxisOxy/Planet-Rocklobster](https://github.com/AxisOxy/Planet-Rocklobster/tree/3eba7836b18aca13ddbf2c9b579ba926d0aa8b86) | 46 | 186 | [build](https://github.com/AxisOxy/Planet-Rocklobster/blob/3eba7836b18aca13ddbf2c9b579ba926d0aa8b86/demo/build/build.bat) | -phxass -Fbin -m68010 launcher | pending |
+| [AxisOxy/Planet-Rocklobster](https://github.com/AxisOxy/Planet-Rocklobster/tree/3eba7836b18aca13ddbf2c9b579ba926d0aa8b86) | 46 | 186 | [build](https://github.com/AxisOxy/Planet-Rocklobster/blob/3eba7836b18aca13ddbf2c9b579ba926d0aa8b86/demo/build/build.bat) | 68000 objects and 68010 launcher | 23/23 objects match, flat files pending |
 | [ChuckyGang/DiagROMV2](https://github.com/ChuckyGang/DiagROMV2/tree/7d7b1658274c5e73a99819bd392accfb26de956c) | 19 | 6 | [build](https://github.com/ChuckyGang/DiagROMV2/blob/7d7b1658274c5e73a99819bd392accfb26de956c/Makefile) | Diagnostic ROM with multiple entry files | pending |
 | [cnvogelg/romdisk](https://github.com/cnvogelg/romdisk/tree/8c5b2fcb0e57424f8c73f27c0ad235df3c0fb879) | 6 | 0 | [build](https://github.com/cnvogelg/romdisk/blob/8c5b2fcb0e57424f8c73f27c0ad235df3c0fb879/Makefile) | -m68000 -Fhunk disk driver, EQUR | 6 / 6 / 6 |
 | [DutchRetroGuy/AmigaAudioMixer](https://github.com/DutchRetroGuy/AmigaAudioMixer/tree/e132dc03bf19e761aa18c39fe477765770709fde) | 32 | 56 | [build](https://github.com/DutchRetroGuy/AmigaAudioMixer/blob/e132dc03bf19e761aa18c39fe477765770709fde/makefile) | Mixer and converter with shared headers | 45/45 object probes match |
@@ -213,6 +213,23 @@ and libimagequant 2.18.0. The remaining 13 probes require additional
 assets including resized images and generated tile maps. The runner
 does not invoke host build scripts. Reference options include -esc.
 GAS uses --amiga-esc and --amiga-opt-speed.
+
+### Planet Rocklobster
+
+Use the 23 vc assembly inputs in demo/build/build.bat, including both
+vectorizer paths. Run from demo/build with the demo.cfg assembler options
+and _DEMO enabled. Supply the project's vasm 1.6a explicitly on a compatible
+host (SHA256 712074cb96e2c8ee0b010ee318f811fe287f8700fdfb1d6454434d42f023ca5d).
+vasm 2.0f rejects the MACRO<name> declarations in these sources.
+
+```sh
+python "$probe" rocklobster "$AS" "$ROCK" "$OUT/rocklobster" \
+  --reference "$ROCK/demo/tools/vasmm68k_mot.exe" --ndk "$NDK"
+```
+
+All 23 match with --amiga-no-opt and --amiga-zero-pad. The latter fills
+CNOP gaps and final code Hunk alignment with zeros. The default still
+uses NOPs. These object counts exclude the separate flat binary rules.
 
 ### T7D framework and examples
 

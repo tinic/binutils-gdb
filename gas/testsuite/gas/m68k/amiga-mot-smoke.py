@@ -154,6 +154,12 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" MACRO<TEST>\n nop\n ENDM\n TEST\n cnop 0,8\n rts\n"
+         " section sprites,bss,chip\n ds.l 1", ["--amiga-zero-pad"],
+         ["4e710000 00000000 4e750000"]),
+        ("count = (last-first)/2\n ds.w count*2\n ds.l count\n"
+         "first: dc.w 1,2\nlast: dc.l $11223344", [],
+         ["00000000 00000000 00000000 00000000", "0010 00010002 11223344"]),
         (" cargs first,second.b,third.w,fourth.l,fifth\n"
          " dc.w first,second,third,fourth,fifth\n"
          " cargs #4+4,sixth$.b,seventh$.b,eighth$.l,ninth$\n"
@@ -1086,7 +1092,11 @@ other:
         raise ValueError(dump)
     print("Forward differences, fall-through branches and escapes passed")
     source = here / "amiga-mot-run.s"
-    for flags in (["--amiga-sdreg=5"], ["--amiga-mot", "--amiga-sdreg=8"]):
+    for bad in (" MACRO<test\n ENDM", " section sprites,bss,unknown"):
+        invalid = d / "invalid.s"
+        invalid.write_text(bad + "\n")
+        run(args.assembler, "--amiga-mot", "-o", obj, invalid, expected=1)
+    for flags in (["--amiga-zero-pad"], ["--amiga-sdreg=5"], ["--amiga-mot", "--amiga-sdreg=8"]):
         run(args.assembler, *flags, "-o", obj, source, expected=1)
     for cpu in ("68000", "68030", "68060"):
         run(args.assembler, "--amiga-mot", "--amiga-sdreg=5", "-m" + cpu,

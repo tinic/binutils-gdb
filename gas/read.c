@@ -3879,6 +3879,19 @@ s_space (int mult)
 	      mri_common_symbol = NULL;
 	    }
 
+#ifdef TE_AMIGA
+	  /* A deferred DS count is in elements, but rs_space takes bytes.  */
+	  if (amiga_mot && mult > 1 && !need_pass_2)
+	    {
+	      expressionS scale = { 0 };
+	      scale.X_op = O_constant;
+	      scale.X_add_number = mult;
+	      exp.X_add_symbol = make_expr_symbol (&exp);
+	      exp.X_op_symbol = make_expr_symbol (&scale);
+	      exp.X_op = O_multiply;
+	      exp.X_add_number = 0;
+	    }
+#endif
 	  if (!need_pass_2)
 	    p = frag_var (rs_space, 1, 1, 0, make_expr_symbol (&exp), 0, NULL);
 	}

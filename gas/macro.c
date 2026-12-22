@@ -683,7 +683,19 @@ define_macro (sb *in, sb *label, size_t (*get_line) (sb *))
     {
       size_t cidx;
 
-      idx = get_token (idx, in, &name);
+#ifdef TE_AMIGA
+      /* Older PhxAss sources use MACRO<name> without a separator.  */
+      if (amiga_mot && idx < in->len && in->ptr[idx] == '<')
+	{
+	  idx = get_token (idx + 1, in, &name);
+	  if (idx == in->len || in->ptr[idx] != '>')
+	    error = _("missing `>' after macro name `%s'");
+	  else
+	    ++idx;
+	}
+      else
+#endif
+	idx = get_token (idx, in, &name);
       macro->name = sb_terminate (&name);
       if (name.len == 0)
 	error = _("Missing macro name");

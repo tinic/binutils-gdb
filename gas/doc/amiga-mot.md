@@ -12,7 +12,8 @@ selected set of extensions. It is not a finished assembler dialect.
 The counts below supersede the earlier development notes. Each match
 checks ordered sections, export names and values, relocation targets
 and offsets, and section contents. Reference acceptance is the number
-that produced a Hunk object under the tested vasm 2.0f options, except for the native PhxAss rows.
+that produced a Hunk object under the tested vasm 2.0f options, except for the
+native PhxAss rows and Planet Rocklobster (bundled vasm 1.6a).
 
 | Corpus | Probes | Reference accepted | GAS accepted | All six checks |
 |---|---:|---:|---:|---:|
@@ -35,6 +36,7 @@ that produced a Hunk object under the tested vasm 2.0f options, except for the n
 | agaos (native PhxAss 4.40) | 40 | 38 | 38 | 38 |
 | Parcade DevPac wrapper | 1 | 1 | 1 | 1 |
 | Symphonie (68020, -phxass) | 1 | 1 | 1 | 1 |
+| Planet Rocklobster demo objects | 23 | 23 | 23 | 23 |
 | T7D framework assembly rules | 12 | 12 | 12 | 12 |
 | T7D simple and examples paths | 39 | 39 | 39 | 39 |
 | T7D demos and scroller with generated assets | 27 | 27 | 27 | 27 |
