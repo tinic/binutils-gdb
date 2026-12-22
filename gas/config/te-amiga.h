@@ -44,6 +44,7 @@ extern void amiga_mot_finish_sections (void);
 
 /* Only the opt-in Amiga Motorola dialect accepts quoted MRI filenames.  */
 extern int amiga_mot;
+#define TC_LOGICAL_TRUE (amiga_mot ? -1 : 1)
 extern bool amiga_spaces;
 extern bool amiga_apollo_registers (void);
 extern bool amiga_phx_opt, amiga_native_phx;

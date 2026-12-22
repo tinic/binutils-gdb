@@ -608,6 +608,12 @@ void sframe_convert_frag (fragS *);
 /* This one starts the chain of target dependent headers.  */
 #include "targ-env.h"
 
+/* Value of a true binary logical expression.  Comparisons and unary
+   negation have their own conventions.  */
+#ifndef TC_LOGICAL_TRUE
+# define TC_LOGICAL_TRUE 1
+#endif
+
 #ifdef OBJ_MAYBE_ELF
 #define IS_ELF (OUTPUT_FLAVOR == bfd_target_elf_flavour)
 #else

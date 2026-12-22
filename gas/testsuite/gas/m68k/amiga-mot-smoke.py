@@ -169,6 +169,9 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" dc.w 1||2,1&&2,0||0,0&&1,1|2,1&2\n dc.w !0,!1,1=1,1<2\n"
+         " dc.w first||second,first&&second\nfirst equ 1\nsecond equ 2",
+         [], ["ffffffff 00000000 00030000 00010000", "ffffffff ffffffff"]),
         (' dc.b "abc""^",0', [], ["61626322 5e00"]),
         ("foo:\n.x: nop\n inline\n.x: nop\n inline\n.x: nop\n bra.s .x\n"
          " einline\n bra.s .x\n einline\n bra.s .x", [], ["4e714e71 4e7160fc 60f860f4"]),

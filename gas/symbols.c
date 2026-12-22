@@ -1763,8 +1763,8 @@ resolve_symbol_value (symbolS *symp)
 	    case O_le:	left = left <= right ? ~ (offsetT) 0 : 0; break;
 	    case O_ge:	left = left >= right ? ~ (offsetT) 0 : 0; break;
 	    case O_gt:	left = left >  right ? ~ (offsetT) 0 : 0; break;
-	    case O_logical_and:	left = left && right; break;
-	    case O_logical_or:	left = left || right; break;
+	    case O_logical_and:	left = left && right ? TC_LOGICAL_TRUE : 0; break;
+	    case O_logical_or:	left = left || right ? TC_LOGICAL_TRUE : 0; break;
 
 	    case O_illegal:
 	    case O_absent:

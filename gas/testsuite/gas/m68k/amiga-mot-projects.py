@@ -103,6 +103,37 @@ def alpine_cases(root):
             yield directory.name + "/" + name, "68000", flags.get(number, "").split()
 
 
+def stage_lessons(root, out):
+    """Adapt the translated disk layout without changing checkout files."""
+    if out.is_relative_to(root):
+        raise ValueError("stage outside the source tree")
+    stage = out / "lessons"
+    shutil.copytree(root, stage)
+    files = {p.relative_to(stage).as_posix().lower(): p for p in stage.rglob("*") if p.is_file()}
+    edits = Counter()
+
+    def volume(m):
+        key = "sources" + m[2].decode() + "/" + m[3].decode("latin1").lower()
+        if key not in files:
+            return m[0]
+        edits["volume"] += 1
+        return m[1] + files[key].relative_to(stage).as_posix().encode("latin1")
+
+    for path in files.values():
+        if path.suffix.lower() != ".s":
+            continue
+        data = path.read_bytes()
+        for op, reg in ((b"AND", b"1"), (b"CMP", b"2")):
+            pattern = rb"(?im)^([ \t]*)" + op + rb"I(\.l[ \t]+d" + reg + rb",d0\b)"
+            data, count = re.subn(pattern, rb"\1" + op + rb"\2", data)
+            edits[op.decode()] += count
+        data = re.sub(rb"""(?im)^([ \t]*(?:include|incbin)[ \t]+["'])assembler[23]:sorgenti(\d)/([^'"\r\n]+)""",
+                      volume, data)
+        path.write_bytes(data)
+    print("Private copy changes", dict(edits))
+    return stage
+
+
 def tom_text(path):
     data = path.read_bytes()
     if data.startswith(b"\xf9\xfa" * 2):
@@ -113,6 +144,14 @@ def tom_text(path):
 
 
 def cases(project, root, cpu):
+    if project == "boing":
+        yield "src/boing.s", "68000", []
+        return
+    if project in ("lessons", "lessons-compat"):
+        for path in sorted(root.rglob("*")):
+            if path.is_file() and path.suffix.lower() == ".s":
+                yield path.relative_to(root).as_posix(), "68000", []
+        return
     if project == "pt4-compat":
         yield "Protracker.asm", "68000", []
         return
@@ -511,6 +550,8 @@ def probe(args, root, case):
         cwd, includes = source.parent, [root, args.ndk]
     if args.project == "code198x":
         cwd, includes = source.parent, [source.parent]
+    if args.project == "boing":
+        includes = [args.ndk]
     if args.project == "rcman":
         cwd = source.parent
         shared = root / "Random_Unfixed"
@@ -640,6 +681,7 @@ def probe(args, root, case):
             if args.project in ("identify", "xsysinfo"):
                 cmd.extend(["--amiga-esc", "--amiga-small-code", "--amiga-opt-speed"])
             elif (args.opt_speed or hippo or args.project in ("mediapoint", "rcman", "tom", "code198x", "ab3di")
+                  or args.project in ("lessons", "lessons-compat", "boing")
                   or args.project in ("blockyskies", "alpine", "haujobb", "symphonie", "resid", "fat95",
                                       "t7d", "t7d-examples", "t7d-demos")
                   or (args.project == "mixer" and cpu != "68010")):
@@ -739,6 +781,8 @@ def probe(args, root, case):
                 cmd.extend(["-esc", "-allmp"])
             elif args.project == "alpine":
                 cmd.append("-esc")
+            elif args.project == "boing":
+                cmd.append("-linedebug")
             elif args.project == "code198x":
                 cmd.append("-kick1hunks")
             elif args.project in ("playsid", "resid"):
@@ -757,7 +801,8 @@ def probe(args, root, case):
                 cmd.append("-opt-allbra")
             elif args.project in ("t7d-examples", "t7d-demos"):
                 cmd.append("-opt-speed")
-            elif args.project not in ("sample", "t7d", "mediapoint", "rcman", "tom", "ab3di"):
+            elif args.project not in ("sample", "t7d", "mediapoint", "rcman", "tom", "ab3di",
+                                     "lessons", "lessons-compat"):
                 cmd.append("-phxass")
             if args.project in ("adoom", "doomattack"):
                 cmd.extend(["-nosym", "-ldots"])
@@ -785,6 +830,10 @@ def probe(args, root, case):
                         cmd.append("-nocase")
                     else:
                         cmd.append(args.out / "nocase.s")
+            if (args.project in ("lessons", "lessons-compat") and source.stem.lower()
+                    in ("lezione11g2", "lezione11g3", "lezione11g6", "lezione11h3")):
+                # These copper-list examples mix case in numeric constants.
+                cmd.append("-nocase" if kind == "reference" else args.out / "nocase.s")
             if args.project == "pt4-compat" and kind == "reference":
                 # vasm 2.0f rejects <> in five build assertions. Preserve
                 # <> bytes in strings and comments elsewhere in this tree.
@@ -833,6 +882,8 @@ def probe(args, root, case):
         if kind == "reference" and args.project_ld and name != "resid-68k.s":
             exe = folder / "reference.exe"
             cmd[cmd.index("-Fhunk")] = "-Fhunkexe"
+            if args.project == "boing":
+                cmd[cmd.index("-linedebug")] = "-nosym"
             cmd[cmd.index(obj)] = exe
             with (folder / "executable.log").open("wb") as log:
                 subprocess.run(cmd, cwd=cwd, timeout=15, check=True,
@@ -841,7 +892,7 @@ def probe(args, root, case):
                 subprocess.run([args.project_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
                                timeout=15, check=True, stdout=log, stderr=subprocess.STDOUT)
             if target.read_bytes() != exe.read_bytes():
-                if name not in ("src/dd.s", "AMBERMOON.S", "Protracker.asm"):
+                if name not in ("src/dd.s", "AMBERMOON.S", "Protracker.asm", "src/boing.s"):
                     raise ValueError(f"{key} stripped executable differs")
                 compare = Path(__file__).with_name("amiga-mot-compare.py")
                 load = runpy.run_path(str(compare))["load_image"]
@@ -959,7 +1010,9 @@ def main():
               "tom": "SOURCES", "tom-flat": "SOURCES",
               "code198x": "commodore-amiga",
               "ab3di": ".",
+              "boing": ".",
               "pt4-compat": ".",
+              "lessons": "DISKS", "lessons-compat": "DISKS",
               "kalms": "player/vendor/kalms-c2p",
               "coppi": "ASM/sources/amiga_game_prog_assembly",
               "coppi-extra": "ASM/sources/amiga_game_prog_assembly",
@@ -997,7 +1050,7 @@ def main():
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
     if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom",
-                            "tom-flat", "code198x", "ab3di", "pt4-compat",
+                            "tom-flat", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
         p.error("--ndk is required for application probes")
@@ -1007,13 +1060,17 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat")
+        if (args.project not in ("resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat", "boing")
                 or not args.reference or args.volamos):
-            p.error("--project-ld requires resid, Ambermoon, pt4-compat or fat95 with a vasm reference")
+            p.error("--project-ld requires resid, Ambermoon, pt4-compat, boing or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()
+    if args.project in ("lessons", "lessons-compat"):
+        (args.out / "nocase.s").write_text(" opt c-\n")
+        if args.project == "lessons-compat":
+            root = stage_lessons(root, args.out)
     if args.project in ("tom", "tom-flat"):
         (args.out / "nocase.s").write_text(" opt c-\n")
         if args.reference:

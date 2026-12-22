@@ -400,6 +400,42 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Boing
+
+Use [amiga-boing](https://github.com/mbackschat/amiga-boing/tree/fdf1e8c40cc10162b6d09783b0d5589a45691348)
+with the [DevPac Include tree](https://github.com/WDrijver/DevPac/tree/979237caa1a6adf78a4a62df80012503b04a38c9/Include).
+
+```sh
+python "$probe" boing "$AS" "$BOING" "$OUT/boing" --ndk "$DEVPAC/Include" \
+    --reference "$VASM" --project-ld "$LD"
+```
+
+All 16,496 object bytes and 467 relocations match. The 18 loaded
+sections agree between GNU ld and vasm -Fhunkexe. This does not test
+vlink or hardware. In src/main.s the DMACON write uses logical OR
+(||). Both assemblers encode $FFFF, although the comment describes
+bitwise OR (|) and $8100. Matching the assembler does not establish
+that the register write is correct.
+
+### Amiga Assembler on Two Disks
+
+Use the [translated course](https://github.com/RetroNick2020/Amiga-Assembler-on-Two-Disks/tree/d388dbb527a97ad36862001913df912edf9a5e5e).
+Run on a case-insensitive filesystem for the mixed-case includes.
+
+```sh
+python "$probe" lessons "$AS" "$COURSE" "$OUT/lessons" --reference "$VASM"
+python "$probe" lessons-compat "$AS" "$COURSE" "$OUT/lessons-compat" --reference "$VASM"
+```
+
+Both runs fold symbol case for Lezione11g2, g3, g6 and h3. Of 216
+original inputs, 79 assemble with both tools and pass every check.
+The second profile stages a private copy for both tools. It substitutes
+AND.L D1,D0 and CMP.L D2,D0 for 131 instances each of the invalid
+register-source immediate forms, and resolves 51 volume paths against
+existing files. The 172 joint successes all match. GAS alone accepts
+the bracketed expression in Lezione11i4.S. Both reject 43 inputs,
+mostly because the referenced assets are missing.
+
 ### ProTracker 4.1
 
 Use the [ProTracker snapshot](https://github.com/akustikrausch/protracker4/tree/b311eb0ba2c89719d5b725ba8eff892284a23800).

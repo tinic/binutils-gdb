@@ -2187,12 +2187,12 @@ expr (int rankarg,		/* Larger # is higher rank.  */
 	      is_unsigned = false;
 	      break;
 	    case O_logical_and:
-	      resultP->X_add_number = resultP->X_add_number && v;
-	      is_unsigned = true;
-	      break;
 	    case O_logical_or:
-	      resultP->X_add_number = resultP->X_add_number || v;
-	      is_unsigned = true;
+	      resultP->X_add_number = (op_left == O_logical_and
+				       ? resultP->X_add_number && v
+				       : resultP->X_add_number || v)
+		? TC_LOGICAL_TRUE : 0;
+	      is_unsigned = TC_LOGICAL_TRUE > 0;
 	      break;
 	    }
 	}
@@ -2531,8 +2531,8 @@ resolve_expression (expressionS *expressionP)
 	case O_gt:
 	  left = (offsetT) left >  (offsetT) right ? ~ (valueT) 0 : 0;
 	  break;
-	case O_logical_and:	left = left && right; break;
-	case O_logical_or:	left = left || right; break;
+	case O_logical_and:	left = left && right ? TC_LOGICAL_TRUE : 0; break;
+	case O_logical_or:	left = left || right ? TC_LOGICAL_TRUE : 0; break;
 	default:		abort ();
 	}
 
