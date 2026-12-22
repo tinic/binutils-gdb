@@ -128,6 +128,10 @@ def load_image(path):
         image = []
         for size in sizes:
             kind, length = word(), word()
+            # GenAm repeats the allocation flag in the section record.
+            # Accept it only when the allocation table agrees.
+            if kind >> 30 and kind >> 30 == size >> 30:
+                kind &= 0x3fffffff
             if kind not in (1001, 1002, 1003) or length > (size & 0x3fffffff):
                 raise ValueError(f"Unexpected section in {path}")
             payload = b"" if kind == 1003 else stream.read(4 * length)

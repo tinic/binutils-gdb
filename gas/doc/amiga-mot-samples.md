@@ -400,6 +400,42 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### AMOS Professional
+
+Use [the official AMOS checkout at 533b4b1f](https://github.com/AOZ-Studio/AMOS-Professional-Official/tree/533b4b1f5acd604814513f78e02c7b4796cb0531).
+The probe uses the checkout's native c/genim2 (GenAm 2.14) under VolamOS.
+Run with a trusted checkout and a new output directory on a case-insensitive
+filesystem. The harness mounts only the staging directory as WORK:.
+
+```sh
+python gas/testsuite/gas/m68k/amiga-mot-amos.py \
+  "$AS" "$LD" "$VOLAMOS" "$AMOS" "$OUT/amos"
+```
+
+The probe copies sources, includes and binary inputs, converts CRLF to LF
+in text sources and supplies the saved tables from AMOSPro Sources.
+It does not run Make_Toktable or Make_Labels. For +W.s the native recipe
+uses -C, so GAS reads a separate OPT C- line first. Other inputs use
+case-sensitive names. Each GAS object is linked with GNU ld --unique -s.
+The harness uses GenAm 2.14 throughout, including for targets whose
+original scripts name Genam. It retains separate tool logs.
+
+| Input | Loaded bytes including padding | Relocations |
+| --- | ---: | ---: |
+| +W.s | 46,896 | 0 |
+| +B.s | 21,828 | 174 |
+| +Edit.s | 37,188 | 2 |
+| +Monitor.s | 11,828 | 0 |
+| +Lib.s | 98,152 | 0 |
+| +Editor_Config.s | 18,872 | 0 |
+| +Interpreter_Config.s | 792 | 0 |
+
+All seven load images match. Six whole files match. For +W.s GenAm
+reproduces the bundled AMOS/APSystem/AMOS.library byte for byte.
+GNU ld sets CHIP in the allocation table. GenAm repeats the flag on
+HUNK_DATA as well. The probe checks this single byte difference and
+rejects any other differences. This tests assembly and linking only.
+
 ### Knightmare
 
 Use [KnightmareAmiga at 920dc94a](https://github.com/djh0ffman/KnightmareAmiga/tree/920dc94a7925594b9891a35bf3fc9fba97d28d29)

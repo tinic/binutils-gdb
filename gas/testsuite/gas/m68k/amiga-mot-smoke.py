@@ -194,6 +194,14 @@ limit
          [], ["203c4841 5a45b47c 5858223c 412c2042"]),
         (" move d0,chsize*0(a0)\n move d0,chsize*1(a0)\n rts\n rsreset\n rs.b 98\n"
          "chsize rs 1", [], ["30803140 00624e75"]),
+        (" opt p+\n cmp.s #32,d0\n cmpi.w #100,d2\n exg d2,d3\n exg a2,a3\n"
+         " exg a2,d3\n exg d2,a3\n add.w #100,d2\n add.w #1,d2\n sub.w #2,d2\n rts",
+         ["--amiga-genam"], ["b03c0020 0c420064 c543c74a c78ac58b",
+                             "06420064 06420001 04420002 4e750000"]),
+        (" opt p+\n move.w d0,(a0)*comment\n move.w #(1+2)*4,d2\n"
+         " dc.b %00000 * 59 \";\"\n dc.b %00011 * 60 \"<\"\n"
+         " lea dest(pc),a0\n opt p-\n dc.l dest\n opt p+\ndest: rts",
+         ["--amiga-genam"], ["3080343c 000c0003 41fa0006 00000010", "0000000c RELOC32"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"
          " move.l #item,d0\n add.l #((rows/2)-1)*stride,a1\n rts",
          ["--amiga-opt-speed"], ["703443e9 70804e75"]),
@@ -642,6 +650,10 @@ field equ 16
         run(args.assembler, "--amiga-mot", "-l", "-m68020", *flags, "-o", obj, forward)
         dump = run(args.objdump, "-sr", obj)
         assert all(chunk in dump for chunk in chunks), (source, dump)
+    for bad in (" dc.l dest", " move.l #dest,d0", " lea dest,a0"):
+        forward.write_text(" opt p+\n" + bad + "\n opt p-\ndest: rts\n")
+        run(args.assembler, "--amiga-mot", "--amiga-genam", "-m68000", "-o", obj,
+            forward, expected=1)
     for bad in (" endqr", " qrept 2\n nop", " qrept 2\n dc.l ext\n endqr",
                 " qrept -2\n nop\n endqr", " qrept 3\n cnop 0,8\n endqr"):
         forward.write_text(bad + "\n")

@@ -52,8 +52,8 @@ static bool amiga_no_moveq;
 static bool amiga_no_zero_disp, amiga_no_addq, amiga_no_lea_quick;
 static bool amiga_vasm_19;
 static bool amiga_no_lea;
-static bool amiga_no_pc, amiga_no_abs_short;
-bool amiga_devpac, amiga_include_once;
+static bool amiga_no_pc, amiga_no_abs_short, amiga_genam;
+bool amiga_devpac, amiga_include_once, amiga_no_reloc;
 static bool amiga_no_branch_opt;
 static symbolS *amiga_movem_regs;
 static symbolS *amiga_movem_bytes;
@@ -355,7 +355,7 @@ amiga_keep_word_branch (fragS *frag, offsetT aim)
 void
 amiga_mot_handle_align (fragS *frag)
 {
-  if (amiga_vasm_16)
+  if (amiga_vasm_16 || amiga_genam)
     return;
   if (amiga_mot && frag->fr_type == rs_align_code
       && frag->tc_frag_data.phx_cnop)
@@ -1677,6 +1677,15 @@ tc_gen_reloc (asection *section ATTRIBUTE_UNUSED, fixS *fixp)
   arelent *reloc;
   bfd_reloc_code_real_type code;
 
+#ifdef TE_AMIGA
+  if ((fixp->tc_fix_data & AMIGA_FIX_NO_RELOC) && !fixp->fx_pcrel)
+    {
+      as_bad_where (fixp->fx_file, fixp->fx_line,
+		    _("relocation not allowed under OPT P+"));
+      return NULL;
+    }
+#endif
+
   /* If the tcbit is set, then this was a fixup of a negative value
      that was never resolved.  We do not have a reloc to handle this,
      so just return.  We assume that other code will have detected this
@@ -1750,7 +1759,7 @@ tc_gen_reloc (asection *section ATTRIBUTE_UNUSED, fixS *fixp)
 	    }
 	}
     }
-  else if (fixp->tc_fix_data)
+  else if (fixp->tc_fix_data & 1)
     {
       switch (fixp->fx_size)
 	{
@@ -2016,6 +2025,11 @@ amiga_select_encoding (const char *mnemonic)
       || arch_coldfire_p (current_architecture))
     return;
 
+  /* GenAm 2.14 puts the second address register in the high field.
+     EXG of two data registers uses the usual order.  */
+  if (amiga_genam && (op & 0xf1f8) == 0xc148)
+    the_ins.opcode[0] = 0xc148 | ((op & 7) << 9) | reg;
+
   /* In a single-result long multiply, repeat the destination in the
      unused high-result field.  Leave register pairs untouched.  */
   if ((op & 0xffc0) == 0x4c00 && the_ins.numo >= 2
@@ -2117,7 +2131,8 @@ amiga_select_encoding (const char *mnemonic)
 	  the_ins.numo = 1;
 	  return;
 	}
-      if (!(amiga_native_phx && base == 0xb000)
+      if ((!amiga_genam || base == 0xb000)
+	  && !(amiga_native_phx && base == 0xb000)
 	  && TOLOWER (mnemonic[base == 0x8000 ? 2 : 3]) != 'i')
 	the_ins.opcode[0] = base | ((op & 7) << 9) | (op & 0xc0) | 0x3c;
       /* A forward equate may fit ADDQ/SUBQ.  Retain both the spelling
@@ -2448,6 +2463,14 @@ m68k_ip (char *instring)
   *p = '\0';
   opcode = str_hash_find (op_hash, instring);
 #ifdef TE_AMIGA
+  /* GenAm also accepts .S as an integer byte suffix.  Preserve
+     existing short branches and single-precision FP instructions.  */
+  if (amiga_genam && pdot && p == pdot + 1 && *pdot == 's'
+      && (!opcode || !strcmp (instring, "moves")))
+    {
+      *pdot = 'b';
+      opcode = str_hash_find (op_hash, instring);
+    }
   /* Older 68000 sources use .L to distinguish a word displacement
      from a short branch.  Leave real long encodings on 68020+.  */
   if (amiga_mot && opcode && pdot && *pdot == 'l'
@@ -6215,6 +6238,15 @@ md_assemble (char *str)
 #ifdef TE_AMIGA
 	      if (amiga_mot)
 		{
+		  /* GenAm accepts a comment adjacent to (An).  Keep
+		     multiplication after parenthesized expressions.  */
+		  if (!inquote && !depth && *s == '*' && s - str >= 4
+		      && s[-4] == '(' && TOLOWER (s[-3]) == 'a'
+		      && s[-2] >= '0' && s[-2] <= '7' && s[-1] == ')')
+		    {
+		      *s = '\0';
+		      break;
+		    }
 		  if (!inquote && *s == '(')
 		    ++depth;
 		  else if (!inquote && *s == ')' && depth)
@@ -6432,6 +6464,7 @@ md_assemble (char *str)
 	       || (amiga_mot && amiga_optimize && !amiga_opt_zero
 		   && (amiga_opt_speed || !HAVE_LONG_BRANCH (current_architecture))));
 	}
+      frag_now->tc_frag_data.no_reloc = amiga_no_reloc;
 #endif
       (void) frag_var (rs_machine_dependent, FRAG_VAR_SIZE, 0,
 		       the_ins.fragb[n].fragty,
@@ -9543,9 +9576,12 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 	  continue;
 	}
       if (amiga_mot && (c == '+' || c == '-')
-	  && (!strcasecmp (s, "c") || !strcasecmp (s, "d")))
+	  && (!strcasecmp (s, "c") || !strcasecmp (s, "d")
+	      || !strcasecmp (s, "p")))
 	{
-	  if (TOLOWER (*s) == 'c')
+	  if (TOLOWER (*s) == 'p')
+	    amiga_no_reloc = c == '+';
+	  else if (TOLOWER (*s) == 'c')
 	    symbols_case_sensitive = c == '+';
 	  else
 	    flag_keep_locals = c == '+';
@@ -9847,6 +9883,9 @@ struct save_opts
   struct save_opts *next;
   int abspcadd;
   int symbols_case_sensitive;
+#ifdef TE_AMIGA
+  bool no_reloc;
+#endif
   int keep_locals;
   int short_refs;
   int architecture;
@@ -9872,6 +9911,9 @@ s_save (int ignore ATTRIBUTE_UNUSED)
   s = XNEW (struct save_opts);
   s->abspcadd = m68k_abspcadd;
   s->symbols_case_sensitive = symbols_case_sensitive;
+#ifdef TE_AMIGA
+  s->no_reloc = amiga_no_reloc;
+#endif
   s->keep_locals = flag_keep_locals;
   s->short_refs = flag_short_refs;
   s->architecture = current_architecture;
@@ -9906,6 +9948,9 @@ s_restore (int ignore ATTRIBUTE_UNUSED)
 
   m68k_abspcadd = s->abspcadd;
   symbols_case_sensitive = s->symbols_case_sensitive;
+#ifdef TE_AMIGA
+  amiga_no_reloc = s->no_reloc;
+#endif
   flag_keep_locals = s->keep_locals;
   flag_short_refs = s->short_refs;
   current_architecture = s->architecture;
@@ -11345,6 +11390,8 @@ const struct option md_longopts[] = {
   {"amiga-include-once", no_argument, NULL, OPTION_AMIGA_ONCE},
 #define OPTION_AMIGA_ASSIGN (OPTION_MD_BASE + 30)
   {"amiga-assign", required_argument, NULL, OPTION_AMIGA_ASSIGN},
+#define OPTION_AMIGA_GENAM (OPTION_MD_BASE + 32)
+  {"amiga-genam", no_argument, NULL, OPTION_AMIGA_GENAM},
 #define OPTION_AMIGA_DEVPAC (OPTION_MD_BASE + 29)
   {"amiga-devpac", no_argument, NULL, OPTION_AMIGA_DEVPAC},
 #define OPTION_AMIGA_ORG (OPTION_MD_BASE + 26)
@@ -11436,6 +11483,9 @@ md_parse_option (int c, const char *arg)
     case OPTION_AMIGA_VASM_19:
       amiga_vasm_19 = true;
       break;
+    case OPTION_AMIGA_GENAM:
+      amiga_genam = true;
+      /* Fall through.  */
     case OPTION_AMIGA_DEVPAC:
       amiga_devpac = amiga_auto_align = amiga_no_opt = true;
       break;
@@ -11664,6 +11714,7 @@ md_show_usage (FILE *stream)
   fprintf (stream, _("--amiga-opt-size\tcompact constant loads and stack pushes (changes flags)\n"));
   fprintf (stream, _("--amiga-opt-speed\tbuild even constants with MOVEQ and ADD (changes flags)\n"));
   fprintf (stream, _("--amiga-vasm-19\tallow individual OPT switches after --amiga-no-opt\n"));
+  fprintf (stream, _("--amiga-genam\tuse Devpac defaults with GenAm 2.14 encodings and padding\n"));
   fprintf (stream, _("--amiga-devpac\tuse Devpac optimization defaults and OPT O+ behavior\n"));
   fprintf (stream, _("--amiga-org\t\tplace fixed ORG blocks in a zero-based code hunk\n"));
   fprintf (stream, _("--amiga-org-stream\tappend ORG 0 blocks in source order\n"));

@@ -12,6 +12,20 @@ Use `--amiga-include-once` for projects built with vasm's
 path and skips later includes of that file. Missing files still produce
 diagnostics. Repeated INCBIN directives always emit their data.
 
+## GenAm
+
+`--amiga-mot --amiga-genam` selects Devpac defaults with the encoding
+choices observed in GenAm 2.14. These include immediate forms of ADD,
+SUB, AND and OR to data registers, the register order of EXG An,Am,
+integer .S byte suffixes and zero padding at the end of code. Use OPT C-
+for the native -C switch. The AMOS probe in amiga-mot-samples.md compares
+seven outputs with the native assembler.
+
+OPT P+ rejects remaining absolute relocations. Local PC-relative
+references, absolute numbers and resolved label differences remain legal.
+OPT P- permits relocations again. The option applies at the source line
+that creates the reference, including when relaxation delays encoding.
+
 ## Asm-One sources
 
 For names such as `Makros:-Base_Makros.s`, pass

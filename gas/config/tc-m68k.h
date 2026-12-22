@@ -111,7 +111,18 @@ extern struct relax_type md_relax_table[];
 #define TC_GENERIC_RELAX_TABLE md_relax_table
 
 #define TC_FIX_TYPE char
+#ifdef TE_AMIGA
+/* Preserve the issuing instruction's OPT P state across relaxation.  */
+#define AMIGA_FIX_NO_RELOC 2
+#define TC_INIT_FIX_DATA(p) \
+  do { \
+    if ((p)->fx_frag->fr_type == rs_machine_dependent \
+	? (p)->fx_frag->tc_frag_data.no_reloc : amiga_no_reloc) \
+      (p)->tc_fix_data |= AMIGA_FIX_NO_RELOC; \
+  } while (0)
+#else
 #define TC_INIT_FIX_DATA(p)
+#endif
 
 /* We can't do a byte jump to the next instruction, so in that case
    force word mode by faking AIM.  */

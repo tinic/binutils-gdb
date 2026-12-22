@@ -1808,6 +1808,16 @@ mri_comment_end (char *stop, int stopc)
 
   input_line_pointer = stop;
   *stop = stopc;
+#ifdef TE_AMIGA
+  /* A quoted semicolon in an Amiga comment survives the scrubber.
+     It does not introduce another instruction.  */
+  if (amiga_mot && is_whitespace (stopc))
+    {
+      while (*input_line_pointer && *input_line_pointer != '\n')
+	++input_line_pointer;
+      return;
+    }
+#endif
   while (!is_end_of_stmt (*input_line_pointer))
     ++input_line_pointer;
 }
@@ -8114,13 +8124,22 @@ _find_end_of_line (char *s, int mri_string, int insn ATTRIBUTE_UNUSED,
 	    break;
 	  /* A trailing comment can contain unmatched quote marks.  */
 	  if (insn && !inquote && s > start && is_whitespace (*s)
-	      && s[-1] != ',' && s[1] == '*' && is_whitespace (s[2]))
+	      && s[-1] != ','
+	      && ((s[1] == '*' && is_whitespace (s[2]))
+		  || (!amiga_spaces && (s[1] == '"' || s[1] == '\'')
+		      && (s[2] == '\n' || !s[2]))))
 	    {
 	      while (*s && *s != '\n')
 		++s;
 	      break;
 	    }
-	  if (inquote == *s)
+	  /* Match the scrubber's angle-delimited macro arguments.
+	     Apostrophes inside are literal text.  */
+	  if (insn && !inquote && *s == '<' && s > start
+	      && (s[-1] == ',' || is_whitespace (s[-1]))
+	      && s[1 + strcspn (s + 1, ">\n")] == '>')
+	    inquote = '>';
+	  else if (inquote == *s)
 	    inquote = 0;
 	  else if (!inquote && (*s == '\'' || *s == '"'))
 	    inquote = *s;
