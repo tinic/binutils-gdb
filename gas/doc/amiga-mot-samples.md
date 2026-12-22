@@ -1945,3 +1945,19 @@ in another data hunk. LoadSeg subtracts the address of the field at
 offset 8, so the load file retains 4 as the addend. The compact
 HUNK_RELRELOC32 format only represents patch offsets through 65535.
 Use a loader supporting that record. This is not a Kickstart 1.x test.
+
+## VolamOS resident libraries
+
+    python amiga-mot-projects.py volamos-libs AS CHECKOUT OUT --reference PHXASS --volamos VOLAMOS --project-ld LD
+
+At sidick/volamos d7688fac, assemble fixtures/testlib_noauto.s with
+VARIANT set to 0 through 3. Compare GAS --amiga-phxass=default against
+native PhxAss under VolamOS. All four object contents match. With
+--project-ld the two sets of linked images also match the four archived
+libraries after decoding the load files. This test does not install
+or expunge libraries.
+
+The keep variant branches to the following instruction. PhxAss retains
+the explicitly short BRA and widens it to 6000 0002. A two-byte branch
+would have a zero displacement, which signals a word extension. Check
+this separately from vasm and from unsized branches under OPT !.

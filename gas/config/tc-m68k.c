@@ -313,6 +313,9 @@ amiga_keep_word_branch (fragS *frag, offsetT aim)
      A word displacement includes its own extension word.  */
   if (amiga_native_phx && target->relax_marker != frag->relax_marker)
     {
+      /* Explicit .B/.S starts short even on the first pass.  */
+      if (frag->tc_frag_data.absolute.explicit_byte_branch)
+	return false;
       bool total = !amiga_phx_nrqbpsmd && (!amiga_phx_default || amiga_relax_branches);
       if (total && aim < 126)
 	return false;
@@ -320,6 +323,7 @@ amiga_keep_word_branch (fragS *frag, offsetT aim)
       for (fragS *f = frag->fr_next; f && f != target; f = f->fr_next)
 	{
 	  if (f->fr_type == rs_machine_dependent && f->fr_opcode
+	      && !f->tc_frag_data.absolute.explicit_byte_branch
 	      && (f->fr_opcode[0] & 0xf0) == 0x60 && f->fr_next
 	      && f->fr_next->fr_address == f->fr_address + f->fr_fix)
 	    {
@@ -787,6 +791,7 @@ struct m68k_it
   bool fp_operand;
   bool movem_operand;
   bool numeric_branch;
+  bool explicit_byte_branch;
   bool from_movea;
   symbolS *immediate_base;
   symbolS *word_immediate;
@@ -4925,9 +4930,10 @@ m68k_ip (char *instring)
 	      if (amiga_opt_zero && !amiga_no_opt
 		  && (the_ins.opcode[0] & 0xf000) == 0x6000)
 		goto amiga_word_branch;
-	      if (amiga_relax_branches && adds (&opP->disp)
-		  && !subs (&opP->disp))
+	      if ((amiga_relax_branches || amiga_native_phx)
+		  && adds (&opP->disp) && !subs (&opP->disp))
 		{
+		  the_ins.explicit_byte_branch = true;
 		  have_disp = HAVE_LONG_BRANCH (current_architecture);
 		  use_pl = LONG_BRANCH_VIA_COND (current_architecture);
 		  goto var_branch;
@@ -6744,8 +6750,15 @@ md_assemble (char *str)
 	  frag_now->tc_frag_data.absolute.near_reg = amiga_near_reg;
 	  frag_now->tc_frag_data.absolute.no_pc = amiga_no_pc;
 	  frag_now->tc_frag_data.absolute.no_abs_short = amiga_no_abs_short;
+	  /* PhxAss widens a zero byte displacement to a word.  Only
+	     higher optimisation levels remove unsized fall-throughs,
+	     and even those retain an explicit .S or .B.  */
+	  frag_now->tc_frag_data.absolute.explicit_byte_branch
+	    = the_ins.explicit_byte_branch;
 	  frag_now->tc_frag_data.absolute.relax_branches
-	    = (amiga_phx_opt || amiga_relax_branches || (amiga_devpac && !amiga_no_pc)
+	    = amiga_native_phx && (the_ins.opcode[0] & 0xf000) == 0x6000
+	    ? !amiga_phx_default && !the_ins.explicit_byte_branch
+	    : (amiga_phx_opt || amiga_relax_branches || (amiga_devpac && !amiga_no_pc)
 	       || (amiga_mot && amiga_optimize && !amiga_opt_zero
 		   && (amiga_opt_speed || !HAVE_LONG_BRANCH (current_architecture))));
 	}
@@ -8650,6 +8663,10 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		if (l->fr_fix != 0)
 		  break;
 #ifdef TE_AMIGA
+		else if (amiga_mot && l->fr_type == rs_fill
+			 && l->fr_var && l->fr_offset)
+		  /* DS can reserve bytes without a fixed prefix.  */
+		  break;
 	      if (M68K_CAN_REMOVE_BRANCH (fragP) && l == sym_frag
 		  && !fragP->fr_offset)
 		{

@@ -17,6 +17,7 @@ struct amiga_frag_data
       {
 	unsigned char near_reg;
 	bool relax_branches;
+	bool explicit_byte_branch;
 	bool from_jump;
 	bool from_movea;
 	bool no_pc;

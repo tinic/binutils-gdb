@@ -475,6 +475,10 @@ def cases(project, root, cpu):
     if project == "amimsx":
         yield "AmiMSX_Main_v3.1.asm", "68020", []
         return
+    if project == "volamos-libs":
+        for variant in range(4):
+            yield "testlib_noauto.s", "68000", [f"VARIANT={variant}"], "default"
+        return
     if project == "tdw":
         for edition in ("Recovery", "Western-Australia"):
             yield edition + "/Source/TDW1-vasm.asm", "68000", []
@@ -847,6 +851,9 @@ def native_phxass(args, root, source, folder, mode, executable=False, *,
     if args.project == "devpac-phx":
         return cmd + ["out:", args.reference, "FROM", source.name, "TO",
                       "out:reference.o", "NOEXE", "MACHINE", cpu, "INCPATH", "work:", "OPT", "!"]
+    if args.project == "volamos-libs":
+        return cmd + ["work:", args.reference, "FROM", source.name, "TO",
+                      "out:reference.o", "NOEXE", "SET", defines[0] + " "]
     if args.project == "startup":
         options = ["OPT", "!"] if mode == "all" else []
         output = ["out:reference.exe"] if executable else ["out:reference.o", "NOEXE"]
@@ -1493,7 +1500,7 @@ def probe(args, root, case):
                 status = "timeout"
         result[kind] = dict(status=status, ok=status == 0 and obj.is_file()
                             and obj.stat().st_size > 0)
-        if kind == "reference" and args.project_ld and args.project == "knightmare":
+        if kind == "reference" and args.project_ld and args.project in ("knightmare", "volamos-libs"):
             # The project's build uses vlink. Compare the two objects with
             # the same GNU linker so differences are attributable to GAS.
             load = runpy.run_path(str(Path(__file__).with_name("amiga-mot-compare.py")))["load_image"]
@@ -1503,6 +1510,11 @@ def probe(args, root, case):
                 subprocess.run([args.project_ld, "--unique", "-s", "-o", exe,
                                 folder / (tool + ".o")], timeout=15, check=True)
                 images.append(load(exe))
+            if args.project == "volamos-libs":
+                suffix = ("", "_nullret", "_refuse", "_keep")[int(defines[0].split("=")[1])]
+                if images[0] != load(root / (source.stem + suffix)):
+                    raise ValueError(f"{key} differs from archived library")
+                print(key, "archived library matched")
             if images[0] != images[1]:
                 raise ValueError(f"{key} GNU ld load images differ")
             print(key, "GNU ld load images matched")
@@ -1721,7 +1733,7 @@ def stage_haujobb(args, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
+    subdir = {"volamos-libs": "fixtures", "ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
               "sample": ".", "hagen": "Sources", "hagen-compat": "Sources", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
@@ -1769,13 +1781,13 @@ def main():
                    help="additional project include root (repeatable)")
     p.add_argument("--locale", type=Path, help="identify FlexCat output directory")
     args = p.parse_args()
-    if args.project in ("startup", "adoom-phx", "ahi", "devpac-phx") and not args.volamos:
+    if args.project in ("volamos-libs", "startup", "adoom-phx", "ahi", "devpac-phx") and not args.volamos:
         p.error(f"{args.project} requires --volamos")
-    if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi", "devpac-phx") or not args.reference):
-        p.error("--volamos requires agaos, ahi, adoom-phx, devpac-phx or startup and --reference pointing at native PhxAss")
+    if args.volamos and (args.project not in ("volamos-libs", "agaos", "startup", "adoom-phx", "ahi", "devpac-phx") or not args.reference):
+        p.error("--volamos requires volamos-libs, agaos, ahi, adoom-phx, devpac-phx or startup and --reference pointing at native PhxAss")
     if args.project == "devpac-context" and not args.extra_include:
         p.error("devpac-context requires --extra-include with devices/ahi.i")
-    if args.project not in ("tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -1786,10 +1798,10 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+        if (args.project not in ("volamos-libs", "tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
-                or not args.reference or args.volamos):
-            p.error("--project-ld requires tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+                or not args.reference or (args.volamos and args.project != "volamos-libs")):
+            p.error("--project-ld requires volamos-libs with PhxAss or tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
