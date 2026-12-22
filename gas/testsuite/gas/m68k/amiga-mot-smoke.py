@@ -384,6 +384,9 @@ size equ *-hdr""", ["--amiga-opt-speed"], ["50805181 06420010 54834e75"]),
          " einline\n bra.s .x\n einline\n bra.s .x", [], ["4e714e71 4e7160fc 60f860f4"]),
         (" rept 2\n inline\n bra.s .end\n nop\n.end: rts\n einline\n endr",
          [], ["60024e71 4e756002 4e714e75"]),
+        ("_CHIP set 10\n_CHIP set _CHIP+size\n dc.l _CHIP\n"
+         "_CHIP set _CHIP+size\n dc.l _CHIP\n_CHIP set _CHIP+2\n"
+         " dc.l _CHIP\nsize equ 4", [], ["0000000e 00000012 00000014"]),
         (" addq.l #finish-begin,a1\n subq.w #finish-begin,4(a2)\n"
          " lsr.b #finish-begin,d3\nbegin: dc.l 0\nfinish: rts", [],
          ["5889596a 0004e80b 00000000 4e75"]),

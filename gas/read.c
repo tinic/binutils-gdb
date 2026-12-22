@@ -4087,8 +4087,12 @@ assign_symbol (char *name, int mode)
 	{
 #ifdef TE_AMIGA
 	  /* In a SET update the right side must see the previous value,
-	     including when it still depends on a forward difference.  */
-	  if (amiga_mot && mode == 0 && S_GET_SEGMENT (symbolP) == expr_section)
+	     including when it still depends on a forward difference.
+	     A single undefined symbol plus a constant is stored in the
+	     undefined section, even after the SET has been assigned.  */
+	  if (amiga_mot && mode == 0
+	      && (S_GET_SEGMENT (symbolP) == expr_section
+		  || S_GET_SEGMENT (symbolP) == undefined_section))
 	    {
 	      pseudo_set_internal (symbolP, true);
 	      return;
