@@ -946,9 +946,9 @@ amiga_numeric_line (void)
   sb_new (&out);
   char *start = line;
   for (char *p = line; p + 1 < end; ++p)
-    if (*p == '\\' && p[1] == '.')
+    if (*p == '\\' && (p[1] == '.' || p[1] == '+' || p[1] == '-'))
       {
-	const char *arg = amiga_current_argument ();
+	const char *arg = amiga_current_argument (p[1]);
 	if (!arg)
 	  continue;
 	sb_add_buffer (&out, start, p - start);
@@ -956,7 +956,7 @@ amiga_numeric_line (void)
 	start = p + 2;
 	++p;
       }
-    else if (*p == '\\' && p[1] == '<')
+    else if (*p == '\\' && p[1] == '<' && !amiga_ignoring_input ())
       {
 	char *name = p + 2;
 	bool hex = *name == '$';
@@ -1082,7 +1082,7 @@ read_a_source_file (const char *name)
 	    {
 	      symbol_set_value_now (&dot_symbol);
 #ifdef TE_AMIGA
-	      if (amiga_mot && macro_nest && !amiga_ignoring_input ())
+	      if (amiga_mot && macro_nest)
 		amiga_numeric_line ();
 #endif
 #ifdef md_start_line_hook
@@ -3959,6 +3959,10 @@ do_repeat (size_t count, const char *start, const char *end,
   bool expand_plus = expander && !*expander && strstr (one.ptr, "\\+");
 #ifdef TE_AMIGA
   bool indexed = amiga_mot && !strcasecmp (start, "REPT") && one.len;
+  /* Inside a Motorola macro, \+ selects an argument as each repeated
+     statement is read.  Outside a macro it remains a repeat index.  */
+  if (indexed && expand_plus && amiga_current_argument ('.') != NULL)
+    expand_plus = false;
 #else
   const bool indexed = false;
 #endif

@@ -858,11 +858,15 @@ struct amiga_call
 static struct amiga_call *amiga_calls;
 
 const char *
-amiga_current_argument (void)
+amiga_current_argument (char selector)
 {
   if (!amiga_calls || !amiga_calls->args)
     return NULL;
-  valueT index = S_GET_VALUE (symbol_find ("CARG"));
+  symbolS *cursor = symbol_find ("CARG");
+  valueT index = S_GET_VALUE (cursor);
+  /* Post-increment and post-decrement also step past empty arguments.  */
+  if (selector != '.')
+    S_SET_VALUE (cursor, selector == '+' ? index + 1 : index - 1);
   if (!index || index > amiga_calls->count || !amiga_calls->args[index - 1])
     return "";
   return amiga_calls->args[index - 1];
@@ -956,6 +960,28 @@ macro_expand_body (sb *in, sb *out, formal_entry *formals,
 #endif
 	      sb_add_string (out, buffer);
 	    }
+#ifdef TE_AMIGA
+	  else if (amiga_mot && macro && src < in->len
+		   && (in->ptr[src] == '.' || in->ptr[src] == '+'
+		       || in->ptr[src] == '-'))
+	    {
+	      struct amiga_call *call = amiga_calls;
+	      /* Save the arguments for line-by-line substitution.  */
+	      if (!call->args)
+		{
+		  for (formal_entry *f = formals; f; f = f->next)
+		    if (f->index >= 0 && (size_t) f->index >= call->count)
+		      call->count = f->index + 1;
+		  call->args = XCNEWVEC (char *, call->count + 1);
+		  for (formal_entry *f = formals; f; f = f->next)
+		    if (f->index >= 0)
+		      call->args[f->index] = xstrdup (sb_terminate
+			(f->actual.len ? &f->actual : &f->def));
+		}
+	      sb_add_char (out, '\\');
+	      sb_add_char (out, in->ptr[src++]);
+	    }
+#endif
 	  else if (src < in->len && in->ptr[src] == '+')
 	    {
 	      /* Sub in the current macro invocation number.  */
@@ -974,23 +1000,6 @@ macro_expand_body (sb *in, sb *out, formal_entry *formals,
 	      src++;
 	    }
 #ifdef TE_AMIGA
-	  else if (amiga_mot && macro && src < in->len && in->ptr[src] == '.')
-	    {
-	      struct amiga_call *call = amiga_calls;
-	      if (!call->args)
-		{
-		  for (formal_entry *f = formals; f; f = f->next)
-		    if (f->index >= 0 && (size_t) f->index >= call->count)
-		      call->count = f->index + 1;
-		  call->args = XCNEWVEC (char *, call->count + 1);
-		  for (formal_entry *f = formals; f; f = f->next)
-		    if (f->index >= 0)
-		      call->args[f->index] = xstrdup (sb_terminate
-			(f->actual.len ? &f->actual : &f->def));
-		}
-	      sb_add_string (out, "\\.");
-	      ++src;
-	    }
 	  else if (amiga_mot && src + 7 <= in->len
 		   && !memcmp (in->ptr + src, "<REPTN>", 7))
 	    {

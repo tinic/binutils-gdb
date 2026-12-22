@@ -92,7 +92,7 @@ extern struct amiga_origin *amiga_low_origins;
 extern void amiga_mot_finish (void);
 #define md_finish amiga_mot_finish
 extern void amiga_macro_end (void);
-extern const char *amiga_current_argument (void);
+extern const char *amiga_current_argument (char);
 #define md_macro_end amiga_macro_end
 extern int amiga_escape_char (int);
 extern bool amiga_opt_speed, amiga_case_macros;

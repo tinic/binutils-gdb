@@ -226,6 +226,20 @@ A macro can inspect the size suffix through `\0`. The default profile
 preserves explicit case and supplies a lowercase w when omitted.
 GenAm mode supplies uppercase W for an omitted suffix. Native PhxAss
 mode supplies uppercase W and folds explicit single letters to uppercase.
+Inside Motorola macros, `CARG` starts at one. `\.` reads the current
+argument, `\+` reads it and advances, and `\-` reads it and steps back.
+A nested macro restores its caller's cursor. A selector inside REPT
+is evaluated on each iteration. Outside a macro, `\+` inside REPT
+retains its zero-based iteration number. Selection precedes conditional
+assembly, so a skipped statement can still change the cursor.
+A leading empty argument remains an open difference. Some vasm 2.0f
+probes with a leading comma exhausted memory or failed to terminate,
+so the comparison suite uses nonempty first arguments.
+
+`CARGS [#offset,]name[.size],...` defines stack offsets independently
+of CARG. The first offset defaults to four. Byte, word and unsized
+arguments occupy two bytes, and long arguments occupy four.
+
 EVEN takes precedence over an identically named fallback macro.
 In speed mode an instruction following an odd byte in the current
 fragment is aligned to an even address. A label on the instruction

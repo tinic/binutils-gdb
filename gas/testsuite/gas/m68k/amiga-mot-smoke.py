@@ -454,6 +454,14 @@ size equ *-hdr""", ["--amiga-opt-speed"], ["50805181 06420010 54834e75"]),
          " fmove.x #$1,fp0", ["--amiga-no-opt"],
          ["f23c4800 3fff0000 80000000 00000000", "f23c5400 40450000 00000000 f23c5022",
           "0001f23c 48000000 00000000 00000000", "0030 0001"]),
+        ("pick macro\n dc.b CARG\n dc.b \\+\n dc.b \\.\n dc.b \\-\n dc.b \\.\n"
+         " endm\n pick 10,20,30", [], ["010a1414 0a000000"]),
+        ("pick macro\n rept 3\n dc.b \\+\n endr\n dc.b CARG\n endm\n"
+         " pick 10,20,30,40", [], ["0a141e04"]),
+        ("pick macro\n dc.b \\+,\\+,\\-,\\.,CARG\n ifeq 1\n dc.b \\+\n endc\n"
+         " dc.b CARG\n endm\n pick 10,20,30,40", [], ["0a141e14 02034e71"]),
+        ("inner macro\n dc.b \\+,CARG\n endm\nouter macro\n dc.b \\+\n inner 9\n"
+         " dc.b \\-,CARG,\\.\n endm\n outer 11,22", [], ["0b090216 010b4e71"]),
         ("inner macro\n dc.b CARG,\\.\nCARG set 2\n dc.b \\.\n endm\n"
          "outer macro\nCARG set 4\n rept 4\n ifnb \\.\n dc.b \\.\n endc\n"
          "CARG set CARG-1\n endr\nCARG set 2\n inner 5,6\n dc.b CARG,\\.\n endm\n"
