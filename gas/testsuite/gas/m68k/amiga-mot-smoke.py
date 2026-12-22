@@ -154,6 +154,24 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (""" machine 68000
+ movem.l d2-d7/a2-a4,-(sp)
+ dw _MOVEMREGS
+ movem.l (sp)+,_MOVEMREGS
+ movem.l d0-d1,-(sp)
+ movem.w (a4)+,d0-d1
+ move.b #$ff,(a0)
+ machine 68020
+ movem.l d0-d1,-(sp)
+ opt o1-
+ bra.w next
+ nop
+next: opt o1+
+ bra.w done
+ nop
+done: rts""", ["--amiga-opt-size", "--amiga-opt-st", "--amiga-opt-movem"],
+         ["48e73f38 1cfc4cdf 1cfc48e7 c000301c",
+          "321c50d0 2f012f00 60000004 4e716002", "4e714e75"]),
         ("pc.msg: db '\\',0\nccr.msg: dw $1234\n dl ccr.msg-pc.msg\n"
          " dx.b 2\n dx.w 1\n dx.l 1\n dw $1122\n lea (pc.msg-ccr.msg,a6),a0",
          [], ["5c001234 00000002 00000000 00000000", "112241ee fffe4e71"]),
@@ -330,6 +348,28 @@ field equ 16
         run(args.assembler, "--amiga-mot", "-l", "-m68020", *flags, "-o", obj, forward)
         dump = run(args.objdump, "-sr", obj)
         assert all(chunk in dump for chunk in chunks), (source, dump)
+    forward.write_text(""" jmp next
+
+next: move.l #last-first,d0
+ cmp.w #zero,d4
+ cmp.w #five,d4
+ rts
+first: dc.w 0
+ rept 199
+ dc.w 0
+ endr
+last:
+zero equ 0
+five equ 5
+""")
+    # HUNK_UNIT embeds the output path, so reuse it for a byte comparison.
+    objects = []
+    for flags in ([], ["-al=" + str(d / "test.lst")]):
+        run(args.assembler, "--amiga-mot", "--amiga-opt-size", "--amiga-phx-branches",
+            "-m68000", *flags, "-o", obj, forward)
+        objects.append(obj.read_bytes())
+    assert "7064e548 4a44b87c 00054e75" in run(args.objdump, "-s", obj)
+    assert objects[0] == objects[1]
     forward.write_text(" data_c\n dc.l 1\n data\n dc.l 2\n text\n rts\n")
     run(args.assembler, "--amiga-mot", "-o", obj, forward)
     headers = run(args.objdump, "-h", obj)
@@ -1112,7 +1152,8 @@ other:
         invalid = d / "invalid.s"
         invalid.write_text(bad + "\n")
         run(args.assembler, "--amiga-mot", "-o", obj, invalid, expected=1)
-    for flags in (["--amiga-opt-size"], ["--amiga-opt-clr"],
+    for flags in (["--amiga-opt-st"], ["--amiga-opt-movem"],
+                  ["--amiga-opt-size"], ["--amiga-opt-clr"],
                   ["--amiga-vasm-16"], ["--amiga-sdreg=5"], ["--amiga-mot", "--amiga-sdreg=8"]):
         run(args.assembler, *flags, "-o", obj, source, expected=1)
     for cpu in ("68000", "68030", "68060"):

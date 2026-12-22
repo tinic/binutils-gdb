@@ -70,7 +70,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [shred/identify](https://github.com/shred/identify/tree/0034863b9caae30f65406762ab5d8cb47eea5331) | 17 | 23 | [build](https://github.com/shred/identify/blob/0034863b9caae30f65406762ab5d8cb47eea5331/makefile) | -esc -sc with _MAKE_68020 variant | 25/25 match with generated headers |
 | [uhef/amiga-assembly-crashcourse](https://github.com/uhef/amiga-assembly-crashcourse/tree/4493056a59bf6f3b240e27cd60ca783455abe562) | 1 | 0 | [build](https://github.com/uhef/amiga-assembly-crashcourse/blob/4493056a59bf6f3b240e27cd60ca783455abe562/build.sh) | Single-file -kick1hunks, DATA_C | 1 / 1 / 1 |
 | [vilcans/amiga-startup](https://github.com/vilcans/amiga-startup/tree/089f9502d46fb628ee24ce9820fa494cb28200f0) | 5 | 0 | [build](https://github.com/vilcans/amiga-startup/blob/089f9502d46fb628ee24ce9820fa494cb28200f0/Makefile) | Startup code with -showopt | 2 / 2 / 5 |
-| [wepl/hrtmon](https://github.com/wepl/hrtmon/tree/3af8d5105f1e01ecc7961475568826e564995068) | 16 | 0 | [build](https://github.com/wepl/hrtmon/blob/3af8d5105f1e01ecc7961475568826e564995068/Makefile) | basm and vasm alternatives | pending |
+| [wepl/hrtmon](https://github.com/wepl/hrtmon/tree/3af8d5105f1e01ecc7961475568826e564995068) | 16 | 0 | [build](https://github.com/wepl/hrtmon/blob/3af8d5105f1e01ecc7961475568826e564995068/Makefile) | basm and vasm alternatives | 3/3 objects match without -wfail |
 | [wepl/ReSource](https://github.com/wepl/ReSource/tree/86f02653c4079f8e38261cef205d459f186a121b) | 1 | 0 | [build](https://github.com/wepl/ReSource/blob/86f02653c4079f8e38261cef205d459f186a121b/Makefile) | Single source with basm and vasm alternatives | 1/1 object matches without -wfail |
 | [wepl/winstalls](https://github.com/wepl/winstalls/tree/e94516aff19350f2100530118da307141c286d95) | 86 | 63 | [build](https://github.com/wepl/winstalls/blob/e94516aff19350f2100530118da307141c286d95/Makefile) | Slave build rules, per-directory includes | pending |
 
@@ -213,6 +213,30 @@ and libimagequant 2.18.0. The remaining 13 probes require additional
 assets including resized images and generated tile maps. The runner
 does not invoke host build scripts. Reference options include -esc.
 GAS uses --amiga-esc and --amiga-opt-speed.
+
+### HRTmon
+
+```sh
+python "$probe" hrtmon "$AS" "$HRTMON" "$OUT/hrtmon" \
+  --reference "$VASM" --ndk "$DEVPAC/Include"
+```
+
+Use the DevPac headers pinned below. The newer exec/execbase.i in the
+toolchain defines the same 68060 flag as the monitor. The probe stages
+a private copy with the same fixed date as ReSource and defines __VASM
+for GAS so the source selects MC68030 and the OPT O1 macros. It compares
+assembler.s, HRTboot.s and src/HRTmonV2.s as objects. Their section bytes
+and relocations match, including 200868 bytes and 1995 relocations in the
+monitor alone. The Makefile requests an executable for the monitor and
+uses -wfail. vasm 2.0f warns about labels including pack, code and data.
+The comparison allows those warnings and excludes the C loader and GUI.
+
+The optional --amiga-opt-st substitution leaves condition codes intact
+where MOVE would set them. The --amiga-opt-movem switch permits short
+transfers to use individual moves. This can change flags and MOVEM.W
+sign extension when loading data registers. Enable these only for code
+expecting those assembler options. _MOVEMREGS holds the last integer
+register mask in logical order, even for predecrement stores.
 
 ### ReSource
 

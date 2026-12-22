@@ -103,6 +103,10 @@ def alpine_cases(root):
 
 
 def cases(project, root, cpu):
+    if project == "hrtmon":
+        for name in ("assembler.s", "HRTboot.s", "src/HRTmonV2.s"):
+            yield name, "68000", []
+        return
     if project == "resource":
         yield "ReSource.asm", "68000", []
         return
@@ -301,6 +305,8 @@ def probe(args, root, case):
     if args.project == "rocklobster":
         cwd = root / "build"
         includes = [args.ndk, root / "includes"]
+    if args.project == "hrtmon":
+        includes = [args.ndk]
     if args.project == "resource":
         source = folder / "ReSource.asm"
         shutil.copyfile(root / source.name, source)
@@ -314,6 +320,10 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project == "hrtmon":
+                cmd.extend(["--defsym", "__VASM=1", "--amiga-opt-st",
+                            "--amiga-opt-movem", "--amiga-opt-size",
+                            "--amiga-opt-clr", "--amiga-phx-branches"])
             if args.project == "resource":
                 cmd.extend(["--amiga-opt-size", "--amiga-opt-clr",
                             "--amiga-phx-branches", "--disp-size-default-32"])
@@ -371,6 +381,10 @@ def probe(args, root, case):
                 cmd.extend(["-nowarn=62", "-kick1hunks", "-allmp"])
                 if cpu == "68010":
                     cmd.append("-no-opt")
+            elif args.project == "hrtmon":
+                cmd.extend(["-ignore-mult-inc", "-nosym", "-opt-allbra", "-opt-clr",
+                            "-opt-lsl", "-opt-movem", "-opt-nmoveq", "-opt-pea",
+                            "-opt-size", "-opt-st"])
             elif args.project == "resource":
                 cmd.extend(["-ldots", "-nosym", "-opt-clr", "-opt-lsl",
                             "-opt-nmoveq", "-opt-pea", "-opt-size", "-opt-allbra"])
@@ -498,7 +512,7 @@ def main():
               "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
               "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
               "playsid": ".", "t7d": "framework", "t7d-examples": ".",
-              "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo", "resource": "."}
+              "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo", "resource": ".", "hrtmon": "."}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
     p.add_argument("--objdump", type=Path, help="extract flat binaries with --objcopy")
@@ -532,6 +546,13 @@ def main():
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()
+    if args.project == "hrtmon":
+        stage = args.out / "stage"
+        if stage.is_relative_to(root):
+            p.error("stage outside the source tree")
+        shutil.copytree(root, stage, ignore=shutil.ignore_patterns(".git", ".date"))
+        (stage / ".date").write_bytes(b"(21.12.2026)")
+        root = stage
     if args.project == "t7d-demos":
         stage = args.out / "stage"
         if stage.is_relative_to(root):

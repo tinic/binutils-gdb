@@ -46,9 +46,11 @@ static bool amiga_optimize = true;
 static bool amiga_opt_zero;
 static bool amiga_no_opt;
 static bool amiga_no_moveq;
+static bool amiga_no_branch_opt;
+static symbolS *amiga_movem_regs;
 static bool amiga_vasm_16;
 static bool amiga_opt_size;
-static bool amiga_opt_clr;
+static bool amiga_opt_clr, amiga_opt_movem, amiga_opt_st;
 static bool amiga_kick1_hunks;
 bool amiga_spaces;
 bool amiga_phx_opt, amiga_native_phx;
@@ -605,6 +607,7 @@ struct m68k_it
   bool source_disp;
   bool raw_fp_immediate;
   bool control_operand;
+  bool movem_operand;
   symbolS *immediate_base;
   symbolS *word_immediate;
 #endif
@@ -1759,6 +1762,9 @@ static void
 amiga_phx_encoding (unsigned op)
 {
   unsigned reg = (op >> 9) & 7;
+  bool push = (op & ~0x40) == 0x48a7;
+  bool pop = (op & ~0x40) == 0x4c9f
+    || (amiga_opt_movem && (op & ~0x47) == 0x4c98);
 
   if (amiga_phx_default && (op & 0xff38) != 0xe300)
     return;
@@ -1776,8 +1782,10 @@ amiga_phx_encoding (unsigned op)
 	}
     }
   else if (!amiga_phx_opt
+	   && !(amiga_opt_movem && (push || pop))
 	   && !(amiga_opt_size && op == 0x2f3c)
 	   && !(amiga_opt_speed && (op & 0xff38) == 0xe300)
+	   && !(amiga_opt_size && (op & 0xff38) == 0xe308)
 	   && (op != 0x4cdf || the_ins.numo != 2 || (the_ins.opcode[1] & 0xff)))
     return;
   else if (op == 0x2f3c && the_ins.numo == 3
@@ -1796,9 +1804,10 @@ amiga_phx_encoding (unsigned op)
       /* ASL or LSL by one becomes ADD Dn,Dn.  */
       the_ins.opcode[0] = 0xd000 | ((op & 7) << 9) | (op & 0xc7);
     }
-  else if ((op == 0x48e7 || op == 0x4cdf) && the_ins.numo == 2)
+  else if ((push || pop) && (amiga_opt_movem || (op & 0x40))
+	   && the_ins.numo == 2)
     {
-      /* Single and paired MOVEM.L stack transfers.  The predecrement
+      /* Single and paired MOVEM stack transfers.  The predecrement
 	 mask is reversed.  Never split transfers involving SP itself.  */
       unsigned int mask = (unsigned short) the_ins.opcode[1];
       unsigned int count = 0;
@@ -1806,12 +1815,16 @@ amiga_phx_encoding (unsigned op)
       for (unsigned int i = 0; i < 16; ++i)
 	if (mask & (1u << i))
 	  {
-	    unsigned int r = op == 0x48e7 ? 15 - i : i;
-	    if (r == 15 || count == 2)
+	    unsigned int r = push ? 15 - i : i;
+	    if (r == (push ? 15 : 8 + (op & 7)) || count == 2)
 	      return;
-	    words[count++] = (op == 0x48e7 ? 0x2f00 | r
-			      : 0x201f | ((r & 7) << 9) | ((r & 8) << 3));
+	    unsigned word = (push ? 0x2f00 | r
+			     : 0x2018 | (op & 7) | ((r & 7) << 9) | ((r & 8) << 3));
+	    words[count++] = word | ((op & 0x40) ? 0 : 0x1000);
 	  }
+      if (amiga_opt_movem && push && count == 2
+	  && !(current_architecture & m68020up))
+	return;
       if (count == 1 || (count == 2 && !amiga_native_phx && !amiga_vasm_16))
 	{
 	  the_ins.numo = count;
@@ -1888,8 +1901,11 @@ amiga_select_encoding (const char *mnemonic)
       && the_ins.reloc[0].exp.X_op == O_symbol
       && !the_ins.reloc[0].exp.X_add_number && !the_ins.reloc[0].baserel
       && !S_IS_DEFINED (the_ins.reloc[0].exp.X_add_symbol)
-      && !strncasecmp (mnemonic, "cmpi", 4))
+      && (!strncasecmp (mnemonic, "cmpi", 4)
+	  || (amiga_opt_size && !strncasecmp (mnemonic, "cmp", 3))))
     {
+      if (TOLOWER (mnemonic[3]) != 'i')
+	the_ins.opcode[0] = 0xb03c | ((op & 7) << 9) | (op & 0xc0);
       the_ins.immediate_base = NULL;
       the_ins.nrel = 0;
       the_ins.numo = 1;
@@ -1986,6 +2002,13 @@ amiga_select_encoding (const char *mnemonic)
     }
   if (the_ins.nrel)
     return;
+  if (amiga_opt_size && (op & 0xf1ff) == 0x41f8
+      && the_ins.numo == 2 && !the_ins.opcode[1])
+    {
+      the_ins.opcode[0] = 0x91c8 | (reg << 9) | reg;
+      the_ins.numo = 1;
+      return;
+    }
   /* A zero displacement is redundant and LEA preserves the CCR.  */
   if ((op & 0xf1f8) == 0x41e8 && the_ins.numo == 2 && !the_ins.opcode[1])
     {
@@ -2212,6 +2235,7 @@ m68k_ip (char *instring)
     }
 
 #ifdef TE_AMIGA
+  the_ins.movem_operand = amiga_mot && !strncasecmp (instring, "movem", 5);
   the_ins.control_operand = (amiga_mot
 			     && (!strncasecmp (instring, "movec", 5)
 				 || !strncasecmp (instring, "pmove", 5)));
@@ -2257,6 +2281,20 @@ m68k_ip (char *instring)
       the_ins.operands[0].disp.exp.X_op = O_constant;
       the_ins.operands[0].disp.exp.X_add_number = 1;
       opsfound = 2;
+    }
+  if (amiga_opt_st && amiga_optimize && opsfound == 2 && pdot
+      && pdot - instring == 4 && !strncasecmp (instring, "move.b", 6)
+      && the_ins.operands[0].mode == IMMED
+      && the_ins.operands[0].disp.exp.X_op == O_constant
+      && (the_ins.operands[0].disp.exp.X_add_number == 255
+	  || the_ins.operands[0].disp.exp.X_add_number == -1)
+      && (the_ins.operands[1].mode == DREG
+	  || (the_ins.operands[1].mode >= AINDR && the_ins.operands[1].mode <= PRE)
+	  || the_ins.operands[1].mode == ABSL))
+    {
+      opcode = str_hash_find (op_hash, "st");
+      the_ins.operands[0] = the_ins.operands[1];
+      opsfound = 1;
     }
   /* CLR reads the destination before writing on the 68000.  On
      010 and later use the usual CLR encoder so destination fixups
@@ -3282,6 +3320,11 @@ m68k_ip (char *instring)
 
       /* This switch is a doozy.
 	 Watch the first step; it's a big one! */
+#ifdef TE_AMIGA
+      /* Save the logical register order before reversing a predecrement mask.  */
+      if (amiga_movem_regs && (*s == 'l' || *s == 'L') && s[1] == 'w')
+	S_SET_VALUE (amiga_movem_regs, opP->mask);
+#endif
       switch (s[0])
 	{
 
@@ -3489,6 +3532,7 @@ m68k_ip (char *instring)
 		      || (opP == the_ins.operands
 			  && ((the_ins.opcode[0] >= 0x1000
 			       && the_ins.opcode[0] < 0x4000)
+			      || (the_ins.opcode[0] & 0xf100) == 0xb000
 			      || (the_ins.opcode[0] & 0xff80) == 0x4e80
 			      || (the_ins.opcode[0] & 0xff00) == 0x4a00
 			      || (the_ins.opcode[0] & 0xff00) == 0x4200
@@ -4131,7 +4175,7 @@ m68k_ip (char *instring)
 
 	      var_branch:
 #ifdef TE_AMIGA
-	      if (amiga_opt_zero && adds (&opP->disp)
+	      if ((amiga_opt_zero || amiga_no_branch_opt) && adds (&opP->disp)
 		  && (the_ins.opcode[0] & 0xf000) == 0x6000)
 		{
 		  add_fix ('w', &opP->disp, 1, 0, opP->disp.baserel);
@@ -4994,7 +5038,13 @@ crack_operand (char *str, struct m68k_op *opP)
   c = *str;
   *str = '\0';
 #ifdef TE_AMIGA
-  if (the_ins.control_operand && !strcasecmp (beg_str, "tc"))
+  if (the_ins.movem_operand && amiga_movem_regs
+      && !strcmp (beg_str, "_MOVEMREGS"))
+    {
+      opP->mode = REGLST;
+      opP->mask = S_GET_VALUE (amiga_movem_regs);
+    }
+  else if (the_ins.control_operand && !strcasecmp (beg_str, "tc"))
     {
       opP->mode = CONTROL;
       opP->reg = TC;
@@ -5783,13 +5833,15 @@ md_begin (void)
     {
       if (!amiga_mot)
 	as_fatal (_("--amiga-no-opt requires --amiga-mot"));
-      if (amiga_phx_opt || amiga_opt_speed || amiga_opt_clr || amiga_relax_branches)
+      if (amiga_phx_opt || amiga_opt_speed || amiga_opt_clr || amiga_relax_branches
+	  || amiga_opt_movem || amiga_opt_st)
 	as_fatal (_("--amiga-no-opt conflicts with optimization options"));
       amiga_opt_zero = true;
       amiga_optimize = false;
       m68k_quick = 0;
     }
-  if ((amiga_small_code || amiga_opt_speed || amiga_opt_clr) && !amiga_mot)
+  if ((amiga_small_code || amiga_opt_speed || amiga_opt_clr
+       || amiga_opt_movem || amiga_opt_st) && !amiga_mot)
     as_fatal (_("Amiga optimization options require --amiga-mot"));
   if (amiga_esc && !amiga_mot)
     as_fatal (_("--amiga-esc requires --amiga-mot"));
@@ -5809,6 +5861,12 @@ md_begin (void)
       amiga_fo_symbol = symbol_create ("__FO", absolute_section,
 				       &zero_address_frag, 0);
       symbol_table_insert (amiga_fo_symbol);
+    }
+  if (amiga_mot && !symbol_find ("_MOVEMREGS"))
+    {
+      amiga_movem_regs = symbol_create ("_MOVEMREGS", absolute_section,
+				       &zero_address_frag, 0);
+      symbol_table_insert (amiga_movem_regs);
     }
   if (amiga_mot && !symbol_find ("__RS"))
     {
@@ -6782,11 +6840,15 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	bool movea = (fragP->fr_opcode[1] & 0x40) != 0;
 	symbolS *base = fragP->tc_frag_data.displacement.subtract;
 	symbolS *target = fragP->fr_symbol;
-	if ((unsigned char) fragP->fr_opcode[0] == 0x0c)
+	bool cmp = (fragP->fr_opcode[0] & 0xf0) == 0xb0;
+	if (cmp || (unsigned char) fragP->fr_opcode[0] == 0x0c)
 	  {
 	    if (S_GET_SEGMENT (target) == absolute_section
 		&& !S_IS_WEAK (target) && !S_GET_VALUE (target))
 	      {
+		if (cmp)
+		  fragP->fr_opcode[1] = ((fragP->fr_opcode[1] & 0xc0)
+					 | ((fragP->fr_opcode[0] >> 1) & 7));
 		fragP->fr_opcode[0] = 0x4a;
 		frag_wane (fragP);
 		return 0;
@@ -6795,13 +6857,15 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	      ? TAB (AMIGA_IMM, LONG) : TAB (AMIGA_IMM, SHORT);
 	    break;
 	  }
+	offsetT adjustment = 0;
 	int budget = 32;
 	if (!adda && !movea && !amiga_native_phx
-	    && (base ? (symbol_get_frag (target) == symbol_get_frag (base)
-			&& amiga_distance_fits (target, base, 65535))
+	    && (base ? (amiga_distance_fits (target, base, 65535)
+			&& frag_offset_fixed_p (symbol_get_frag (base),
+						symbol_get_frag (target), &adjustment))
 		     : amiga_fixed_arithmetic (target, &budget)))
 	  {
-	    valueT v = (resolve_symbol_value (target) + fragP->fr_offset
+	    valueT v = (resolve_symbol_value (target) + fragP->fr_offset + adjustment
 			- (base ? S_GET_VALUE (base) : 0));
 	    unsigned reg = (fragP->fr_opcode[0] >> 1) & 7;
 	    unsigned byte;
@@ -7012,7 +7076,11 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		  /* A branch directly to the next label has no effect.
 		     Across an alignment fragment, leave the branch short
 		     and let the final displacement decide.  */
-		  if (fragP->fr_next == sym_frag && fragP->fr_fix >= 2
+		  /* Empty listing fragments add no bytes.  */
+		  for (l = fragP->fr_next; l != sym_frag; l = l->fr_next)
+		    if (l->fr_type != rs_fill || (l->fr_var && l->fr_offset))
+		      break;
+		  if (l == sym_frag && fragP->fr_fix >= 2
 		      && fragP->fr_opcode == fragP->fr_literal + fragP->fr_fix - 2)
 		    {
 		      fragP->fr_fix -= 2;
@@ -8035,6 +8103,14 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
       c = get_symbol_name (&s);
 
 #ifdef TE_AMIGA
+      if (amiga_mot && !strcasecmp (s, "o1") && (c == '+' || c == '-'))
+	{
+	  restore_line_pointer (c);
+	  ++input_line_pointer;
+	  amiga_no_branch_opt = c == '-';
+	  amiga_relax_branches = c == '+';
+	  continue;
+	}
       if (amiga_mot && !strcasecmp (s, "o4") && (c == '+' || c == '-'))
 	{
 	  restore_line_pointer (c);
@@ -8047,7 +8123,7 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 	  restore_line_pointer (c);
 	  ++input_line_pointer;
 	  amiga_relax_branches = c == '+';
-	  amiga_no_moveq = false;
+	  amiga_no_moveq = amiga_no_branch_opt = false;
 	  if (c == '-' && !amiga_phx_opt && !amiga_native_phx)
 	    {
 	      /* OPT O- preserves explicitly sized branches, unlike OPT 0.  */
@@ -9743,6 +9819,10 @@ const struct option md_longopts[] = {
   {"amiga-mot", no_argument, NULL, OPTION_AMIGA_MOT},
 #define OPTION_AMIGA_SDREG (OPTION_MD_BASE + 9)
   {"amiga-sdreg", required_argument, NULL, OPTION_AMIGA_SDREG},
+#define OPTION_AMIGA_OPT_MOVEM (OPTION_MD_BASE + 23)
+  {"amiga-opt-movem", no_argument, NULL, OPTION_AMIGA_OPT_MOVEM},
+#define OPTION_AMIGA_OPT_ST (OPTION_MD_BASE + 24)
+  {"amiga-opt-st", no_argument, NULL, OPTION_AMIGA_OPT_ST},
 #define OPTION_AMIGA_OPT_CLR (OPTION_MD_BASE + 22)
   {"amiga-opt-clr", no_argument, NULL, OPTION_AMIGA_OPT_CLR},
 #define OPTION_AMIGA_OPT_SIZE (OPTION_MD_BASE + 21)
@@ -9813,6 +9893,12 @@ md_parse_option (int c, const char *arg)
       break;
     case OPTION_AMIGA_SMALL_CODE:
       amiga_small_code = true;
+      break;
+    case OPTION_AMIGA_OPT_ST:
+      amiga_opt_st = true;
+      break;
+    case OPTION_AMIGA_OPT_MOVEM:
+      amiga_opt_movem = true;
       break;
     case OPTION_AMIGA_OPT_CLR:
       amiga_opt_clr = true;
@@ -10022,6 +10108,8 @@ md_show_usage (FILE *stream)
   fprintf (stream, _("--amiga-phx-opt\t\tlegacy optimizations that may change flags\n"));
   fprintf (stream, _("--amiga-phx-branches\trelax explicit byte and word branches\n"));
   fprintf (stream, _("--amiga-small-code\tuse PC16 for external JSR/JMP targets\n"));
+  fprintf (stream, _("--amiga-opt-st\treplace byte moves of -1 with ST (changes flags)\n"));
+  fprintf (stream, _("--amiga-opt-movem\tsplit short MOVEM stack transfers (changes flags)\n"));
   fprintf (stream, _("--amiga-opt-clr\tallow CLR on 68000 (reads destination)\n"));
   fprintf (stream, _("--amiga-opt-size\tcompact constant loads and stack pushes (changes flags)\n"));
   fprintf (stream, _("--amiga-opt-speed\tbuild even constants with MOVEQ and ADD (changes flags)\n"));
