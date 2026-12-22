@@ -188,6 +188,8 @@ limit
          ["00014e71 4e714e71 00014e71 4e714e71", "00014e71"]),
         (" bra.w .missing\nscope: bra.w .absent", [],
          ["RELRELOC16", ".missing", "scope .absent"]),
+        (" dc.b 1\nbefore:\nmark: even\n dc.w before,mark", [],
+         ["01000001 00024e71"]),
         ("demo1 macro\n nop\n.finish endm\n demo1\n auto j\\wb\\start\\end\\\n rts",
          [], ["4e714e75"]),
         (" printt\n printt 10\n printt `Hello world`\n dc.b `A  B;C`,0,0\n"

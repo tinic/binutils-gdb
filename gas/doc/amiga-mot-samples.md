@@ -416,25 +416,28 @@ done
 
 GAS reads the originals, including editor headers. Both profiles stage
 short directory names such as logowaver for Logo-Waver-Wobble and use
-the bundled Makros and Tunes directories. GAS receives an explicit
-makros: assign. Run on a case-insensitive filesystem. The reference
+the bundled Makros and Tunes directories. GAS receives explicit
+assigns for makros, game, duke_sources_4, duke_sources_5, df1, codes
+and data5. Sources defining lowercase packedsongformat use case-insensitive
+symbols in both tools for PRORunner. Run on a case-insensitive filesystem. The reference
 tree strips editor position records and excludes binary source entries.
 
 The hagen-compat profile also adapts only the private reference tree.
-It replaces immediate grouping brackets with parentheses, changes
-backtick strings to quoted strings, expands makros: to Makros/ and
+It replaces immediate and DS grouping brackets with parentheses, changes
+backtick strings to quoted strings, resolves disk prefixes, matches the
+declared case of KillSystem, StartVBI, RemoveVBI and SetWait and
 uses REPT/ENDR for the demos' fixed QREPT blocks. This comparison
 cannot establish general equivalence of the two repeat directives.
 The GAS smoke test separately checks evaluation of SET inside QREPT.
 
 On 68000 with the unadapted reference syntax, both tools assembled 66
-of 457 inputs. All 66 match on all six checks. GAS alone assembled 115
-more. Neither assembler accepted the remaining 276 inputs.
+of 457 inputs. All 66 match on all six checks. GAS alone assembled 192
+more. Neither assembler accepted the remaining 199 inputs.
 
 Of the same 457 input paths, the reference-adjusted tests matched all six
-object checks for 170 pairs on 68000 and 184 pairs on 68020. GAS alone
-accepted another 11 and 25 files respectively. Both assemblers rejected
-276 and 248 inputs. Some inputs are include files, some lack data or
+object checks for 248 pairs on 68000 and 289 pairs on 68020. GAS alone
+accepted another 10 and 12 files respectively. Both assemblers rejected
+199 and 156 inputs. Some inputs are include files, some lack data or
 build-time constants and some contain unresolved local symbols. Object
 agreement does not imply that the corresponding demo links or runs.
 

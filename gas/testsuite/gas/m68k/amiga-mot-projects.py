@@ -143,6 +143,9 @@ def editor_text(path):
     return data
 
 
+HAGEN_VOLUMES = ("game", "duke_sources_4", "duke_sources_5", "df1", "codes", "data5")
+
+
 def hagen_paths(root, out, reference):
     # Early disk layouts use short names which differ from the archive.
     # Keep each spelling local to this probe and never modify the checkout.
@@ -153,20 +156,31 @@ def hagen_paths(root, out, reference):
         "spirale2": "Spirale-Twist", "copsin": "Copper-Sinus-Scroller",
         "perraster": "Perspektivisches-Raster", "ballscroller": "Ball-Scroller",
         "alieneditor": "Argon-ShootEmUp-Game/-AlienEditor",
-        "raw": "Argon-ShootEmUp-Game/raw", "old": "Argon-ShootEmUp-Game/old",
+        "old": "Argon-ShootEmUp-Game/old", "zoomanim": "Copper-Animation",
+        "copanim": "Copper-Animation", "bigscroll": "Big-Scroller",
+        "zoomscroller2": "Zoom-Scroller2", "sinusscroller": "Sinus-Scroller",
+        "intro2": "Intro2-JumpingChessfield", "makros": "Makros",
+        "addtro": "Addtro", ".": "Tunes",
+        "_Bauk\u00e4sten": "Argon-ShootEmUp-Game/_Bauk\u00e4sten",
     }
-    for alias, directory in aliases.items():
+    raw = ["Argon-ShootEmUp-Game/raw", "Argon-ShootEmUp-Game/_Bauk\u00e4sten",
+           "Beast-Scroller/Sprites", "Makros"]
+    for alias, directory in [*aliases.items(), *(("raw", d) for d in raw)]:
         for path in (root / directory).iterdir():
             if not path.is_file():
+                continue
+            if alias == "raw" and directory == "Makros" and path.suffix.lower() != ".hex":
                 continue
             for kind in (["gas", "reference"] if reference else ["gas"]):
                 dest = out / kind / alias / path.name
                 src = path
-                if kind == "reference" and path.suffix.lower() in (".s", ".asm", ".i"):
+                if kind == "reference" and path.suffix.lower() in (".s", ".asm", ".i", ".hex"):
                     src = out / "vasm-src" / path.relative_to(root)
                     if not src.exists():
                         continue
                 dest.parent.mkdir(parents=True, exist_ok=True)
+                if dest.exists() and dest.read_bytes() != src.read_bytes():
+                    raise ValueError(f"ambiguous asset {dest}")
                 shutil.copyfile(src, dest)
 
 
@@ -182,6 +196,17 @@ def hagen_reference(data):
     data = re.sub(rb"""(?im)^([^;\r\n\x60'"]*?[ \t]#)(\[[\w.+*/\[\]()-]+)(?=,)""",
                   convert, data)
     data = re.sub(rb"(?im)^([\w.]*[ \t]+include[ \t]+)makros:", rb"\1Makros/", data)
+    volumes = "|".join(HAGEN_VOLUMES).encode("ascii")
+    data = re.sub(rb"(?im)^([^;\r\n]*?\binc(?:lude|bin)[ \t]+[\x60\x22']?)(?:" +
+                  volumes + rb"):", rb"\1", data)
+    # GAS accepts case variants of macro invocations.  Match the
+    # declarations for vasm without changing case-sensitive labels.
+    macro_names = (b"KillSystem", b"StartVBI", b"RemoveVBI", b"SetWait")
+    for name in macro_names:
+        data = re.sub(rb"(?im)^([\w.]*:?[ \t]+)" + name + rb"(?=[ \t;\r\n]|$)",
+                      rb"\1" + name, data)
+    data = re.sub(rb"(?im)^([\w.]*:?[ \t]+ds\.[bwl][ \t]+)(\[[\w.+*/\[\]()-]+)",
+                  convert, data)
     # The demos repeat fixed instruction sequences without side effects.
     data = re.sub(rb"(?im)^([ \t]+)qrept\b", rb"\1rept", data)
     data = re.sub(rb"(?im)^([ \t]+)endqr\b", rb"\1endr", data)
@@ -679,6 +704,7 @@ def probe(args, root, case):
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
             if args.project in ("hagen", "hagen-compat"):
                 cmd.append("--amiga-assign=makros=" + str(root / "Makros"))
+                cmd.extend(f"--amiga-assign={v}={args.out / kind}" for v in HAGEN_VOLUMES)
             if args.project == "vamigats":
                 cmd.append("--amiga-opt-speed" if trace else "--amiga-no-opt")
                 if spaces:
@@ -925,6 +951,9 @@ def probe(args, root, case):
                         raise ValueError(f"{path} assertion count changed")
                     path.write_bytes(data)
             if args.project in ("tom", "hagen", "hagen-compat"):
+                if args.project != "tom" and b"packedsongformat" in source.read_bytes():
+                    # These callers use lowercase names for PRORunner's uppercase options.
+                    cmd.append("-nocase" if kind == "reference" else args.out / "nocase.s")
                 if args.project == "tom" and source.name in ("LightPaint.S", "LightPaint2.S"):
                     cmd.append("-nocase" if kind == "reference" else args.out / "nocase.s")
                 if kind == "reference":
@@ -940,7 +969,7 @@ def probe(args, root, case):
                         includes = [source.parent, tree, cwd, root, args.ndk]
             if args.project in ("hagen", "hagen-compat"):
                 includes = [args.out / kind, *includes, root / "Argon-ShootEmUp-Game",
-                            root / "Beast-Scroller/med-res"]
+                            root / "Beast-Scroller/med-res", root / "Argon-ShootEmUp-Game/old/raw"]
             cmd.extend("-I" + p.as_posix() for p in includes)
             if kind == "reference" and args.project == "hippo-compat":
                 # vasm 2.0f rejects <>. Change only these five assertions in
@@ -1158,13 +1187,12 @@ def main():
         if args.project == "lessons-compat":
             root = stage_lessons(root, args.out)
     if args.project in ("tom", "tom-flat", "hagen", "hagen-compat"):
-        if args.project.startswith("tom"):
-            (args.out / "nocase.s").write_text(" opt c-\n")
+        (args.out / "nocase.s").write_text(" opt c-\n")
         if args.reference:
             if args.out.is_relative_to(root):
                 p.error("stage outside the source tree")
             for path in root.rglob("*"):
-                if path.is_file() and path.suffix.lower() in (".s", ".asm", ".i"):
+                if path.is_file() and path.suffix.lower() in (".s", ".asm", ".i", ".hex"):
                     data = editor_text(path)
                     if b"\0" in data:
                         continue

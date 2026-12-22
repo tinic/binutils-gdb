@@ -8424,6 +8424,14 @@ s_even (int ignore ATTRIBUTE_UNUSED)
   temp_fill = get_absolute_expression ();
   if (!need_pass_2)		/* Never make frag if expect extra pass.  */
     frag_align (temp, (int) temp_fill, 0);
+#ifdef TE_AMIGA
+  /* Like CNOP, a same-line label denotes the aligned location.  */
+  if (amiga_mot && line_label && !amiga_native_phx && !need_pass_2)
+    {
+      symbol_set_frag (line_label, frag_now);
+      S_SET_VALUE (line_label, frag_now_fix ());
+    }
+#endif
   demand_empty_rest_of_line ();
   record_alignment (now_seg, temp);
 }
