@@ -449,6 +449,27 @@ additional file assembles in GAS. Hunk names can include spaces, including
 a trailing space in Rally.s. The comparison uses the contents heading to
 disambiguate objdump's padded section name.
 
+```sh
+python "$probe" playground-compat "$AS" "$PLAYGROUND" "$OUT/playground-compat" \
+  --extra-include "$DEVPAC/Include" --ndk "$NDK" --reference "$VASM"
+python "$probe" playground-flat "$AS" "$PLAYGROUND" "$OUT/playground-flat" \
+  --reference "$VASM" --objdump "$OBJDUMP" --objcopy "$OBJCOPY"
+```
+
+These additional probes use 68020 mode. They recreate DH1 and DH2 from
+the archive in private directories. The unfinished and later Reality
+demos use different disks. The GAS command maps the assigns and reads
+original sources. The reference copies remove editor headers and use
+directory names in include paths. DarkRoom and DOtSMaNiA use -ldots.
+Of 95 object inputs, 72 pairs match on all measures. GAS also accepts
+ShadedBobs and AmigaDownUnder3, where vasm rejects a REPT count based on
+a label difference. The other 21 fail in both tools, mostly for absent
+assets. The flat profile checks MelonBB (112,852 bytes), MelonSF2
+(165,806), Reality (11,306) and unfinished Reality (31,236). Each raw
+image starts with a six-byte JMP before its fixed-origin payload.
+MelonSF2 needs --amiga-phx-branches and -opt-allbra for short branches
+that cannot reach their targets. All four complete raw files match.
+
 ### BlizKick and FBlit
 
 Use [amiga_m68k_utils at 37718386](https://github.com/threader/amiga_m68k_utils/tree/377183866cb21de740808dd4b3b8be289d08d205)

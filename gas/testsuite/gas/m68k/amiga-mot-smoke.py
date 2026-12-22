@@ -1546,7 +1546,28 @@ finish:
     dump = run(args.objdump, "-s", "--start-address=0x80400", obj)
     if "600e611c 203a008a" not in dump:
         raise ValueError(dump)
-    for bad in (" org $20\n dc.l 1\n org $22\n dc.b 2", " org -1", " org $1000000",
+    fixed.write_text(" jmp $10000\n org $10000\n"
+                     " dc.w (block+2)/65536,(block+2)&65535\nblock: rts\n")
+    run(*org_args)
+    dump = run(args.objdump, "-t", obj)
+    if not re.search(r"^00000006\s+g\s+CODE.* __amiga_org_prefix_end$", dump, re.M):
+        raise ValueError(dump)
+    dump = run(args.objdump, "-s", "--start-address=0x10000", obj)
+    if "00010006 4e754e71" not in dump:
+        raise ValueError(dump)
+    fixed.write_text(" org $10000\n lea $18002(pc),a0\n rts\n")
+    run(*org_args, expected=1)
+    run(*(("-m68020" if arg == "-m68000" else arg) for arg in org_args))
+    dump = run(args.objdump, "-s", "--start-address=0x10000", obj)
+    if "41fb0170 00008000 4e75" not in dump:
+        raise ValueError(dump)
+    fixed.write_text(" org $10000\n lea $18000(pc),a0\n lea here-$18000(a0),a1\nhere: rts\n")
+    run(*org_args)
+    dump = run(args.objdump, "-s", "--start-address=0x10000", obj)
+    if "41fa7ffe 43e88008 4e75" not in dump:
+        raise ValueError(dump)
+    for bad in (" jmp $10000\n org $20000\n rts", " jsr $10000\n org $10000\n rts",
+                " org $20\n dc.l 1\n org $22\n dc.b 2", " org -1", " org $1000000",
                 " nop\n org 4", " org missing"):
         fixed.write_text(bad + "\n")
         run(*org_args, expected=1)

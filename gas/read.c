@@ -3363,6 +3363,21 @@ struct amiga_origin *amiga_low_origins;
 static fragS *amiga_stream_first;
 static subsegT amiga_org_min, amiga_org_max;
 
+/* Asm-One sources may start with JMP address immediately before
+   ORG address. Keep this entry stub at offset zero, separate from
+   the fixed-origin payload and the alignment gap.  */
+static bool
+amiga_org_entry (offsetT addr)
+{
+  offsetT prefix;
+  return (amiga_org && addr >= 6 && now_subseg == 0
+	  && frag_now_fix () == 6
+	  && frag_offset_fixed_p (frchain_now->frch_root, frag_now, &prefix)
+	  && prefix == 0
+	  && bfd_getb16 (frag_now->fr_literal) == 0x4ef9
+	  && bfd_getb32 (frag_now->fr_literal + 2) == (valueT) addr);
+}
+
 bool
 amiga_origin_section (segT section)
 {
@@ -3555,7 +3570,7 @@ s_org (int ignore ATTRIBUTE_UNUSED)
 	as_bad (_("expected a 24-bit origin"));
       else if ((amiga_org_code && amiga_org_code != now_seg)
 	       || (!amiga_org_code && !(amiga_org_stream && amiga_devpac)
-		   && seg_not_empty_p (now_seg)))
+		   && seg_not_empty_p (now_seg) && !amiga_org_entry (addr)))
 	as_bad (_("fixed origins require one code section starting with ORG"));
       else
 	{
@@ -3572,6 +3587,11 @@ s_org (int ignore ATTRIBUTE_UNUSED)
 	      if (!amiga_stream_first)
 		amiga_stream_first = frag_now;
 	      return;
+	    }
+	  if (!amiga_org_code && seg_not_empty_p (now_seg))
+	    {
+	      symbolS *entry = colon ("__amiga_org_prefix_end");
+	      S_SET_EXTERNAL (entry);
 	    }
 	  if (!amiga_org_code || addr < amiga_org_min)
 	    amiga_org_min = addr;

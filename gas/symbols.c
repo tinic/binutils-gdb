@@ -1649,9 +1649,10 @@ resolve_symbol_value (symbolS *symp)
 
 	  move_seg_ok = 1;
 #ifdef TE_AMIGA
-	  /* A fixed-origin address is also a number.  Permit masks on
-	     addresses without changing the labels used for PC references.  */
-	  if ((op == O_bit_and || op == O_right_shift) && seg_right == absolute_section
+	  /* Copper lists split fixed-origin pointers with a mask and
+	     either a shift or a division. Keep PC references relocatable.  */
+	  if ((op == O_bit_and || op == O_right_shift || op == O_divide)
+	      && seg_right == absolute_section
 	      && amiga_origin_section (seg_left))
 	    seg_left = absolute_section;
 #endif

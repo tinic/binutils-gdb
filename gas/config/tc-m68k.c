@@ -4031,6 +4031,23 @@ m68k_ip (char *instring)
 
 	      nextword = get_num (&opP->disp, 90);
 #ifdef TE_AMIGA
+	      /* In a fixed image, n(PC) names the target address.  Use
+		 the section base so relaxation can choose the field width.
+		 For label-base(An) the addend alone says nothing about
+		 the final displacement.  Let the fixup check it.  */
+	      if (amiga_org && amiga_fixed_origin ()
+		  && opP->disp.size == SIZE_UNSPEC)
+		{
+		  if (opP->reg == PC && op (&opP->disp) == O_constant)
+		    {
+		      opP->disp.exp.X_op = O_symbol;
+		      opP->disp.exp.X_add_symbol = section_symbol (now_seg);
+		      nextword = 0;
+		    }
+		  else if (flag_short_refs && op (&opP->disp) == O_symbol
+			   && !issword (nextword))
+		    nextword = 0;
+		}
 	      if (amiga_mot && amiga_optimize && !amiga_opt_zero
 		  && (the_ins.nfrag == 0
 		      || (the_ins.nfrag == 1 && the_ins.source_disp

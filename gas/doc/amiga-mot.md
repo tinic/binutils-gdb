@@ -78,6 +78,12 @@ All 35,821,766 bytes matched vasm 2.0f -Fbin. The assembly tests do not
 run the hardware simulation. See [the recipe](amiga-mot-samples.md#nanomig).
 
 With --amiga-mot --amiga-org, start the code hunk with an absolute ORG.
+A six-byte absolute JMP to the same address can precede the first ORG.
+When present, __amiga_org_prefix_end marks the end of that entry jump.
+Prepend those six bytes to the extracted payload and omit the intervening
+gap. Other content before the origin is an error. In a fixed image n(PC)
+uses the numeric target address for an unsized displacement. A 68000
+requires a signed word displacement. The 68020 can use a long form.
 Each origin must fit 24 bits. GAS orders disjoint blocks by address and
 diagnoses overlaps. It still emits a Hunk object. The half-open interval
 from __amiga_org_start to __amiga_org_end excludes leading space and
