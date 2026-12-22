@@ -2185,3 +2185,28 @@ expanded into MOVEQ and ADD. Linking each assembler's objects with
 GNU ld produced identical stripped library, program and test files
 of 8,468, 23,964 and 8,788 bytes. This checks GNU ld on both sets of
 inputs. It does not compare against the project's vlink output.
+
+## I?C, CompactFlash and tracker players
+
+All three profiles accept `--reference` and `--project-ld`. Supply
+`--ndk` for i2clib and loop-players. The load checks compare hunk
+contents and relocations without operating hardware or playing audio.
+
+* `i2clib` uses [Sakura-IT/i2clib](https://github.com/Sakura-IT/i2clib/tree/014011272cac41ecf11dc800d083106405e1db88).
+  The bcu, card and disk variants have complete sources. For par,
+  par2, par3 and ser through ser4 the profile generates a wrapper
+  that includes the hardware header before i2c.library.s, as the
+  original source describes for A68k. All ten 68000 objects and load
+  images matched.
+* `cfd` uses [pulchart/cfd](https://github.com/pulchart/cfd/tree/688ef7e00c8ee13f50554a480e9a69d40cf4ccf8)
+  with its pinned [extern/ptable](https://github.com/pulchart/amigaos-ptable/tree/00a176171a1dce99bcb024a4a1cf877aeda33fe3)
+  submodule. It tests the small and DEBUG builds of compactflash.device
+  for 68000 and 68020, plus both 68000 builds of compactflash.automount.
+  All six objects and load images matched using the checked-in version
+  headers.
+* `loop-players` uses [erique/the_loop_test](https://github.com/erique/the_loop_test/tree/f3d252fd594e683bfe1288396fd9422980a20230).
+  The HippoPlayer harness defines __VASM for GAS to omit the standalone
+  player entry and its external test module. HippoPlayer, LightSpeedPlayer
+  and ProTracker 2.3F matched as objects. Their vasm executables matched
+  the archived files exactly, and the GNU-linked load images matched
+  those archives.

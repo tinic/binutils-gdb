@@ -13,6 +13,7 @@ import struct
 import subprocess
 
 
+PLAIN_HUNK = {"loop-players": ".", "visitor": ".", "i2clib": "src", "cfd": "src"}
 ADOOM_PHX = ("adoom-phx", "adoom-phx-xref")
 SHAPE = ("shapeshifter", "shapeshifter-compat")
 SHAPE_FIXED = ("src/MacEmulSERD.asm", "src/MacEmulVideo.asm")
@@ -531,6 +532,22 @@ def cases(project, root, cpu):
                      "mon_dos mon_io mon_util registers sound variables misc_cmd "
                      "lister loadsym mon_misc stringstuff script patchtrace").split():
             yield stem + ".asm", "68000", []
+        return
+    if project == "loop-players":
+        for player in ("test_hippoplayer", "test_lsplayer", "test_pt23f"):
+            yield f"{player}/{player}.s", "68000", []
+        return
+    if project == "i2clib":
+        for variant in ("bcu", "card", "disk"):
+            yield f"i2c.library.{variant}.s", "68000", []
+        for variant in ("par", "par2", "par3", "ser", "ser2", "ser3", "ser4"):
+            yield "i2c.library.s", "68000", [], variant
+        return
+    if project == "cfd":
+        for debug in ([], ["DEBUG=1"]):
+            yield "cfd.s", "68000", debug
+            yield "cfd.s", "68020", ["__68020__=1", *debug]
+            yield "cfd_automount.s", "68000", debug
         return
     if project == "vecto":
         for directory in ("lib", "src", "test"):
@@ -1220,6 +1237,16 @@ def probe(args, root, case):
         includes = [source.parent, page / "inclibs", page / "asm",
                     root / "steve/WorkAnim/asm", root / "pascal/include",
                     args.out / "aliases", args.ndk, *args.extra_include]
+    if args.project == "loop-players":
+        cwd = source.parent
+        includes = [args.ndk, cwd] if cwd.name == "test_hippoplayer" else []
+    if args.project == "i2clib" and name == "i2c.library.s":
+        source = folder / "variant.s"
+        source.write_text(f' include "{mode}.i"\n include "{name}"\n')
+    if args.project == "cfd":
+        includes = [root, root.parent / "extern/ptable/src"]
+        if not (includes[-1] / "ptable_pub.i").is_file():
+            raise ValueError("cfd needs its extern/ptable submodule")
     if args.project == "vecto":
         local = "src" if name.startswith("src/") else "lib"
         includes = [root / "include", args.ndk, root / local]
@@ -1262,7 +1289,9 @@ def probe(args, root, case):
                     cmd.extend(["--amiga-devpac", args.out / "nocase.s"])
                 else:
                     cmd.append("--amiga-no-opt")
-            if args.project in ("mon-compat", "desire-fm"):
+            if args.project == "loop-players" and cwd.name == "test_hippoplayer":
+                cmd.extend(["--defsym", "__VASM=1"])
+            if args.project in ("loop-players", "i2clib", "cfd", "mon-compat", "desire-fm"):
                 cmd.append("--amiga-opt-speed")
             if args.project == "sakura":
                 cmd.extend(["--amiga-opt-speed", "--amiga-assign=includes=" + args.ndk.as_posix()])
@@ -1558,7 +1587,7 @@ def probe(args, root, case):
             elif args.project == "femu":
                 if name != "femu.asm":
                     cmd.append("-m68881")
-            elif args.project not in (*SHAPE, "vecto", "visitor", "mon-compat", "swaptro", "desire-fm", "sakura", "circumvent", "moon70", "chalamet", "ramjam-compat", "ramjam", "zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
+            elif args.project not in (*SHAPE, "vecto", *PLAIN_HUNK, "mon-compat", "swaptro", "desire-fm", "sakura", "circumvent", "moon70", "chalamet", "ramjam-compat", "ramjam", "zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
                                       "playground-compat", "utils", "utils-compat", "sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
                                      "lessons", "lessons-compat"):
                 cmd.append("-phxass")
@@ -1716,7 +1745,7 @@ def probe(args, root, case):
             cmd[cmd.index("-Fhunk")] = "-Fhunkexe"
             if args.project == "boing":
                 cmd[cmd.index("-linedebug")] = "-nosym"
-            elif args.project in ("visitor", "swaptro", "sakura", "tdw", "adoom-sound", "zero", "menace", "amigameboy", "egregious", "amimsx", "amipcengine", "amimastergear"):
+            elif args.project in (*PLAIN_HUNK, "swaptro", "sakura", "tdw", "adoom-sound", "zero", "menace", "amigameboy", "egregious", "amimsx", "amipcengine", "amimastergear"):
                 cmd.insert(1, "-nosym")
             cmd[cmd.index(obj)] = exe
             with (folder / "executable.log").open("wb") as log:
@@ -1730,17 +1759,17 @@ def probe(args, root, case):
                 archive = root / ("6_ks13" if mode == "ks13" else "6")
                 for image in (target, exe):
                     check_swaptro(load, image, archive, mode == "ks13")
-            elif args.project == "swo":
+            elif args.project in ("swo", "loop-players"):
                 load = runpy.run_path(str(Path(__file__).with_name("amiga-mot-compare.py")))["load_image"]
-                archive = root / "magsys"
+                archive = root / "magsys" if args.project == "swo" else cwd / cwd.name
                 if exe.read_bytes() != archive.read_bytes() or load(target) != load(archive):
-                    raise ValueError("Scene World load image differs from archive")
+                    raise ValueError(f"{key} load image differs from archive")
                 print(key, "archived load image matched")
             elif args.project == "tdw":
                 for image in (target, exe):
                     check_tdw(image, cwd.parent)
             elif target.read_bytes() != exe.read_bytes():
-                if (args.project not in ("visitor", "wtools", "sakura", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
+                if (args.project not in (*PLAIN_HUNK, "wtools", "sakura", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
                         and name not in ("src/dd.s", "AMBERMOON.S", "Protracker.asm", "src/boing.s")):
                     raise ValueError(f"{key} stripped executable differs")
                 compare = Path(__file__).with_name("amiga-mot-compare.py")
@@ -1958,7 +1987,7 @@ def stage_haujobb(args, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    subdir = {**dict.fromkeys(SHAPE, "."), "vecto": ".", "visitor": ".", "swo": ".", "wtools": ".", "mon-compat": ".", "swaptro": "dec", "desire-fm": ".", "sakura": "ASM", "volamos-libs": "fixtures", "ahi": ".", **dict.fromkeys(ADOOM_PHX, "adoom_src"), "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
+    subdir = {**dict.fromkeys(SHAPE, "."), "vecto": ".", **PLAIN_HUNK, "swo": ".", "wtools": ".", "mon-compat": ".", "swaptro": "dec", "desire-fm": ".", "sakura": "ASM", "volamos-libs": "fixtures", "ahi": ".", **dict.fromkeys(ADOOM_PHX, "adoom_src"), "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
               "sample": ".", "hagen": "Sources", "hagen-compat": "Sources", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
@@ -2019,7 +2048,7 @@ def main():
         p.error("--volamos requires volamos-libs, agaos, ahi, adoom-phx, adoom-phx-xref, devpac-phx or startup and --reference pointing at native PhxAss")
     if args.project == "devpac-context" and not args.extra_include:
         p.error("devpac-context requires --extra-include with devices/ahi.i")
-    if args.project not in ("c0man-flat", "visitor", "mental-flat", "cpm-flat", "swaptro", "desire-fm", "volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("c0man-flat", "visitor", "cfd", "mental-flat", "cpm-flat", "swaptro", "desire-fm", "volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -2030,10 +2059,10 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("vecto", "visitor", "swo", "wtools", "mon-compat", "swaptro", "desire-fm", "sakura", "volamos-libs", "tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+        if (args.project not in ("vecto", *PLAIN_HUNK, "swo", "wtools", "mon-compat", "swaptro", "desire-fm", "sakura", "volamos-libs", "tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
                 or not args.reference or (args.volamos and args.project != "volamos-libs")):
-            p.error("--project-ld requires volamos-libs with PhxAss or vecto, visitor, swo, wtools, mon-compat, swaptro, desire-fm, sakura, tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+            p.error("--project-ld requires volamos-libs with PhxAss or vecto, visitor, loop-players, i2clib, cfd, swo, wtools, mon-compat, swaptro, desire-fm, sakura, tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
