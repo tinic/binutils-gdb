@@ -419,6 +419,15 @@ fixup at byte 9 (the displacement). Vasm 2.0f records byte 8 (the
 index register and size). Both encode the literal 4(a0,a1) as 9004.
 Keep the offset check enabled to expose this discrepancy.
 
+Linking the two objects with GNU ld -m amiga_bss --defsym ObjInit=4
+produces 9004 for GAS and 9400 for vasm. Use a linker built from this
+branch for the following check. It exercises signed displacement limits,
+in-place addends, overflow and rejection of section-relative definitions.
+
+```sh
+python gas/testsuite/gas/m68k/amiga-mot-abs8.py "$AS" "$LD" "$OBJCOPY"
+```
+
 ### NTC BASIC
 
 Use the [NTC snapshot](https://github.com/PrimalNinja/ntc/tree/2ec8140dbc4e373464419b0c3e157b5fcba05e1c)

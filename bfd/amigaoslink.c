@@ -1175,6 +1175,18 @@ amiga_perform_reloc (
   DPRINT(5,("%s: size=%u\n",r->howto->name,bfd_get_reloc_size(r->howto)));
   switch (r->howto->type)
     {
+    case H_ABS8:
+      /* The brief indexed displacement is a signed byte.  Only
+	 absolute definitions can be fully resolved at link time.  */
+      if (!bfd_is_abs_section (target_section))
+	return bfd_reloc_notsupported;
+      /* Even the largest in-place addend cannot bring a value
+	 outside this range into range.  Check before narrowing.  */
+      if (sym->value + 255 > 510)
+	return bfd_reloc_overflow;
+      relocation = sym->value;
+      break;
+
     case H_ABS16:
     case H_ABS32:
 AbsReloc:
