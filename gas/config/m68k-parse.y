@@ -719,13 +719,28 @@ m68k_reg_parse (char **ccp)
   /* A dotted identifier like PC.MSG is a symbol.  Keep the single
      letter width suffix in register operands such as d0.w*2.  */
   if (amiga_mot && c == '.' && is_part_of_name (p[1])
-      && is_part_of_name (p[2]))
+      && (is_part_of_name (p[2]) || !strchr ("bBwWlL", p[1])))
     {
       *p = c;
       return 0;
     }
   if (amiga_mot && (*start == '.' || p[-1] == '$'))
     symbolp = symbol_find (amiga_scope_label (start, 0));
+  /* Devpac permits a data label named sp outside register operands.  */
+  if (amiga_devpac && !strcasecmp (start, "sp"))
+    {
+      *p = c;
+      *ccp = p;
+      return ADDR7;
+    }
+  if (amiga_mot && amiga_devpac_fp_operand () && p - start == 3
+      && TOLOWER (start[0]) == 'f' && TOLOWER (start[1]) == 'p'
+      && start[2] >= '0' && start[2] <= '7')
+    {
+      *p = c;
+      *ccp = p;
+      return FP0 + start[2] - '0';
+    }
   /* The Apollo banks must not reserve labels on classic CPUs.
      Test at use time since MACHINE can change within a file.  */
   if (amiga_mot && amiga_apollo_registers ()

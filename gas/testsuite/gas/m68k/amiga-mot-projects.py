@@ -144,6 +144,15 @@ def tom_text(path):
 
 
 def cases(project, root, cpu):
+    if project in ("vernon", "vernon-flat"):
+        standalone = {"3d_example.s", "ccgame_main.s", "ccgame_main_commented.s",
+                      "shotrack1custom.s"}
+        for machine, target in (("A500", "68000"), ("A1200", "68020")):
+            for path in sorted((root / machine).rglob("*")):
+                if (path.is_file() and path.suffix.lower() in (".s", ".asm")
+                        and (path.name.lower() in standalone) == (project == "vernon-flat")):
+                    yield path.relative_to(root).as_posix(), target, []
+        return
     if project == "boing":
         yield "src/boing.s", "68000", []
         return
@@ -552,6 +561,10 @@ def probe(args, root, case):
         cwd, includes = source.parent, [source.parent]
     if args.project == "boing":
         includes = [args.ndk]
+    if args.project == "vernon":
+        cwd = source.parent
+        includes = [cwd, root / name.split("/")[0] / "Source", root / "A500/include",
+                    root / "A500", args.ndk]
     if args.project == "rcman":
         cwd = source.parent
         shared = root / "Random_Unfixed"
@@ -667,6 +680,10 @@ def probe(args, root, case):
                 cmd.append("--amiga-phx-branches")
             if args.project in ("alpine", "blockyskies"):
                 cmd.append("--amiga-esc")
+            if args.project == "vernon":
+                cmd.append("--amiga-devpac")
+                if source.name.lower() in ("ccgame_start.s", "datastorm400.s"):
+                    cmd.append("--amiga-org")
             if args.project == "code198x":
                 cmd.append("--amiga-kick1-hunks")
             if args.project == "jst":
@@ -781,6 +798,8 @@ def probe(args, root, case):
                 cmd.extend(["-esc", "-allmp"])
             elif args.project == "alpine":
                 cmd.append("-esc")
+            elif args.project == "vernon":
+                cmd.append("-devpac")
             elif args.project == "boing":
                 cmd.append("-linedebug")
             elif args.project == "code198x":
@@ -909,13 +928,15 @@ def probe(args, root, case):
     return key, result
 
 
-def tom_flat(args, root, name, cpu):
+def fixed_image(args, root, name, cpu):
     src = root / name
     folder = args.out / name
     folder.mkdir(parents=True)
     obj, raw, ref = (folder / f for f in ("gas.o", "gas.bin", "reference.bin"))
-    fold = src.name != "tut7.S"
-    subprocess.run([args.assembler, "--amiga-mot", "--amiga-opt-speed", "--amiga-org",
+    tom = args.project == "tom-flat"
+    fold = tom and src.name != "tut7.S"
+    mode = "--amiga-opt-speed" if tom else "--amiga-devpac"
+    subprocess.run([args.assembler, "--amiga-mot", mode, "--amiga-org",
                     "-l", "-m" + cpu, "-o", obj, *([args.out / "nocase.s"] if fold else []),
                     src], cwd=src.parent, check=True, timeout=30)
     listing = subprocess.check_output([args.objdump, "-tr", obj], text=True, timeout=30)
@@ -935,8 +956,10 @@ def tom_flat(args, root, name, cpu):
         raise ValueError(f"{name} invalid origin bounds")
     raw.write_bytes(data[lo:hi])
     if args.reference:
+        ref_flags = (["-nocase"] if fold else []) if tom else ["-devpac"]
+        ref_src = args.out / "vasm-src" / name if tom else src
         subprocess.run([args.reference, "-quiet", "-Fbin", "-coalesced", "-m" + cpu,
-                        *(["-nocase"] if fold else []), "-o", ref, args.out / "vasm-src" / name],
+                        *ref_flags, "-o", ref, ref_src],
                        cwd=src.parent, check=True, timeout=30)
         if data[lo:hi] != ref.read_bytes():
             raise ValueError(f"{name} raw bytes differ")
@@ -1008,6 +1031,7 @@ def main():
               "sample": ".", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
+              "vernon": ".", "vernon-flat": ".",
               "code198x": "commodore-amiga",
               "ab3di": ".",
               "boing": ".",
@@ -1050,7 +1074,7 @@ def main():
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
     if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom",
-                            "tom-flat", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
+                            "tom-flat", "vernon-flat", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
         p.error("--ndk is required for application probes")
@@ -1084,12 +1108,12 @@ def main():
                     dest = args.out / "vasm-src" / path.relative_to(root)
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_bytes(data)
-        if args.project == "tom-flat":
-            if not args.objcopy or not args.objdump:
-                p.error("tom-flat requires --objcopy and --objdump")
-            for name, cpu, _ in cases(args.project, root, args.sample_cpu):
-                tom_flat(args, root, name, cpu)
-            return
+    if args.project in ("tom-flat", "vernon-flat"):
+        if not args.objcopy or not args.objdump:
+            p.error("fixed images require --objcopy and --objdump")
+        for name, cpu, _ in cases(args.project, root, args.sample_cpu):
+            fixed_image(args, root, name, cpu)
+        return
     if args.project == "vamigats":
         # A few sources omit a local copy of the common startup. Only
         # use the fallback when every checked-in copy agrees.

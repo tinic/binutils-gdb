@@ -1687,6 +1687,13 @@ resolve_symbol_value (symbolS *symp)
 	      && (final_seg == expr_section || final_seg == undefined_section))
 	    final_seg = absolute_section;
 
+#ifdef TE_AMIGA
+	  if (AMIGA_SIGNED_OP (op))
+	    {
+	      left = (int32_t) left;
+	      right = (int32_t) right;
+	    }
+#endif
 	  /* Check for division by zero.  */
 	  if ((op == O_divide || op == O_modulus) && right == 0)
 	    {
@@ -1743,6 +1750,13 @@ resolve_symbol_value (symbolS *symp)
 	    case O_left_shift:
 	      left = (valueT) left << (valueT) right; break;
 	    case O_right_shift:
+#ifdef TE_AMIGA
+	      if (amiga_mot)
+		{
+		  left = amiga_shift_right (left, right);
+		  break;
+		}
+#endif
 	      left = (valueT) left >> (valueT) right; break;
 	    case O_bit_inclusive_or:	left |= right; break;
 	    case O_bit_or_not:		left |= ~right; break;

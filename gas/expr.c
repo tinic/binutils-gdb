@@ -2080,6 +2080,13 @@ expr (int rankarg,		/* Larger # is higher rank.  */
 	{
 	  /* Constant OP constant.  */
 	  offsetT v = right.X_add_number;
+#ifdef TE_AMIGA
+	  if (AMIGA_SIGNED_OP (op_left))
+	    {
+	      resultP->X_add_number = (int32_t) resultP->X_add_number;
+	      v = (int32_t) v;
+	    }
+#endif
 	  if (v == 0 && (op_left == O_divide || op_left == O_modulus))
 	    {
 	      as_warn (_("division by zero"));
@@ -2140,6 +2147,10 @@ expr (int rankarg,		/* Larger # is higher rank.  */
 	      else if (op_left == O_left_shift)
 		resultP->X_add_number
 		  = (valueT) resultP->X_add_number << (valueT) v;
+#ifdef TE_AMIGA
+	      else if (amiga_mot)
+		resultP->X_add_number = amiga_shift_right (resultP->X_add_number, v);
+#endif
 	      else
 		resultP->X_add_number
 		  = (valueT) resultP->X_add_number >> (valueT) v;
@@ -2467,6 +2478,13 @@ resolve_expression (expressionS *expressionP)
 	}
 
       right += frag_off / OCTETS_PER_BYTE;
+#ifdef TE_AMIGA
+      if (AMIGA_SIGNED_OP (op))
+	{
+	  left = (int32_t) left;
+	  right = (int32_t) right;
+	}
+#endif
       switch (op)
 	{
 	case O_add:			left += right; break;
@@ -2501,6 +2519,10 @@ resolve_expression (expressionS *expressionP)
 	case O_right_shift:
 	  if (right >= sizeof (left) * CHAR_BIT)
 	    left = 0;
+#ifdef TE_AMIGA
+	  else if (amiga_mot)
+	    left = amiga_shift_right (left, right);
+#endif
 	  else
 	    left >>= right;
 	  break;

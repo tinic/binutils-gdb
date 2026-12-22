@@ -50,6 +50,8 @@ static bool amiga_no_moveq;
 static bool amiga_no_zero_disp, amiga_no_addq, amiga_no_lea_quick;
 static bool amiga_vasm_19;
 static bool amiga_no_lea;
+static bool amiga_no_pc, amiga_no_abs_short;
+bool amiga_devpac;
 static bool amiga_no_branch_opt;
 static symbolS *amiga_movem_regs;
 static symbolS *amiga_movem_bytes;
@@ -696,7 +698,9 @@ struct m68k_it
   bool raw_fp_immediate;
   bool storm_fp_immediate;
   bool control_operand;
+  bool function_code_operand;
   bool fp_control_operand;
+  bool fp_operand;
   bool movem_operand;
   symbolS *immediate_base;
   symbolS *word_immediate;
@@ -1823,9 +1827,12 @@ amiga_constant_pair (int32_t value, unsigned reg, unsigned *byte, bool no_swap)
 {
   if (amiga_no_moveq || amiga_native_phx)
     return 0;
-  if (!no_swap && !amiga_vasm_16 && value > 0 && value < 0x800000 && !(value & 0xffff))
+  /* SWAP leaves the sign extension of the quick byte in the low word.  */
+  if (!no_swap && !amiga_vasm_16
+      && ((value > 0 && value < 0x800000 && !(value & 0xffff))
+	  || (value < -1 && value >= -0x800000 && (value & 0xffff) == 0xffff)))
     {
-      *byte = value >> 16;
+      *byte = ((uint32_t) value >> 16) & 255;
       return 0x4840 | reg;
     }
   if ((amiga_opt_speed || amiga_phx_opt) && !(value & 1)
@@ -1906,7 +1913,7 @@ amiga_phx_encoding (unsigned op)
   else if ((amiga_opt_size || amiga_native_phx) && op == 0x2f3c && the_ins.numo == 3)
     the_ins.opcode[0] = 0x4879;
   else if ((op & 0xff30) == 0xe300 && (op & 0xc0) != 0xc0
-	   && !amiga_tune_060)
+	   && !amiga_tune_060 && !amiga_devpac)
     {
       /* ASL or LSL by one becomes ADD Dn,Dn.  */
       the_ins.opcode[0] = 0xd000 | ((op & 7) << 9) | (op & 0xc7);
@@ -1961,10 +1968,12 @@ amiga_select_encoding (const char *mnemonic)
 
   if (the_ins.nfrag)
     return;
+  if (amiga_devpac && (op & 0xf1ff) == 0x207c && the_ins.nrel)
+    return;
 
   /* Keep the addressing mode and move any destination fixups along
      with the extension words when removing the constant operand.  */
-  if (amiga_optimize && the_ins.numargs == 2
+  if (amiga_optimize && !amiga_devpac && the_ins.numargs == 2
       && the_ins.operands[0].mode == IMMED
       && the_ins.operands[0].disp.exp.X_op == O_constant
       && (op & 0xc0) != 0xc0)
@@ -2006,7 +2015,7 @@ amiga_select_encoding (const char *mnemonic)
 
   /* An as-yet undefined CMPI.W/L immediate may be a zero equate.
      Keep the original field width until the symbol is defined.  */
-  if (amiga_optimize && (op & 0xff38) == 0x0c00
+  if (amiga_optimize && !amiga_devpac && (op & 0xff38) == 0x0c00
       && ((op & 0xc0) == 0x40 || (op & 0xc0) == 0x80)
       && the_ins.nrel == 1 && the_ins.reloc[0].n == 2
       && the_ins.reloc[0].exp.X_op == O_symbol
@@ -2040,7 +2049,7 @@ amiga_select_encoding (const char *mnemonic)
 	case 0x0c00: base = 0xb000; break;
 	default: return;
 	}
-      if (amiga_optimize && (base == 0xb000
+      if (amiga_optimize && !amiga_devpac && (base == 0xb000
 			     || (base == 0x8000 && !amiga_native_phx))
 	  && !the_ins.nrel
 	  && the_ins.operands[0].disp.exp.X_op == O_constant
@@ -2181,7 +2190,8 @@ amiga_select_encoding (const char *mnemonic)
 	  add_frag (value->X_add_symbol, value->X_add_number,
 		    TAB (AMIGA_ABS, SZ_UNDEF));
 	}
-      else if (value->X_op == O_symbol && value->X_add_symbol && !flag_long_jumps)
+      else if (value->X_op == O_symbol && value->X_add_symbol
+	       && !flag_long_jumps && !amiga_no_pc)
 	{
 	  the_ins.opcode[0] = 0x41fa | (reg << 9);
 	  the_ins.nrel = 0;
@@ -2195,7 +2205,7 @@ amiga_select_encoding (const char *mnemonic)
     }
   if (the_ins.nrel)
     return;
-  if ((amiga_opt_size || amiga_opt_o || amiga_opt_speed)
+  if (!amiga_devpac && (amiga_opt_size || amiga_opt_o || amiga_opt_speed)
       && (op & 0xf1ff) == 0x41f8
       && the_ins.numo == 2 && !the_ins.opcode[1])
     {
@@ -2239,6 +2249,8 @@ amiga_select_encoding (const char *mnemonic)
       the_ins.opcode[1] = the_ins.opcode[2];
       the_ins.numo = 2;
     }
+  if (amiga_devpac && ((op & 0xf1ff) == 0x307c || (op & 0xfff8) == 0x4280))
+    return;
   amiga_phx_encoding (op);
   if ((op & 0xf1ff) == 0xb0fc && the_ins.numo == 2 && !the_ins.opcode[1]
       && (current_architecture & m68020up))
@@ -2513,11 +2525,19 @@ m68k_ip (char *instring)
 
 #ifdef TE_AMIGA
   the_ins.movem_operand = amiga_mot && !strncasecmp (instring, "movem", 5);
+  the_ins.function_code_operand = (amiga_mot
+				   && (!strncasecmp (instring, "movec", 5)
+				       || !strncasecmp (instring, "pflush", 6)
+				       || !strncasecmp (instring, "pload", 5)
+				       || !strncasecmp (instring, "ptest", 5)));
   the_ins.control_operand = (amiga_mot
 			     && (!strncasecmp (instring, "movec", 5)
+				 || !strncasecmp (instring, "cinv", 4)
+				 || !strncasecmp (instring, "cpush", 5)
 				 || !strncasecmp (instring, "pvalid", 6)
 				 || !strncasecmp (instring, "pmove", 5)));
   the_ins.fp_control_operand = amiga_mot && !strncasecmp (instring, "fmove", 5);
+  the_ins.fp_operand = TOLOWER (*instring) == 'f';
   if (amiga_mot && *p == '#' && p[1] && strchr ("$%@", p[1]))
     the_ins.raw_fp_immediate = true;
   the_ins.storm_fp_immediate = (amiga_mot && TOLOWER (*instring) == 'f'
@@ -2656,7 +2676,7 @@ m68k_ip (char *instring)
   /* CLR reads the destination before writing on the 68000.  On
      010 and later use the usual CLR encoder so destination fixups
      are generated at the right offsets.  */
-  if (amiga_mot && amiga_optimize && opsfound == 2
+  if (amiga_mot && !amiga_devpac && amiga_optimize && opsfound == 2
       && (amiga_opt_clr || (amiga_native_phx && !amiga_phx_default)
 	  || (current_architecture & (m68010 | m68020 | m68030 | m68040 | m68060)))
       && ((amiga_opt_size && pdot
@@ -4368,7 +4388,8 @@ m68k_ip (char *instring)
 	    case ABSL:
 	      nextword = get_num (&opP->disp, 90);
 #ifdef TE_AMIGA
-	      if (amiga_opt_zero && opP->disp.size == SIZE_UNSPEC)
+	      if (amiga_no_abs_short && opP->disp.size == SIZE_UNSPEC
+		  && (amiga_no_pc || !isvar (&opP->disp)))
 		opP->disp.size = SIZE_LONG;
 #endif
 	      switch (opP->disp.size)
@@ -4429,7 +4450,7 @@ m68k_ip (char *instring)
 		  /* Fall through.  */
 		case SIZE_LONG:
 #ifdef TE_AMIGA
-		  if (amiga_mot && amiga_optimize
+		  if (amiga_mot && !amiga_no_abs_short
 		      && opP->disp.size == SIZE_UNSPEC
 		      && op (&opP->disp) == O_symbol && !opP->disp.baserel
 		      && ((amiga_org && amiga_fixed_origin ())
@@ -5550,6 +5571,23 @@ crack_operand (char *str, struct m68k_op *opP)
       opP->mode = REGLST;
       opP->mask = S_GET_VALUE (amiga_movem_regs);
     }
+  else if (the_ins.function_code_operand
+	   && (!strcasecmp (beg_str, "dfc") || !strcasecmp (beg_str, "sfc")))
+    {
+      opP->mode = CONTROL;
+      opP->reg = TOLOWER (*beg_str) == 'd' ? DFC : SFC;
+    }
+  else if (the_ins.control_operand
+	   && (!strcasecmp (beg_str, "bc") || !strcasecmp (beg_str, "dc")))
+    {
+      opP->mode = CONTROL;
+      opP->reg = TOLOWER (*beg_str) == 'b' ? BC : DC;
+    }
+  else if (the_ins.control_operand && !strcasecmp (beg_str, "scc"))
+    {
+      opP->mode = CONTROL;
+      opP->reg = SCC;
+    }
   else if (the_ins.control_operand && !strcasecmp (beg_str, "tc"))
     {
       opP->mode = CONTROL;
@@ -5947,6 +5985,12 @@ static const struct init_entry init_table[] =
 
 #ifdef TE_AMIGA
 bool
+amiga_devpac_fp_operand (void)
+{
+  return amiga_devpac && the_ins.fp_operand;
+}
+
+bool
 amiga_apollo_registers (void)
 {
   return (current_architecture & m68080) != 0;
@@ -5964,6 +6008,12 @@ init_regtable (void)
 	 MASK belongs to ColdFire.  Parse TC in control operands.  */
       if (amiga_mot && (strcmp (init_table[i].name, "tc") == 0
 			|| init_table[i].number == VAL || init_table[i].number == CRP
+			|| init_table[i].number == SFC || init_table[i].number == DFC
+			|| init_table[i].number == SCC || init_table[i].number == BC
+			|| init_table[i].number == DC
+			|| (amiga_devpac && strcmp (init_table[i].name, "sp") == 0)
+			|| (amiga_devpac && init_table[i].number >= FP0
+			    && init_table[i].number <= FP7)
 			/* GAS supplies the coprocessor ID implicitly.  */
 			|| (init_table[i].number >= COP0 && init_table[i].number <= COP7)
 			|| strcmp (init_table[i].name, "control") == 0
@@ -6295,8 +6345,10 @@ md_assemble (char *str)
 	{
 	  frag_grow (FRAG_VAR_SIZE);
 	  frag_now->tc_frag_data.absolute.near_reg = amiga_near_reg;
+	  frag_now->tc_frag_data.absolute.no_pc = amiga_no_pc;
+	  frag_now->tc_frag_data.absolute.no_abs_short = amiga_no_abs_short;
 	  frag_now->tc_frag_data.absolute.relax_branches
-	    = (amiga_phx_opt || amiga_relax_branches
+	    = (amiga_phx_opt || amiga_relax_branches || (amiga_devpac && !amiga_no_pc)
 	       || (amiga_mot && amiga_optimize && !amiga_opt_zero
 		   && (amiga_opt_speed || !HAVE_LONG_BRANCH (current_architecture))));
 	}
@@ -6390,6 +6442,7 @@ md_begin (void)
 	  || amiga_opt_movem || amiga_opt_st)
 	as_fatal (_("--amiga-no-opt conflicts with optimization options"));
       amiga_opt_zero = true;
+      amiga_no_pc = amiga_no_abs_short = true;
       amiga_optimize = false;
       amiga_no_zero_disp = amiga_no_addq = amiga_no_lea_quick = true;
       amiga_no_moveq = true;
@@ -7725,6 +7778,19 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	  }
 	/* A forward EQU can become an absolute byte.  Ordinary addresses
 	   still need the full longword and its relocation.  */
+	if (!base && !adda && !movea && !S_IS_WEAK (target)
+	    && (S_GET_SEGMENT (target) == absolute_section
+		|| S_GET_SEGMENT (target) == expr_section))
+	  {
+	    /* An intervening EVEN can leave a temporary value of zero
+	       for an absolute length.  Bound the actual distance instead.  */
+	    expressionS *value = symbol_get_value_expression (target);
+	    if (value->X_op == O_subtract && !value->X_add_number)
+	      {
+		base = value->X_op_symbol;
+		target = value->X_add_symbol;
+	      }
+	  }
 	bool fits = base
 	  ? (fragP->fr_offset >= -(movea || adda ? 32768 : 128)
 	     && fragP->fr_offset <= (movea || adda ? 32767 : 127)
@@ -7833,7 +7899,8 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	/* A low ORG and a bounded distance suffice even before layout.
 	   Express the final word as a difference from that ORG so that
 	   padding and branch relaxation are accounted for exactly.  */
-	if (amiga_org && amiga_optimize && amiga_origin_section (segment)
+	if (amiga_org && amiga_optimize && !fragP->tc_frag_data.absolute.no_abs_short
+	    && amiga_origin_section (segment)
 	    && S_GET_SEGMENT (fragP->fr_symbol) == segment)
 	  for (struct amiga_origin *o = amiga_low_origins; o; o = o->next)
 	    {
@@ -7892,7 +7959,7 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		fragP->fr_symbol = sum->X_add_symbol;
 	      }
 	  }
-	if (amiga_mot && !amiga_no_opt
+	if (amiga_mot && !fragP->tc_frag_data.absolute.no_abs_short
 	    && S_GET_SEGMENT (fragP->fr_symbol) == absolute_section
 	    && !S_IS_WEAK (fragP->fr_symbol)
 	    && issword (S_GET_VALUE (fragP->fr_symbol) + fragP->fr_offset)
@@ -7921,6 +7988,9 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 			       && symbol_get_value_expression (fragP->fr_symbol)->X_op == O_subtract))) ||
 #endif
 	    (S_GET_SEGMENT (fragP->fr_symbol) == segment
+#ifdef TE_AMIGA
+	     && !fragP->tc_frag_data.absolute.no_pc
+#endif
 	     && relaxable_symbol (fragP->fr_symbol)))
 	  {
 #ifdef TE_AMIGA
@@ -8543,6 +8613,16 @@ amiga_dr (int width)
   mri_comment_end (stop, stopc);
 }
 
+/* NOP has no operands.  The remainder is a Motorola comment, not a
+   GNU repeat count.  */
+static void
+amiga_nop (int unused ATTRIBUTE_UNUSED)
+{
+  char insn[] = "nop";
+  md_assemble (insn);
+  ignore_rest_of_line ();
+}
+
 /* Editor metadata carries no bytes in standalone assembler output.  */
 static void
 amiga_editor_address (int jump)
@@ -8736,6 +8816,7 @@ amiga_near (int enable)
 static void
 amiga_cnop (int unused ATTRIBUTE_UNUSED)
 {
+  char stopc, *stop = mri_comment_field (&stopc);
   offsetT offset = get_absolute_expression ();
   offsetT boundary;
   unsigned int power = 0;
@@ -8745,11 +8826,13 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
     {
       as_bad (_("expected CNOP offset,boundary"));
       ignore_rest_of_line ();
+      mri_comment_end (stop, stopc);
       return;
     }
   ++input_line_pointer;
   boundary = get_absolute_expression ();
   demand_empty_rest_of_line ();
+  mri_comment_end (stop, stopc);
   if (boundary < 2 || boundary > 65536 || offset < 0 || offset >= boundary)
     {
       as_bad (_("invalid CNOP offset or boundary"));
@@ -8800,7 +8883,7 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
       symbol_set_frag (line_label, frag_now);
       S_SET_VALUE (line_label, frag_now_fix ());
     }
-  else if (!amiga_vasm_16 && (bfd_section_flags (now_seg) & SEC_CODE))
+  else if (!amiga_vasm_16 && !amiga_devpac && (bfd_section_flags (now_seg) & SEC_CODE))
     {
       if (amiga_native_phx)
 	{
@@ -8993,6 +9076,7 @@ amiga_m68k_pop_insert (void)
       {"near", amiga_near, 1},
       {"far", amiga_near, 0},
       {"cnop", amiga_cnop, 0},
+      {"nop", amiga_nop, 0},
       {"incdir", amiga_incdir, 0},
       {"clrfo", amiga_fo, 0},
       {"setfo", amiga_fo, -1},
@@ -9137,6 +9221,7 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
       SKIP_WHITESPACE ();
       amiga_no_opt = false;
       amiga_opt_zero = true;
+      amiga_no_pc = amiga_no_abs_short = true;
       amiga_optimize = amiga_relax_branches = false;
       amiga_no_zero_disp = amiga_no_addq = amiga_no_lea_quick = true;
       m68k_quick = 0;
@@ -9169,6 +9254,22 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
       c = get_symbol_name (&s);
 
 #ifdef TE_AMIGA
+      if (amiga_mot && (c == '+' || c == '-')
+	  && (!strcasecmp (s, "a") || !strcasecmp (s, "o3")
+	      || !strcasecmp (s, "l")))
+	{
+	  /* A controls PC-relative addressing, O3 controls absolute
+	     word addressing.  GAS already emits linkable objects.  */
+	  if (TOLOWER (*s) == 'a')
+	    amiga_no_pc = c == '-';
+	  else if (TOLOWER (*s) == 'o')
+	    amiga_no_abs_short = c == '-';
+	  else if (c == '-')
+	    as_warn (_("OPT L- ignored; GAS emits linkable objects"));
+	  restore_line_pointer (c);
+	  ++input_line_pointer;
+	  continue;
+	}
       if (amiga_mot && (c == '+' || c == '-')
 	  && (!strcasecmp (s, "c") || !strcasecmp (s, "d")))
 	{
@@ -9237,6 +9338,13 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 	    amiga_opt_speed = true;
 	  amiga_relax_branches = c == '+' && (!amiga_opt_o || amiga_all_branches);
 	  amiga_no_moveq = amiga_no_branch_opt = amiga_no_lea = false;
+	  /* PhxAss keeps local PC-relative references under OPT O-.  */
+	  if (!amiga_phx_opt && !amiga_native_phx)
+	    {
+	      amiga_no_abs_short = c == '-';
+	      if (!amiga_devpac)
+		amiga_no_pc = c == '-';
+	    }
 	  amiga_no_zero_disp = amiga_no_addq = amiga_no_lea_quick = c == '-';
 	  if (c == '-' && !amiga_phx_opt && !amiga_native_phx)
 	    {
@@ -10961,6 +11069,8 @@ const struct option md_longopts[] = {
   {"amiga-opt-speed", no_argument, NULL, OPTION_AMIGA_OPT_SPEED},
 #define OPTION_AMIGA_VASM_19 (OPTION_MD_BASE + 27)
   {"amiga-vasm-19", no_argument, NULL, OPTION_AMIGA_VASM_19},
+#define OPTION_AMIGA_DEVPAC (OPTION_MD_BASE + 29)
+  {"amiga-devpac", no_argument, NULL, OPTION_AMIGA_DEVPAC},
 #define OPTION_AMIGA_ORG (OPTION_MD_BASE + 26)
   {"amiga-org", no_argument, NULL, OPTION_AMIGA_ORG},
 #define OPTION_AMIGA_ORG_STREAM (OPTION_MD_BASE + 28)
@@ -11034,6 +11144,9 @@ md_parse_option (int c, const char *arg)
       break;
     case OPTION_AMIGA_VASM_19:
       amiga_vasm_19 = true;
+      break;
+    case OPTION_AMIGA_DEVPAC:
+      amiga_devpac = amiga_auto_align = amiga_no_opt = true;
       break;
     case OPTION_AMIGA_ORG:
       amiga_org = true;
@@ -11258,6 +11371,7 @@ md_show_usage (FILE *stream)
   fprintf (stream, _("--amiga-opt-size\tcompact constant loads and stack pushes (changes flags)\n"));
   fprintf (stream, _("--amiga-opt-speed\tbuild even constants with MOVEQ and ADD (changes flags)\n"));
   fprintf (stream, _("--amiga-vasm-19\tallow individual OPT switches after --amiga-no-opt\n"));
+  fprintf (stream, _("--amiga-devpac\tuse Devpac optimization defaults and OPT O+ behavior\n"));
   fprintf (stream, _("--amiga-org\t\tplace fixed ORG blocks in a zero-based code hunk\n"));
   fprintf (stream, _("--amiga-org-stream\tappend ORG 0 blocks in source order\n"));
   fprintf (stream, _("--amiga-align\t\talign multi-byte data directives to even addresses\n"));

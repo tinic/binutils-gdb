@@ -169,6 +169,34 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" opt l+,o+,o3-\n move.w $1234,d0\n move.w num,d0\n move.w d0,num\n"
+         " lea target,a0\n opt a-,o3+\n move.w $1234,d0\n move.w num,d0\n"
+         " move.w d0,num\n lea target,a1\n opt a+\n lea target,a2\ntarget: rts\nnum equ $1234",
+         [], ["30390000 12343039 00001234 33c00000", "123441fa 00183038 12343038 123431c0",
+              "123443f9 0000002c 45fa0002", "00000024 RELOC32"]),
+        (" opt o+,a+\n move.l #usagelen,d3\nusage: ds.b 505\n even\nusagelen equ *-usage",
+          ["--amiga-devpac"], ["263c0000 01fa"]),
+        (" opt l+,o+\n move.l #0,a2\n move.l #12,a3\n move.l #-1,a1\n move.l #12,d0\n"
+         " cmp.w #0,d0\n cmpi.w #0,d0\n cmp.w #0,(a0)\n and.l #1,d1\n sub.l #4,a0\n"
+         " lea 4(a0),a0\n add.l #20,a0\n move.w #0,(a0)\n rts", ["--amiga-devpac"],
+         ["347c0000 367c000c 327cffff 700cb07c", "00000c40 00000c50 0000c2bc 00000001",
+          "59885888 41e80014 30bc0000 4e75"]),
+        (" opt o+\n move.l #$ff80ffff,d0\n move.l #$ff7fffff,d1\n"
+         " move.l #$fffeffff,d2\n move.l #-1,d3", ["--amiga-devpac"],
+         ["70804840 223cff7f ffff74fe 484276ff"]),
+        (" nop\nsp: nop\n move.l sp,d0\n dc.l sp\n move.l d0,-(SP)", ["--amiga-devpac"],
+         ["4e714e71 200f0000 00022f00", "00000006 RELOC32"]),
+        (" bra.s DFC\n nop\nDFC: movec dfc,d0\n movec sfc,d1\n mc68881\n"
+         " fmove.x fp6,fp0\n move.l d0,FP6\nFP6: dc.l 0", ["--amiga-devpac"],
+         ["60024e71 4e7a0001 4e7a1000 f2001800", "23c00000 00160000"]),
+        (" nop trailing comment\n cnop 0,8 align here\n dc.b 1\nvar: dc.w $1234\n"
+         " dc.b 1\ninst: movem.l d0-d2,(a0)\n dc.w inst-var", ["--amiga-devpac"],
+         ["4e710000 00000000 01001234 010048d0", "00070004"]),
+        (" dc.l $fe000000/2,$ffffffff/2,$80000000/2,$ffffffff>>1\n"
+         " dc.l $fffffffb%3,(-5)%3,(-5)>>1,$ffffffff<0\n"
+         " dc.l later/2,(later)%3,later>>16,later<0\nlater equ $fe000000", [],
+         ["ff000000 00000000 c0000000 ffffffff", "fffffffe fffffffe fffffffd ffffffff",
+          "ff000000 fffffffe fffffe00 ffffffff"]),
         (" dc.w 1||2,1&&2,0||0,0&&1,1|2,1&2\n dc.w !0,!1,1=1,1<2\n"
          " dc.w first||second,first&&second\nfirst equ 1\nsecond equ 2",
          [], ["ffffffff 00000000 00030000 00010000", "ffffffff ffffffff"]),

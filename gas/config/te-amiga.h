@@ -16,6 +16,8 @@ struct amiga_frag_data
 	unsigned char near_reg;
 	bool relax_branches;
 	bool from_jump;
+	bool no_pc;
+	bool no_abs_short;
       } absolute;
       struct
       {
@@ -44,9 +46,24 @@ extern void amiga_mot_finish_sections (void);
 
 /* Only the opt-in Amiga Motorola dialect accepts quoted MRI filenames.  */
 extern int amiga_mot;
+extern bool amiga_devpac;
 #define TC_LOGICAL_TRUE (amiga_mot ? -1 : 1)
+/* Motorola expressions use signed target words for division and ordered
+   comparisons, even when the assembler's offsetT is wider.  */
+#define AMIGA_SIGNED_OP(op) (amiga_mot && ((op) == O_divide || (op) == O_modulus \
+					   || (op) == O_lt || (op) == O_le \
+					   || (op) == O_gt || (op) == O_ge))
+
+static inline int32_t
+amiga_shift_right (uint32_t value, unsigned int count)
+{
+  if (count > 31)
+    count = 31;
+  return value & 0x80000000u ? ~(~value >> count) : value >> count;
+}
 extern bool amiga_spaces;
 extern bool amiga_apollo_registers (void);
+extern bool amiga_devpac_fp_operand (void);
 extern bool amiga_phx_opt, amiga_native_phx;
 extern bool amiga_esc, amiga_auto_align, amiga_org;
 extern bool amiga_fixed_origin (void);

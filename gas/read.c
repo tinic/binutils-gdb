@@ -1548,6 +1548,10 @@ read_a_source_file (const char *name)
 			  *p = TOLOWER (*p);
 #endif
 
+#ifdef TE_AMIGA
+		      if (amiga_auto_align && (frag_now_fix () & 1))
+			mri_pending_align = 1;
+#endif
 		      if (mri_pending_align)
 			{
 			  do_align (1, NULL, 0, 0);
@@ -7423,6 +7427,12 @@ s_incbin (int x ATTRIBUTE_UNUSED)
       return;
     }
 
+#ifdef TE_AMIGA
+  if (amiga_mot && !amiga_spaces && is_whitespace (*input_line_pointer)
+      && input_line_pointer[1] != ',')
+    while (!is_end_of_stmt (*input_line_pointer))
+      ++input_line_pointer;
+#endif
   SKIP_WHITESPACE ();
 
   /* Look for optional skip and count.  */

@@ -7,6 +7,21 @@ NDK headers and macro packages, without rewriting files. The first
 switch is `--amiga-mot`. It currently enables MRI plus a small, explicitly
 selected set of extensions. It is not a finished assembler dialect.
 
+## Devpac options
+
+Use `--amiga-mot --amiga-devpac` for automatic word alignment,
+zero-filled CNOP and initially disabled optimizations. Source `OPT O+`
+enables quick instructions and short addresses. `OPT O3-` disables
+absolute shortening. `OPT A+` and `OPT A-` control local PC-relative
+rewrites separately. Forward operands retain the settings at the instruction.
+See the [A500 and A1200 comparisons](amiga-mot-samples.md#a500-and-a1200-sources).
+This profile models selected vasm -devpac behavior. Native Devpac
+compatibility remains unverified.
+
+Amiga integer comparisons, division, remainder and arithmetic right
+shifts interpret the sign bit of a 32-bit operand. Parenthesize the
+left-hand symbol in `(later)%3` to avoid a vasm identifier ambiguity.
+
 ## Fixed-origin binary comparisons
 
 [The NanoMig runner](../testsuite/gas/m68k/amiga-mot-nanomig.py)

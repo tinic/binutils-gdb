@@ -400,6 +400,24 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### A500 and A1200 sources
+
+Use [Amiga68000source](https://github.com/djvernon/Amiga68000source/tree/5dd728c85d3691f6e7809b189707ba3f2e1bc835)
+with the bundled A500 includes and an NDK include tree.
+
+```sh
+python "$probe" vernon "$AS" "$VERNON" "$OUT/vernon" --ndk "$NDK" --reference "$VASM"
+python "$probe" vernon-flat "$AS" "$VERNON" "$OUT/vernon-flat" --ndk "$NDK" --reference "$VASM"
+```
+
+The object run uses 68000 for A500 and 68020 for A1200. Of 298 inputs,
+190 assembled with both tools, 10 with GAS alone, one with vasm alone
+and 97 with neither. Of the 190 pairs, 182 agree in section bytes and
+relocation offsets. Count included fragments and missing dependencies
+separately when investigating rejections. The four standalone fixed-origin
+images agree over 674,476 bytes, including both Carrier Command listings.
+These comparisons use vasm 2.0f -devpac. They do not test game execution.
+
 ### Boing
 
 Use [amiga-boing](https://github.com/mbackschat/amiga-boing/tree/fdf1e8c40cc10162b6d09783b0d5589a45691348)
