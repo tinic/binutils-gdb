@@ -2091,3 +2091,21 @@ the boot checksum independently and compares the first 25,600 bytes
 and the three utility binaries against the archived ADF. The disk
 contains a different BIOS. This test does not check booting or a
 complete ADF rebuild.
+
+## WHDLoad utilities
+
+The `wtools` profile exercises all 13 assembly targets of the default
+[wepl/wtools Makefile](https://github.com/wepl/wtools/blob/f63b2190d965bfbf667087bbf4cfee42cb7ee02e/Makefile).
+Supply the NDK with `--ndk`, vasm with `--reference` and the Amiga GNU
+linker with `--project-ld`. Pass `--extra-include` twice, first for
+[wepl/winstalls include](https://github.com/wepl/winstalls/tree/e94516aff19350f2100530118da307141c286d95/include)
+and then for [the WHD LVO files](https://github.com/stronkie/empty-amiga-game/tree/ec9a3e40bb0fc47b9312a21026641673684b8708/ndk/whd_lvo).
+Each output directory gets the same generated `.date` value
+`(01.01.2026)`. Both assemblers explicitly target the 68000 because
+the choice of CPU affects whether register pairs use MOVEM.
+
+All 13 object comparisons and load images matched. Nine stripped
+executables matched byte for byte. AllocMemReverse, bin2pic, DIC and
+ITD use different relocation record encodings. The profile excludes
+C programs and the separate amos2exe.asm source, which uses BASM
+directives including PURE and DOSCMD outside the default build.
