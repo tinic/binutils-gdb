@@ -84,7 +84,7 @@ s_ifdef (int test_defined)
   char *name;
   /* Points to symbol.  */
   symbolS *symbolP = NULL;
-  bool macro_found = false;
+  bool extra_defined = false;
   struct conditional_frame cframe;
   char c;
 
@@ -108,10 +108,12 @@ s_ifdef (int test_defined)
       for (char *p = key; *p; ++p)
 	*p = TOLOWER (*p);
       macro_entry *entry = str_hash_find (macro_hash, key);
-      macro_found = entry && entry->original_name
+      extra_defined = entry && entry->original_name
 		    && !strcmp (entry->original_name, name);
       free (key);
     }
+  else if (amiga_mot && amiga_float_literal (name))
+    extra_defined = true;
   else
 #endif
     symbolP = symbol_find (name);
@@ -133,7 +135,7 @@ s_ifdef (int test_defined)
 	&& (S_IS_DEFINED (symbolP) || symbol_equated_p (symbolP))
 	&& S_GET_SEGMENT (symbolP) != reg_section;
 
-      cframe.ignoring = ! ((test_defined & 1) ^ (macro_found || is_defined));
+      cframe.ignoring = ! ((test_defined & 1) ^ (extra_defined || is_defined));
     }
 
   current_cframe = obstack_alloc (&cond_obstack, sizeof cframe);

@@ -715,6 +715,19 @@ m68k_reg_parse (char **ccp)
   c = *p;
   *p = 0;
   symbolp = symbol_find (start);
+#ifdef TE_AMIGA
+  if (amiga_mot && !symbolp && p - start < 32)
+    {
+      /* Register names are case-insensitive. Never fold an ordinary
+	 user symbol to another symbol with a different spelling.  */
+      char lower[32];
+      for (char *q = start; q <= p; ++q)
+	lower[q - start] = TOLOWER (*q);
+      symbolS *candidate = symbol_find (lower);
+      if (candidate && S_GET_SEGMENT (candidate) == reg_section)
+	symbolp = candidate;
+    }
+#endif
   *p = c;
 
   if (symbolp != NULL && S_GET_SEGMENT (symbolp) == reg_section)

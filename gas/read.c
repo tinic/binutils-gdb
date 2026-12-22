@@ -243,6 +243,10 @@ static void do_s_func (int end_p, const char *default_prefix);
 static void s_altmacro (int);
 static void s_bad_end (int);
 static void s_errwarn_if (int);
+#ifdef TE_AMIGA
+static htab_t amiga_floats;
+static void amiga_float_equ (char *);
+#endif
 static void s_reloc (int);
 static int hex_float (int, char *);
 static segT get_known_segmented_expression (expressionS * expP);
@@ -312,6 +316,10 @@ read_end (void)
 {
   if (!ENABLE_LEAK_CHECK)
     return;
+#ifdef TE_AMIGA
+  if (amiga_floats)
+    htab_delete (amiga_floats);
+#endif
   stabs_end ();
   poend ();
   _obstack_free (&cond_obstack, NULL);
@@ -1093,6 +1101,13 @@ read_a_source_file (const char *name)
 			      if (next_char != '=')
 				input_line_pointer = rest;
 			      equals (line_start, 0);
+			      continue;
+			    }
+			  if (amiga_mot && !strncasecmp (rest, "equ.x", 5)
+			      && is_whitespace (rest[5]))
+			    {
+			      input_line_pointer = rest + 6;
+			      amiga_float_equ (line_start);
 			      continue;
 			    }
 #endif
@@ -3984,6 +3999,38 @@ float_length (int float_type, int *pad_p)
   return length;
 }
 
+#ifdef TE_AMIGA
+/* Keep decimal literals for conversion at the use site's precision.
+   Integer symbol values cannot hold an extended precision operand.  */
+char *
+amiga_float_literal (const char *name)
+{
+  return amiga_floats ? str_hash_find (amiga_floats, name) : NULL;
+}
+
+static void
+amiga_float_equ (char *name)
+{
+  char stopc, *stop = mri_comment_field (&stopc);
+  char bytes[MAXIMUM_NUMBER_OF_CHARS_FOR_FLOAT];
+  char *start = input_line_pointer;
+  int len;
+  if (md_atof ('x', bytes, &len) || input_line_pointer == start
+      || input_line_pointer != stop)
+    as_bad (_("expected a floating literal for EQU.X"));
+  else
+    {
+      if (!amiga_floats)
+	amiga_floats = str_htab_create ();
+      if (symbol_find (name)
+	  || str_hash_insert (amiga_floats, notes_concat (name, NULL),
+			      notes_concat (start, NULL), 0))
+	as_bad (_("symbol '%s' already defined"), name);
+    }
+  mri_comment_end (stop, stopc);
+}
+#endif
+
 static int
 parse_one_float (int float_type, char temp[MAXIMUM_NUMBER_OF_CHARS_FOR_FLOAT])
 {
@@ -4015,7 +4062,24 @@ parse_one_float (int float_type, char temp[MAXIMUM_NUMBER_OF_CHARS_FOR_FLOAT])
     {
       const char *err;
 
+#ifdef TE_AMIGA
+      char *resume = NULL;
+      if (amiga_floats && is_name_beginner (*input_line_pointer))
+	{
+	  char *name, *start = input_line_pointer;
+	  char c = get_symbol_name (&name);
+	  char *literal = amiga_float_literal (name);
+	  restore_line_pointer (c);
+	  if (literal)
+	    resume = input_line_pointer;
+	  input_line_pointer = literal ? literal : start;
+	}
+#endif
       err = md_atof (float_type, temp, &length);
+#ifdef TE_AMIGA
+      if (resume)
+	input_line_pointer = resume;
+#endif
       know (length <= MAXIMUM_NUMBER_OF_CHARS_FOR_FLOAT);
       know (err != NULL || length > 0);
       if (err)
@@ -6736,6 +6800,24 @@ equals (char *sym_name, int reassign)
     stop = mri_comment_field (&stopc);
 
   assign_symbol (sym_name, reassign >= 0 ? !reassign : reassign);
+
+#ifdef TE_AMIGA
+  /* A parenthesized absolute equate may carry an address-size suffix.  */
+  if (amiga_mot && input_line_pointer[-1] == ')'
+      && *input_line_pointer == '.' && input_line_pointer[1]
+      && strchr ("wWlL", input_line_pointer[1]) && input_line_pointer + 2 == stop)
+    input_line_pointer += 2;
+  /* PhxAss 4.40 accepts offset(An) in EQU but stores only the offset.
+     Keep this surprising behavior explicit and diagnose it.  */
+  if (amiga_native_phx && stop && stop - input_line_pointer == 4
+      && input_line_pointer[0] == '(' && TOLOWER (input_line_pointer[1]) == 'a'
+      && input_line_pointer[2] >= '0' && input_line_pointer[2] <= '7'
+      && input_line_pointer[3] == ')')
+    {
+      as_warn (_("PhxAss EQU discards the address register"));
+      input_line_pointer = stop;
+    }
+#endif
 
   if (flag_mri)
     {

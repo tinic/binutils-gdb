@@ -152,6 +152,52 @@ limit
             if "60020001 " + expected not in dump:
                 raise ValueError(dump)
     print("Fixed-width conditional data and invalid alternatives passed")
+    fp = d / "fp.s"
+    fp.write_text(""" machine 68020
+ fpu
+fraction equ.x 1.1
+ ifnd fraction
+ fail missing floating equate
+ endc
+ dc.x fraction
+ fmove.x #fraction,fp1
+ rts
+""")
+    for flags, last in [([], "cccccccd"), (["--amiga-phx-opt"], "cccccccd"),
+                        (["--amiga-phxass"], "ccccd000")]:
+        run(args.assembler, "--amiga-mot", *flags, "-o", obj, fp)
+        dump = run(args.objdump, "-s", obj)
+        if (f"3fff0000 8ccccccc {last} f23c4880" not in dump
+                or f"3fff0000 8ccccccc {last} 4e75" not in dump):
+            raise ValueError(dump)
+    fp.write_text(""" machine 68020
+ fpu
+one equ 1
+ fmove.s #one,fp0
+ fmove.s #$1,fp1
+ fmove.s #1+1,fp2
+ fmove.s #1.5,fp3
+ fmove.s #-2,fp4
+ fdiv.s fp0,fp7
+ fneg fp2
+tmp equ -((48*3))(a5)
+ lea.l tmp,a2
+ movem.l d0-d1/a0,-(sP)
+ moveq.w #-1,d5
+ moveq.b #1,d3
+ st.l d1
+""")
+    run(args.assembler, "--amiga-mot", "--amiga-phxass", "-o", obj, fp)
+    dump = run(args.objdump, "-s", obj)
+    for row in ("f23c4400 3f800000 f23c4480 00000001",
+                "f23c4500 40000000 f23c4580 3fc00000",
+                "f23c4600 c0000000 f20003a0 f200091a",
+                "45f8ff70 48e7c080 7aff7601 50c1"):
+        if row not in dump:
+            raise ValueError(dump)
+    fp.write_text("broken equ.x invalid\n")
+    run(args.assembler, "--amiga-mot", "-o", obj, fp, expected=1)
+    print("PhxAss and full-precision floating point encodings passed")
     features = d / "features.s"
     features.write_text(r""" machine 68020 pmmu
  machine 68851

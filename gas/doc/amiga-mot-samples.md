@@ -45,7 +45,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 |---|---:|---:|---|---|---:|
 | [alexalkis/library](https://github.com/alexalkis/library/tree/479c3bb6f32fc683cfe151622f8ac37a5e27e6d8) | 2 | 5 | [build](https://github.com/alexalkis/library/blob/479c3bb6f32fc683cfe151622f8ac37a5e27e6d8/Makefile) | vasm -esc and NDK angle brackets | 2 / 2 / 2 |
 | [alpine9000/amiga_examples](https://github.com/alpine9000/amiga_examples/tree/fd81af3cca204ba543dac8ef697aa41839b80155) | 147 | 50 | [build](https://github.com/alpine9000/amiga_examples/blob/fd81af3cca204ba543dac8ef697aa41839b80155/Makefile) | Trackdisk and music examples, VASM_EXTRA_ARGS | pending |
-| [amigadev/agaos](https://github.com/amigadev/agaos/tree/0462dd88f0888e8437e4187d54bd4ea5284c5509) | 41 | 1 | [build](https://github.com/amigadev/agaos/blob/0462dd88f0888e8437e4187d54bd4ea5284c5509/Makefile) | Native PhxAss, separate preprocessed .S | pending |
+| [amigadev/agaos](https://github.com/amigadev/agaos/tree/0462dd88f0888e8437e4187d54bd4ea5284c5509) | 41 | 1 | [build](https://github.com/amigadev/agaos/blob/0462dd88f0888e8437e4187d54bd4ea5284c5509/Makefile) | Native PhxAss, separate preprocessed .S | 38/40 match native 4.40 |
 | [amigadev/trackloader](https://github.com/amigadev/trackloader/tree/53679d83aeb1e4f686849cae0ca87e271cdb115e) | 3 | 1 | [build](https://github.com/amigadev/trackloader/blob/53679d83aeb1e4f686849cae0ca87e271cdb115e/Makefile) | vasm -Fvobj -m68000 boot blocks | 2 / 2 / 3 |
 | [arnaud-carre/ldos](https://github.com/arnaud-carre/ldos/tree/9eb7d694e30856c66d1529fad9c73545ff2638ca) | 15 | 2 | [build](https://github.com/arnaud-carre/ldos/blob/9eb7d694e30856c66d1529fad9c73545ff2638ca/demo/build.sh) | Demo build delegation to inspect | pending |
 | [AxisOxy/Planet-Rocklobster](https://github.com/AxisOxy/Planet-Rocklobster/tree/3eba7836b18aca13ddbf2c9b579ba926d0aa8b86) | 46 | 186 | [build](https://github.com/AxisOxy/Planet-Rocklobster/blob/3eba7836b18aca13ddbf2c9b579ba926d0aa8b86/demo/build/build.bat) | -phxass -Fbin -m68010 launcher | pending |
@@ -65,9 +65,9 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [nicodex/HelloAmi](https://github.com/nicodex/HelloAmi/tree/6dae73b6968cc2caaea356b7a35b0ae1dd78fe09) | 25 | 1 | pending | Boot blocks and conditional examples, recipe unresolved | 25 / 25 / 25 |
 | [pararaum/amigaexamples](https://github.com/pararaum/amigaexamples/tree/5afeb7aea54a5a9ca4f6f64f04d18d2208317528) | 80 | 15 | [build](https://github.com/pararaum/amigaexamples/blob/5afeb7aea54a5a9ca4f6f64f04d18d2208317528/tools/Makefile) | Scroller and demos with shared include paths | pending |
 | [pulchart/fat95](https://github.com/pulchart/fat95/tree/45266f2df6fca99aac7700d9e813086cef762c7e) | 9 | 10 | [build](https://github.com/pulchart/fat95/blob/45266f2df6fca99aac7700d9e813086cef762c7e/Makefile) | -Fhunkexe with filesystem definitions | 8 / 8 / 9 |
-| [reinauer/xSysInfo](https://github.com/reinauer/xSysInfo/tree/92b65746b025294f0da2987d1ab51bea51ead4fe) | 2 | 0 | [build](https://github.com/reinauer/xSysInfo/blob/92b65746b025294f0da2987d1ab51bea51ead4fe/Makefile) | -esc -sc -m68020up and mixed C | pending |
+| [reinauer/xSysInfo](https://github.com/reinauer/xSysInfo/tree/92b65746b025294f0da2987d1ab51bea51ead4fe) | 2 | 0 | [build](https://github.com/reinauer/xSysInfo/blob/92b65746b025294f0da2987d1ab51bea51ead4fe/Makefile) | -esc -sc -m68020up and mixed C | 2/2 match |
 | [Sakura-IT/SonnetAmiga](https://github.com/Sakura-IT/SonnetAmiga/tree/34077367f68847729bc079d67167da38dfdeee96) | 10 | 7 | [build](https://github.com/Sakura-IT/SonnetAmiga/blob/34077367f68847729bc079d67167da38dfdeee96/Makefile) | Separate PowerPC and m68k modules | pending |
-| [shred/identify](https://github.com/shred/identify/tree/0034863b9caae30f65406762ab5d8cb47eea5331) | 17 | 23 | [build](https://github.com/shred/identify/blob/0034863b9caae30f65406762ab5d8cb47eea5331/makefile) | -esc -sc with _MAKE_68020 variant | pending |
+| [shred/identify](https://github.com/shred/identify/tree/0034863b9caae30f65406762ab5d8cb47eea5331) | 17 | 23 | [build](https://github.com/shred/identify/blob/0034863b9caae30f65406762ab5d8cb47eea5331/makefile) | -esc -sc with _MAKE_68020 variant | 25/25 match with generated headers |
 | [uhef/amiga-assembly-crashcourse](https://github.com/uhef/amiga-assembly-crashcourse/tree/4493056a59bf6f3b240e27cd60ca783455abe562) | 1 | 0 | [build](https://github.com/uhef/amiga-assembly-crashcourse/blob/4493056a59bf6f3b240e27cd60ca783455abe562/build.sh) | Single-file -kick1hunks, DATA_C | 1 / 1 / 1 |
 | [vilcans/amiga-startup](https://github.com/vilcans/amiga-startup/tree/089f9502d46fb628ee24ce9820fa494cb28200f0) | 5 | 0 | [build](https://github.com/vilcans/amiga-startup/blob/089f9502d46fb628ee24ce9820fa494cb28200f0/Makefile) | Startup code with -showopt | 2 / 2 / 5 |
 | [wepl/hrtmon](https://github.com/wepl/hrtmon/tree/3af8d5105f1e01ecc7961475568826e564995068) | 16 | 0 | [build](https://github.com/wepl/hrtmon/blob/3af8d5105f1e01ecc7961475568826e564995068/Makefile) | basm and vasm alternatives | pending |
@@ -132,3 +132,24 @@ DevPac headers and vasm -devpac. Both assemblers reported missing
 FUNCDEF with the tested NDK alone. The checkout needs case-insensitive
 filename lookup for the supplied include spelling. Neither the wrapper
 nor any included graphics or player data should be copied into tests.
+
+### Native agaos objects
+
+Supply a local PhxAss 4.40 Amiga executable in PHXASS and VolamOS
+0.27.0 in VOLAMOS. Use a fresh output directory. The runner mounts
+the source tree and include roots read-only and writes the reference
+object to a separate directory for each input.
+
+```sh
+python "$probe" agaos "$AS" "$AGAOS" "$OUT/agaos" \
+  --reference "$PHXASS" --volamos "$VOLAMOS" \
+  --ndk "$NDK" --extra-include "$DEVPAC/Include"
+python gas/testsuite/gas/m68k/amiga-mot-compare.py "$OBJDUMP" \
+  "$OUT/agaos" "$OUT/agaos/cmp.json" --project reference
+```
+
+The 40 lowercase assembly inputs use MACHINE 68020. The native
+assembler runs on an emulated 68030 from src with OPT ! NOEXE DL DS
+and I /. GAS uses --amiga-phxass. DevPac provides exec/funcdef.i.
+If available, supply the parent of hardware/bplbits.i as a second
+--extra-include. The preprocessed top-level .S is a separate build.

@@ -1440,7 +1440,19 @@ operand (expressionS *expressionP, enum expr_mode mode)
 
 #ifdef TE_AMIGA
 	  if (amiga_mot)
-	    name = amiga_scope_label (name, 0);
+	    {
+	      name = amiga_scope_label (name, 0);
+	      char *literal = amiga_float_literal (name);
+	      if (literal)
+		{
+		  restore_line_pointer (c);
+		  char *end = input_line_pointer;
+		  input_line_pointer = literal;
+		  floating_constant (expressionP);
+		  input_line_pointer = end;
+		  break;
+		}
+	    }
 #endif
 	  symbolP = symbol_find_or_make (name);
 

@@ -7,6 +7,7 @@
 struct symbol;
 union amiga_frag_data
 {
+  bool phx_cnop;
   struct
   {
     unsigned char near_reg;
@@ -33,7 +34,7 @@ extern void amiga_mot_finish_sections (void);
 /* Only the opt-in Amiga Motorola dialect accepts quoted MRI filenames.  */
 extern int amiga_mot;
 extern bool amiga_spaces;
-extern bool amiga_phx_opt;
+extern bool amiga_phx_opt, amiga_native_phx;
 extern bool amiga_esc;
 extern int amiga_escape_char (int);
 #define M68K_CAN_NOP_BRANCH(F) \

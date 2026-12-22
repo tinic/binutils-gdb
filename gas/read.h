@@ -194,6 +194,7 @@ extern bool conditional_test (operatorT, offsetT);
 extern expressionS *amiga_fail_guard (operatorT *);
 extern bool amiga_conditional_data (int);
 extern void amiga_resolve_data (void);
+extern char *amiga_float_literal (const char *);
 #endif
 extern void s_file (int);
 extern void s_fill (int);

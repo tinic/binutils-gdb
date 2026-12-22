@@ -44,7 +44,7 @@ static bool amiga_relax_branches;
 static bool amiga_optimize = true;
 static bool amiga_opt_zero;
 bool amiga_spaces;
-bool amiga_phx_opt;
+bool amiga_phx_opt, amiga_native_phx;
 bool amiga_esc;
 static bool amiga_small_code;
 static bool amiga_opt_speed;
@@ -54,6 +54,35 @@ static symbolS *amiga_cpu_symbol;
 static bool amiga_explicit_fpu;
 static symbolS *amiga_rs_symbol;
 static symbolS *amiga_fo_symbol;
+
+/* PhxAss 4.40 evaluates decimal constants in double precision before
+   storing its 96-bit extended format.  Use target bits rather than
+   host floating point, keeping the explicit integer bit and pad.  */
+static void
+amiga_extend_double (uint64_t bits, char *dest)
+{
+  unsigned sign = (bits >> 48) & 0x8000;
+  unsigned exponent = (bits >> 52) & 0x7ff;
+  uint64_t fraction = bits << 12 >> 1;
+  uint64_t integer = UINT64_C (1) << 63;
+  if (exponent)
+    {
+      exponent = exponent == 0x7ff ? 0x7fff : exponent + 16383 - 1023;
+      fraction |= integer;
+    }
+  else if (fraction)
+    {
+      exponent = 1 + 16383 - 1023;
+      while (!(fraction & integer))
+	{
+	  fraction <<= 1;
+	  --exponent;
+	}
+    }
+  bfd_putb16 (sign | exponent, dest);
+  bfd_putb16 (0, dest + 2);
+  bfd_putb64 (fraction, dest + 4);
+}
 
 /* Relaxation appends fixups after earlier passes.  Restore source
    address order, grouping external references by first use so the
@@ -184,6 +213,20 @@ amiga_mot_finish_sections (void)
 void
 amiga_mot_handle_align (fragS *frag)
 {
+  if (amiga_mot && frag->fr_type == rs_align_code
+      && frag->tc_frag_data.phx_cnop)
+    {
+      /* PhxAss fills an odd gap entirely with zeroes.  */
+      valueT gap = frag->fr_next->fr_address - frag->fr_address - frag->fr_fix;
+      if (gap & 1)
+	frag->fr_literal[frag->fr_fix] = 0;
+      else
+	{
+	  memcpy (frag->fr_literal + frag->fr_fix, "\x4e\x71", 2);
+	  frag->fr_var = 2;
+	}
+      return;
+    }
   if (amiga_mot && frag->fr_type == rs_align_code
       && !frag->fr_next->fr_next
       && frag->fr_next->fr_address - frag->fr_address - frag->fr_fix == 2)
@@ -521,6 +564,7 @@ struct m68k_it
   struct m68k_op operands[6];
 #ifdef TE_AMIGA
   bool source_disp;
+  bool raw_fp_immediate;
   symbolS *immediate_base;
 #endif
 
@@ -1709,7 +1753,8 @@ amiga_select_encoding (const char *mnemonic)
 	  the_ins.numo = 1;
 	  return;
 	}
-      if (TOLOWER (mnemonic[base == 0x8000 ? 2 : 3]) != 'i')
+      if (!(amiga_native_phx && base == 0xb000)
+	  && TOLOWER (mnemonic[base == 0x8000 ? 2 : 3]) != 'i')
 	the_ins.opcode[0] = base | ((op & 7) << 9) | (op & 0xc0) | 0x3c;
       return;
     }
@@ -1783,7 +1828,7 @@ amiga_select_encoding (const char *mnemonic)
       the_ins.opcode[0] = 0x4a88 | reg;
       the_ins.numo = 1;
     }
-  if ((op & 0xf1ff) == 0x203c && the_ins.numo == 3
+  if (!amiga_native_phx && (op & 0xf1ff) == 0x203c && the_ins.numo == 3
       && the_ins.opcode[1] > 0 && the_ins.opcode[1] < 128 && !the_ins.opcode[2])
     {
       the_ins.opcode[0] = 0x7000 | (reg << 9) | the_ins.opcode[1];
@@ -1886,10 +1931,25 @@ m68k_ip (char *instring)
   *p = '\0';
   opcode = str_hash_find (op_hash, instring);
 #ifdef TE_AMIGA
+  /* PhxAss accepts register-only FP arithmetic without the .X suffix.
+     Use the ordinary extended form and its CPU/operand checks.  */
+  if (amiga_mot && !opcode && !pdot && TOLOWER (*instring) == 'f'
+      && p - instring < 30)
+    {
+      char extended[32];
+      memcpy (extended, instring, p - instring);
+      strcpy (extended + (p - instring), "x");
+      opcode = str_hash_find (op_hash, extended);
+    }
   /* PMOVE encodes the width in its MMU register, not the mnemonic.  */
   if (amiga_mot && pdot && (!strcasecmp (instring, "pmovel")
 			    || !strcasecmp (instring, "pmoved")))
     opcode = str_hash_find (op_hash, "pmove");
+  if (amiga_mot && pdot && !strcasecmp (instring, "stl"))
+    opcode = str_hash_find (op_hash, "st");
+  if (amiga_mot && pdot && (!strcasecmp (instring, "moveqw")
+			    || !strcasecmp (instring, "moveqb")))
+    opcode = str_hash_find (op_hash, "moveq");
   if (amiga_mot && pdot && strcasecmp (instring, "exgl") == 0)
     opcode = str_hash_find (op_hash, "exg");
   if (amiga_mot && pdot && pdot == instring + 3
@@ -1956,6 +2016,10 @@ m68k_ip (char *instring)
       return;
     }
 
+#ifdef TE_AMIGA
+  if (amiga_native_phx && *p == '#' && p[1] && strchr ("$%@", p[1]))
+    the_ins.raw_fp_immediate = true;
+#endif
   for (opP = &the_ins.operands[0]; *p; opP++)
     {
       p = crack_operand (p, opP);
@@ -1970,6 +2034,19 @@ m68k_ip (char *instring)
   opsfound = opP - &the_ins.operands[0];
 
 #ifdef TE_AMIGA
+  /* An FP register source has no memory format field.  PhxAss
+     accepts .S and .D here but emits the same operation as .X.  */
+  if (amiga_native_phx && pdot && pdot - instring < 30
+      && TOLOWER (*instring) == 'f' && opsfound == 2
+      && the_ins.operands[0].mode == FPREG && the_ins.operands[1].mode == FPREG
+      && (TOLOWER (pdot[1]) == 's' || TOLOWER (pdot[1]) == 'd'))
+    {
+      char extended[32];
+      memcpy (extended, instring, pdot - instring);
+      strcpy (extended + (pdot - instring), "x");
+      if (str_hash_find (op_hash, extended))
+	opcode = str_hash_find (op_hash, extended);
+    }
   /* A lone data register means an immediate count of one.  The
      one-operand memory forms must still go through normal matching.  */
   if (amiga_mot && opsfound == 1 && the_ins.operands[0].mode == DREG
@@ -1990,7 +2067,7 @@ m68k_ip (char *instring)
       && (current_architecture & (m68020 | m68030 | m68040 | m68060))
       && pdot && ((pdot - instring == 4 && !strncasecmp (instring, "move", 4))
 		  || (pdot - instring == 3 && !strncasecmp (instring, "cmp", 3)
-		      && the_ins.operands[1].mode == ABSL))
+		      && (amiga_native_phx || the_ins.operands[1].mode == ABSL)))
       && the_ins.operands[0].mode == IMMED
       && the_ins.operands[0].disp.exp.X_op == O_constant
       && the_ins.operands[0].disp.exp.X_add_number == 0
@@ -3083,6 +3160,30 @@ m68k_ip (char *instring)
 		break;
 
 	      /* We gotta put out some float.  */
+#ifdef TE_AMIGA
+	      /* PhxAss converts integer expressions to the requested FP
+		 format, while radix-prefixed literals specify raw bits.  */
+	      if (amiga_native_phx && !the_ins.raw_fp_immediate
+		  && op (&opP->disp) == O_constant && outro > 0)
+		{
+		  char number[32], bytes[16];
+		  int length;
+		  char *saved = input_line_pointer;
+		  snprintf (number, sizeof (number), "%" PRId64 ".0",
+			    (int64_t) offs (&opP->disp));
+		  input_line_pointer = number;
+		  const char *error = md_atof (baseo == 2 ? 'f'
+					       : baseo == 4 ? 'd' : 'x',
+					       bytes, &length);
+		  input_line_pointer = saved;
+		  if (error)
+		    opP->error = error;
+		  else
+		    for (int i = 0; i < length; i += 2)
+		      addword (bfd_getb16 (bytes + i));
+		  break;
+		}
+#endif
 	      if (op (&opP->disp) != O_big)
 		{
 		  valueT val;
@@ -3105,6 +3206,10 @@ m68k_ip (char *instring)
 		}
 	      if (offs (&opP->disp) > 0)
 		{
+#ifdef TE_AMIGA
+		  if (amiga_mot && baseo == 5)
+		    ++baseo;
+#endif
 		  if (offs (&opP->disp) > baseo)
 		    {
 		      as_warn (_("Bignum too big for %c format; truncated"),
@@ -3120,7 +3225,27 @@ m68k_ip (char *instring)
 		    addword (*wordp);
 		  break;
 		}
+#ifdef TE_AMIGA
+	      if (amiga_native_phx && baseo == 5)
+		{
+		  char extended[12];
+		  uint64_t bits = 0;
+		  gen_to_words (words, 4, 11);
+		  for (int i = 0; i < 4; ++i)
+		    bits = (bits << 16) | words[i];
+		  amiga_extend_double (bits, extended);
+		  for (int i = 0; i < 12; i += 2)
+		    addword (bfd_getb16 (extended + i));
+		  break;
+		}
+#endif
 	      gen_to_words (words, baseo, (long) outro);
+#ifdef TE_AMIGA
+	      /* The five significant words of an extended constant
+		 occupy six words on m68k, including the exponent pad.  */
+	      if (amiga_mot && baseo == 5)
+		++baseo;
+#endif
 	      for (wordp = words; baseo--; wordp++)
 		addword (*wordp);
 	      break;
@@ -5680,6 +5805,18 @@ m68k_mri_mode_change (int on)
 const char *
 md_atof (int type, char *litP, int *sizeP)
 {
+#ifdef TE_AMIGA
+  if (amiga_native_phx && TOLOWER (type) == 'x')
+    {
+      const char *err = ieee_md_atof ('d', litP, sizeP, true);
+      if (!err)
+	{
+	  amiga_extend_double (bfd_getb64 (litP), litP);
+	  *sizeP = 12;
+	}
+      return err;
+    }
+#endif
   return ieee_md_atof (type, litP, sizeP, true);
 }
 
@@ -6917,6 +7054,13 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
     }
   if (bfd_section_flags (now_seg) & SEC_CODE)
     {
+      if (amiga_native_phx)
+	{
+	  frag_grow (2);
+	  frag_now->tc_frag_data.phx_cnop = true;
+	  do_align (power, NULL, 0, 0);
+	  return;
+	}
       do_align (1, NULL, 0, 0);
       do_align (power, nop, 2, 0);
     }
@@ -8885,6 +9029,8 @@ const struct option md_longopts[] = {
   {"amiga-mot", no_argument, NULL, OPTION_AMIGA_MOT},
 #define OPTION_AMIGA_SDREG (OPTION_MD_BASE + 9)
   {"amiga-sdreg", required_argument, NULL, OPTION_AMIGA_SDREG},
+#define OPTION_AMIGA_PHXASS (OPTION_MD_BASE + 16)
+  {"amiga-phxass", no_argument, NULL, OPTION_AMIGA_PHXASS},
 #define OPTION_AMIGA_PHX_OPT (OPTION_MD_BASE + 10)
   {"amiga-phx-opt", no_argument, NULL, OPTION_AMIGA_PHX_OPT},
 #define OPTION_AMIGA_PHX_BRANCHES (OPTION_MD_BASE + 11)
@@ -8917,6 +9063,9 @@ md_parse_option (int c, const char *arg)
 	as_fatal (_("expected address register number 0 to 7"));
       amiga_near_reg = ADDR0 + arg[0] - '0';
       break;
+    case OPTION_AMIGA_PHXASS:
+      amiga_native_phx = true;
+      /* Fall through.  */
     case OPTION_AMIGA_PHX_OPT:
       amiga_phx_opt = true;
       amiga_esc = true;
@@ -9118,6 +9267,7 @@ md_show_usage (FILE *stream)
 #ifdef TE_AMIGA
   fprintf (stream, _("--amiga-mot\t\texperimental Amiga Motorola syntax (implies --mri)\n"));
   fprintf (stream, _("--amiga-sdreg=N\t\tset initial small data register A0 to A7\n"));
+  fprintf (stream, _("--amiga-phxass\t\tnative PhxAss encodings and optimizations\n"));
   fprintf (stream, _("--amiga-phx-opt\t\tlegacy optimizations that may change flags\n"));
   fprintf (stream, _("--amiga-phx-branches\trelax explicit byte and word branches\n"));
   fprintf (stream, _("--amiga-small-code\tuse PC16 for external JSR/JMP targets\n"));

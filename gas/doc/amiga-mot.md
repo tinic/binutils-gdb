@@ -12,7 +12,7 @@ selected set of extensions. It is not a finished assembler dialect.
 The counts below supersede the earlier development notes. Each match
 checks ordered sections, export names and values, relocation targets
 and offsets, and section contents. Reference acceptance is the number
-that produced a Hunk object under the tested vasm 2.0f options.
+that produced a Hunk object under the tested vasm 2.0f options, except for the native PhxAss row.
 
 | Corpus | Probes | Reference accepted | GAS accepted | All six checks |
 |---|---:|---:|---:|---:|
@@ -27,6 +27,7 @@ that produced a Hunk object under the tested vasm 2.0f options.
 | identify with FlexCat and MMU includes | 25 | 25 | 25 | 25 |
 | itslauri startup probes (68040, --opt-speed) | 4 | 4 | 4 | 4 |
 | fat95 subset (--opt-speed) | 9 | 8 | 8 | 8 |
+| agaos (native PhxAss 4.40) | 40 | 38 | 38 | 38 |
 | Parcade DevPac wrapper | 1 | 1 | 1 | 0 |
 
 Luett and the generic probes overlap. The header wrappers exercise
@@ -830,3 +831,26 @@ all 49 inputs accepted by vasm match with --opt-speed. Without that
 option the main fat95 source still differs. The remaining 21 probes
 fail in both assemblers. These results compare objects, not disk boot
 behavior.
+
+### Native PhxAss
+
+Use `--amiga-mot --amiga-phxass` for the tested native assembler.
+It enables `--amiga-phx-opt` and its flag-changing optimizations.
+Keep using `--amiga-phx-opt` alone for Breathless under vasm. The
+native profile selects CMPI, leaves some long immediate moves intact
+and zero-fills odd CNOP gaps. It also treats a trailing address
+register on an absolute EQU as discarded, with a warning. For example
+`tmp equ -8(a5)` followed by `lea tmp,a1` loads absolute -8.
+
+EQU.X supports a decimal literal and subsequent floating uses and
+definition tests. General floating expressions remain outside this
+subset. An extended immediate occupies twelve bytes including the
+exponent pad. The native profile rounds decimal extended values
+through double precision and converts integer FPU immediates to the
+requested floating format. A radix prefix selects literal bits, so
+`fmove.s #1,fp0` and `fmove.s #$1,fp0` differ.
+
+The agaos profile compares individual objects only. BuildDisplay.s
+and WriteCopperPtrs.s require hardware/bplbits.i in both assemblers.
+See [the external sample instructions](amiga-mot-samples.md) for
+the include setup and invocation.
