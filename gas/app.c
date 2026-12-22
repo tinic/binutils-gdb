@@ -1569,11 +1569,19 @@ do_scrub_chars (size_t (*get) (char *, size_t), char *tostart, size_t tolen,
 	      && ((to > tostart ? to[-1] : last_char) == ','
 		  || (to > tostart ? to[-1] : last_char) == ' '))
 	    {
-	      quotechar = '>';
-	      old_state = 9;
-	      state = 5;
-	      PUT (ch);
-	      break;
+	      /* A left shift cannot start an angle-quoted argument.
+		 Look across input buffer boundaries without consuming it.  */
+	      int next = GET ();
+	      if (next != EOF)
+		UNGET (next);
+	      if (next != '<')
+		{
+		  quotechar = '>';
+		  old_state = 9;
+		  state = 5;
+		  PUT (ch);
+		  break;
+		}
 	    }
 #endif
 	  /* Some relatively `normal' character.  */

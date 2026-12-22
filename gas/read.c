@@ -1082,7 +1082,7 @@ read_a_source_file (const char *name)
 	    {
 	      symbol_set_value_now (&dot_symbol);
 #ifdef TE_AMIGA
-	      if (amiga_mot && macro_nest && !ignore_input ())
+	      if (amiga_mot && macro_nest && !amiga_ignoring_input ())
 		amiga_numeric_line ();
 #endif
 #ifdef md_start_line_hook
@@ -1418,7 +1418,7 @@ read_a_source_file (const char *name)
 		  /* Preserve the spelling for macro lookup.  Fold just the
 		     pseudo-op key, and fold the mnemonic after macro lookup.  */
 		  char *amiga_key = NULL;
-		  if (amiga_case_macros && macro_defined)
+		  if (amiga_mot && macro_defined && (amiga_case_macros || strchr (s, '.')))
 		    amiga_key = xstrdup (s);
 #endif
 
@@ -1447,15 +1447,21 @@ read_a_source_file (const char *name)
 			 a period.  */
 #ifdef TE_AMIGA
 		      pop = str_hash_find (po_hash, amiga_key ? amiga_key : s);
-		      free (amiga_key);
+		      const char *macro_key = amiga_key && !amiga_case_macros ? amiga_key : s;
 #else
 		      pop = str_hash_find (po_hash, s);
+# ifdef TC_MRI_POSITIONAL_MACROS
+		      const char *macro_key = s;
+# endif
 #endif
 #ifdef TC_MRI_POSITIONAL_MACROS
 		      /* NDK headers define macros named BYTE, WORD, etc.  */
 		      if (pop && TC_MRI_POSITIONAL_MACROS && macro_defined
-			  && str_hash_find (macro_hash, s))
+			  && str_hash_find (macro_hash, macro_key))
 			pop = NULL;
+#endif
+#ifdef TE_AMIGA
+		      free (amiga_key);
 #endif
 		      if (pop != NULL && pop->poc_handler == NULL)
 			pop = NULL;
@@ -1565,7 +1571,7 @@ read_a_source_file (const char *name)
 		      if (macro_defined && try_macro (next_char, s))
 			continue;
 #ifdef TE_AMIGA
-		      if (amiga_case_macros && macro_defined)
+		      if (amiga_mot && macro_defined)
 			for (char *p = s; *p && !is_whitespace (*p); ++p)
 			  *p = TOLOWER (*p);
 #endif
@@ -1768,6 +1774,9 @@ mri_comment_field (char *stopcp)
   char *s;
 #ifdef TC_M68K
   int inquote = 0;
+#ifdef TE_AMIGA
+  unsigned int depth = 0;
+#endif
 
   know (flag_m68k_mri);
 
@@ -1781,7 +1790,7 @@ mri_comment_field (char *stopcp)
 	|| (amiga_mot && is_whitespace (*s) && s > input_line_pointer
 	    && (s[-1] == '\'' || s[-1] == '"') && s[1] == ',')
 	|| (amiga_spaces && is_whitespace (*s)
-	    && !(s[1] == '*' && is_whitespace (s[2])))
+	    && (depth || !(s[1] == '*' && is_whitespace (s[2]))))
 #endif
 	|| inquote);
        s++)
@@ -1791,6 +1800,11 @@ mri_comment_field (char *stopcp)
 	{
 	  if (*s == '\0' || *s == '\n')
 	    break;
+	  /* Inside parentheses a spaced '*' multiplies operands.  */
+	  if (!inquote && *s == '(')
+	    ++depth;
+	  else if (!inquote && *s == ')' && depth)
+	    --depth;
 	  if (amiga_esc && inquote && *s == '\\' && s[1] && s[1] != '\n')
 	    ++s;
 	  else if (*s == inquote)
@@ -5694,6 +5708,17 @@ emit_expr_with_reloc (expressionS *exp,
       return;
     }
 
+#ifdef TE_AMIGA
+  /* Amiga Hunk BSS carries only an allocation size.  Keep the storage
+     occupied by an initialized scalar, but diagnose the discarded value.  */
+  if (amiga_mot && op == O_constant && exp->X_add_number != 0 && in_bss ()
+      && reloc == TC_PARSE_CONS_RETURN_NONE)
+    {
+      as_warn (_("ignoring initializer in BSS section `%s'"), segment_name (now_seg));
+      memset (frag_more (nbytes), 0, nbytes);
+      return;
+    }
+#endif
   /* Allow `.word 0' in BSS style sections.  */
   if ((op != O_constant || exp->X_add_number != 0) && in_bss ())
     as_bad (_("attempt to store non-zero value in section `%s'"),
@@ -8211,7 +8236,7 @@ _find_end_of_line (char *s, int mri_string, int insn ATTRIBUTE_UNUSED,
 	    }
 	  /* Match the scrubber's angle-delimited macro arguments.
 	     Apostrophes inside are literal text.  */
-	  if (insn && !inquote && *s == '<' && s > start
+	  if (insn && !inquote && *s == '<' && s[1] != '<' && s > start
 	      && (s[-1] == ',' || is_whitespace (s[-1]))
 	      && s[1 + strcspn (s + 1, ">\n")] == '>')
 	    inquote = '>';

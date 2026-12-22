@@ -286,8 +286,12 @@ amiga_select_section (const char *name, flagword flags, int memory)
 	    && seg_info (s)->stab_seen
 	    && (bfd_section_flags (s) & mask) == (flags & mask))
 	  {
-	    if (memory != MEMF_ANY
-		&& amiga_per_section (s)->attribute != memory)
+	    /* A later declaration can constrain an unqualified hunk.
+	       The attribute applies to all contributions to this hunk.  */
+	    if (amiga_per_section (s)->attribute == MEMF_ANY)
+	      amiga_per_section (s)->attribute = memory;
+	    else if (memory != MEMF_ANY
+		     && amiga_per_section (s)->attribute != memory)
 	      as_bad (_("conflicting memory attributes for section '%s'"), name);
 	    subseg_set (s, 0);
 	    return;

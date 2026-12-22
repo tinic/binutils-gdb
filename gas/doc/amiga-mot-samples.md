@@ -400,6 +400,54 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### AmiMSX, AmiMasterGear and Defender
+
+Use `amiga-mot-projects.py PROFILE AS CHECKOUT OUT --reference VASM`
+with a new output directory per profile and vasm 2.0f. Include
+`--project-ld LD` for the first two profiles. Use a case-insensitive
+filesystem. The tests compare object sections, exports, relocation
+targets and offsets, and section bytes. Linked images are compared
+after decoding their Hunk records. The tests do not run the resulting
+programs.
+
+* `amimsx`, z00p/AmiMSX at
+  `4836e2c015d4bd5efd5cadd096868caa2a239f42`. The runner generates
+  buildid.i in OUT with the fixed string 22.12.2026 4836e2c and passes
+  OPT NOCASE to GAS before the main file. Start with a clean checkout
+  without a local buildid.i. The object matches including all 16488
+  relocations. The MSX2 section is 385844 bytes. This exercises
+  deferred menu table checks, CNOP 4,8 and 68020 offsets over 32 KiB.
+* `amimastergear`, z00p/AmiMasterGear at
+  `a1f5f1d9992f454be97fa957ecc73b2f3acb7329`. The default object has
+  5615 relocations. The runner reads literal switch groups from build.sh
+  for rel11, rel12, rel, rtgrel, rtgrel21 and rtgrel22. All seven
+  objects and load images match.
+* `defender`, jonsole/amiga-defender at
+  `eaa29918692d0203032a009b4bdec2a2ae864c30`. The two makefiles
+  list 35 sources. Both assemblers accept and match 32. Three files
+  in the top directory (main.s, laser.s and player.s) require missing
+  outputs of bmptoraw. The runner uses the checkout as supplied.
+  The graphics.s test exercises a repeated shift with a comment, a
+  case-sensitive macro suffix and a DATA hunk reopened as DATA_C.
+  Its initialized BSS scalar reserves four bytes and emits a warning.
+
+The `renestraub-boot` profile uses renestraub/amiga-crack at
+`e039c2c47584ca4a7178d62ff27040dd64bd4d64`. Supply `--objdump OBJDUMP
+--objcopy OBJCOPY` and omit `--project-ld`. The two boot sources at
+$50000 use different capitalization for copperl and Copperl. With
+OPT NOCASE and vasm -nocase, each matches 370 raw bytes. Both
+assemblers warn about the ignored LOAD directive.
+
+The generic `sample --opt-speed` run on renestraub/amiga-snackzone at
+`6948d8b8c80bb61d67508a385e3bc38e344ec1c9` matches 21 objects from
+39 inputs. Use the same NDK and reference as the other generic probes.
+
+For mwulffn/AmiGalaga at `ed6098a0d0ca3c9b7189509493e2c9b352cb43f6`,
+use game/ as the sample checkout and add `--extra-include game/include`
+to `sample --opt-speed` with the NDK. This matches all 12 jointly
+accepted modules of 26. The remaining 14 require generated includes
+or binary inputs, including gfx.i, motion_data.s and snd_data.i.
+
 ### AmiGameBoy, Egregious and Prevue
 
 Use `amiga-mot-projects.py PROFILE AS CHECKOUT OUT --reference VASM

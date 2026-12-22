@@ -292,6 +292,26 @@ get_mri_string (int terminator, int *len)
 
   SKIP_WHITESPACE ();
   s = ret = input_line_pointer;
+#ifdef TE_AMIGA
+  /* Motorola IFC compares the characters inside string delimiters.  */
+  if (amiga_mot && (*s == '\'' || *s == '"' || *s == '<'))
+    {
+      char end = *s == '<' ? '>' : *s;
+      ret = s = ++input_line_pointer;
+      while (!is_end_of_stmt (*input_line_pointer))
+	{
+	  if (*input_line_pointer == end)
+	    {
+	      ++input_line_pointer;
+	      if (end == '>' || *input_line_pointer != end)
+		break;
+	    }
+	  *s++ = *input_line_pointer++;
+	}
+      SKIP_WHITESPACE ();
+    }
+  else
+#endif
   if (*input_line_pointer == '\'')
     {
       ++s;
@@ -726,6 +746,14 @@ amiga_resolve_data (void)
 	}
       free (c);
     }
+}
+
+/* The macro line hook runs before the next token is scanned.  Calling
+   ignore_input there would validate a pending guard against whitespace.  */
+bool
+amiga_ignoring_input (void)
+{
+  return current_cframe && current_cframe->ignoring;
 }
 
 expressionS *

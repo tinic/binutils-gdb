@@ -112,6 +112,9 @@ extern struct relax_type md_relax_table[];
 
 #define TC_FIX_TYPE char
 #ifdef TE_AMIGA
+#define md_generic_table_relax_frag amiga_relax_frag
+extern long amiga_relax_frag (asection *, struct frag *, long);
+
 /* Preserve the issuing instruction's OPT P state across relaxation.  */
 #define AMIGA_FIX_NO_RELOC 2
 #define TC_INIT_FIX_DATA(p) \

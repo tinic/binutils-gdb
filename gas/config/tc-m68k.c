@@ -1223,6 +1223,7 @@ static void m68k_init_arch (void);
 #define ABSTOSD		11	/* Absolute to small data displacement.  */
 #define AMIGA_DISP	12	/* Forward word displacement in MOVE.  */
 #define AMIGA_INDEX	14	/* Indexed extension with a forward EQU.  */
+#define AMIGA_BASE	16	/* Forward Devpac displacement on 68020+.  */
 #define AMIGA_ABS	15	/* Fixed-origin absolute destination.  */
 #define AMIGA_IMM	13	/* MOVE or MOVEA label difference.  */
 #endif
@@ -1314,11 +1315,15 @@ relax_typeS md_relax_table[] =
   { 0, 0, 0, 0 },
   { 0, 0, 0, 0 },
   { 0, 0, 2, 0 },		/* AMIGA_INDEX full extension plus word.  */
-  { 0, 0, 0, 0 },
+  { 0, 0, 4, 0 },		/* Full extension plus long.  */
   { 0, 0, 0, 0 },
   { 0, 0, 0, 0 },		/* AMIGA_ABS decided during estimation.  */
   { 0, 0, 0, 0 },
   { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
+  { 0, 0, 2, 0 },		/* AMIGA_BASE d16(An).  */
+  { 0, 0, 6, 0 },		/* Full extension plus long displacement.  */
   { 0, 0, 0, 0 },
 #endif
 };
@@ -4178,6 +4183,29 @@ m68k_ip (char *instring)
 			    offs (&opP->disp), TAB (AMIGA_DISP, SHORT));
 		  break;
 		}
+	      /* A forward EQU in a Devpac MOVE can require a full
+		 extension even when ordinary references default to words.  */
+	      if (amiga_devpac && flag_short_refs
+		  && (!the_ins.nfrag
+		      || (the_ins.nfrag == 1 && the_ins.source_disp
+			  && the_ins.fragb[0].fragty == TAB (AMIGA_BASE, SHORT)
+			  && s[1] == 'd'))
+		  && (current_architecture & m68020up)
+		  && opP->reg >= ADDR0 && opP->reg <= ADDR7
+		  && opP->reg != amiga_near_reg && !opP->disp.baserel
+		  && opP->disp.size == SIZE_UNSPEC
+		  && (op (&opP->disp) == O_symbol || op (&opP->disp) == O_subtract)
+		  && ((the_ins.opcode[0] >= 0x1000 && the_ins.opcode[0] < 0x4000)
+		      || (the_ins.opcode[0] & 0xf1c0) == 0x41c0))
+		{
+		  if (opP == the_ins.operands)
+		    the_ins.source_disp = true;
+		  tmpreg = 0x28 + opP->reg - ADDR;
+		  bool diff = op (&opP->disp) == O_subtract;
+		  add_frag (diff ? make_expr_symbol (&opP->disp.exp) : adds (&opP->disp),
+			    diff ? 0 : offs (&opP->disp), TAB (AMIGA_BASE, SHORT));
+		  break;
+		}
 	      if (amiga_mot && amiga_near_reg && opP->reg == amiga_near_reg
 		  && isvar (&opP->disp))
 		{
@@ -6563,6 +6591,7 @@ md_assemble (char *str)
 #ifdef TE_AMIGA
       /* Both variable displacements in MOVE share the opcode word.  */
       if (n == 0 || (the_ins.fragb[n].fragty != TAB (AMIGA_DISP, SHORT)
+		     && the_ins.fragb[n].fragty != TAB (AMIGA_BASE, SHORT)
 		     && the_ins.fragb[n].fragty != TAB (AMIGA_ABS, SZ_UNDEF)))
 #endif
 	to_beg_P = toP;
@@ -6608,6 +6637,11 @@ md_assemble (char *str)
 	  frag_now->tc_frag_data.displacement.no_swap
 	    = cpu_of_arch (current_architecture) == m68040;
 	  frag_now->tc_frag_data.displacement.baserel = false;
+	}
+      else if (the_ins.fragb[n].fragty == TAB (AMIGA_BASE, SHORT))
+	{
+	  frag_grow (FRAG_VAR_SIZE);
+	  frag_now->tc_frag_data.displacement.source = the_ins.source_disp && n == 0;
 	}
       else if (the_ins.fragb[n].fragty == TAB (AMIGA_DISP, SHORT))
 	{
@@ -7596,6 +7630,18 @@ md_convert_frag_1 (fragS *fragP)
       fragP->fr_fix += 4;
       break;
 #ifdef TE_AMIGA
+    case TAB (AMIGA_INDEX, LONG):
+      fix_new (fragP, fragP->fr_fix, 4, fragP->fr_symbol,
+	       fragP->fr_offset, 0, BFD_RELOC_NONE, 0);
+      fragP->fr_fix += 4;
+      break;
+    case TAB (AMIGA_BASE, LONG):
+      md_number_to_chars (fragP->fr_literal + fragP->fr_fix, 0x0170, 2);
+      fix_new (fragP, fragP->fr_fix + 2, 4, fragP->fr_symbol,
+	       fragP->fr_offset, 0, BFD_RELOC_NONE, 0);
+      fragP->fr_fix += 6;
+      break;
+    case TAB (AMIGA_BASE, SHORT):
     case TAB (AMIGA_INDEX, SHORT):
       fix_new (fragP, fragP->fr_fix, 2, fragP->fr_symbol, fragP->fr_offset,
 	       0, BFD_RELOC_NONE, 0);
@@ -7870,6 +7916,41 @@ amiga_distance_fits (symbolS *end, symbolS *start, valueT limit)
 }
 #endif
 
+#ifdef TE_AMIGA
+/* A base displacement is independent of the instruction address.  Check
+   resolved EQU differences on each layout pass, growing at most once.  */
+long
+amiga_relax_frag (segT segment, fragS *fragP, long stretch)
+{
+  bool indexed = fragP->fr_subtype == TAB (AMIGA_INDEX, SHORT);
+  if (!indexed && fragP->fr_subtype != TAB (AMIGA_BASE, SHORT))
+    return relax_frag (segment, fragP, stretch);
+
+  symbolS *sym = fragP->fr_symbol;
+  if (S_IS_DEFINED (sym) && !S_IS_WEAK (sym))
+    {
+      valueT value = resolve_symbol_value (sym) + fragP->fr_offset;
+      if (S_GET_SEGMENT (sym) == absolute_section && !issword (value))
+	{
+	  if (indexed)
+	    {
+	      fragP->fr_literal[fragP->fr_fix - 1] |= 0x10;
+	      fragP->fr_subtype = TAB (AMIGA_INDEX, LONG);
+	      return 2;
+	    }
+	  /* Mode 5 to mode 6, in either MOVE operand.  */
+	  if (fragP->tc_frag_data.displacement.source)
+	    fragP->fr_opcode[1] += 8;
+	  else
+	    fragP->fr_opcode[1] += 0x40;
+	  fragP->fr_subtype = TAB (AMIGA_BASE, LONG);
+	  return 4;
+	}
+    }
+  return 0;
+}
+#endif
+
 /* Force truly undefined symbols to their maximum size, and generally set up
    the frag list to be relaxed
    */
@@ -7948,6 +8029,8 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
       break;
 
 #ifdef TE_AMIGA
+    case TAB (AMIGA_BASE, SHORT):
+      break;
     case TAB (AMIGA_INDEX, SHORT):
       {
 	valueT v;
@@ -9409,7 +9492,8 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
 	}
       valueT pos = prefix + frag_now_fix ();
       valueT count = (boundary - pos % boundary) % boundary + offset;
-      bool code = !amiga_vasm_16 && (bfd_section_flags (now_seg) & SEC_CODE);
+      bool code = (!amiga_vasm_16 && !amiga_devpac
+		   && (bfd_section_flags (now_seg) & SEC_CODE));
       if (code && (count & 1))
 	{
 	  FRAG_APPEND_1_CHAR (0);
@@ -9461,7 +9545,8 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
      Keep it separate so the rounding can follow branch relaxation.  */
   if (offset)
     {
-      bool code = !amiga_vasm_16 && (bfd_section_flags (now_seg) & SEC_CODE);
+      bool code = (!amiga_vasm_16 && !amiga_devpac
+		   && (bfd_section_flags (now_seg) & SEC_CODE));
       int width = code ? 2 : 1;
       char *fill = frag_var (rs_fill, width, width, 0, NULL, offset / width, NULL);
       if (code)

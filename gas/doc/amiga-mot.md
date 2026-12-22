@@ -73,6 +73,11 @@ zero-filled CNOP and initially disabled optimizations. Source `OPT O+`
 enables quick instructions and short addresses. `OPT O3-` disables
 absolute shortening. `OPT A+` and `OPT A-` control local PC-relative
 rewrites separately. Forward operands retain the settings at the instruction.
+On 68020 and later, a forward Devpac MOVE or LEA offset can grow from a
+signed word to a full extension with a long displacement. With `-l`,
+unresolved references still get a word relocation. Explicit sizes stay
+fixed. Both the alignment and the offset of CNOP use zero fill in this
+mode.
 See the [A500 and A1200 comparisons](amiga-mot-samples.md#a500-and-a1200-sources).
 This profile models selected vasm -devpac behavior. Native Devpac
 compatibility remains unverified.
@@ -208,6 +213,15 @@ The HippoPlayer rows cover the same builds. See the
 syntax change. GAS reads the original files in both runs. Its optional
 `--amiga-case-macros` mode distinguishes Push and push without changing
 mnemonic or pseudo-op lookup. The default retains mixed-case MRI calls.
+A macro can inspect the original spelling of a size suffix through
+`\0`, even with case-insensitive lookup. IFC and IFNC compare the
+contents of quoted and angle-delimited arguments.
+
+A repeated SECTION declaration may add a chip or fast requirement to
+an unconstrained hunk. The requirement applies to the entire hunk.
+Conflicting chip and fast attributes remain an error. A nonzero
+constant in BSS reserves its full size and triggers a warning because
+an Amiga BSS hunk has no storage for initial values.
 
 Luett and the generic probes overlap. The header wrappers exercise
 inclusion and a sentinel, not all macro expansions. Shared failures

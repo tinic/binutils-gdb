@@ -138,6 +138,18 @@ limit
  rts
 """)
         run(args.assembler, "--amiga-mot", "-o", obj, guard, expected=status)
+    for count, status in [(2, 0), (3, 1)]:
+        guard.write_text(f"""CheckTable macro
+ ifne (*-\\1)-((\\2)*4)
+ fail "invalid table size"
+ endc
+ endm
+Table: dc.l 1,2
+ CheckTable Table,entries
+entries equ {count}
+ rts
+""")
+        run(args.assembler, "--amiga-mot", "-o", obj, guard, expected=status)
     print("Deferred size assertions and unconditional FAIL passed")
     for predicate, first, second, expected in [
             ("ifeq limit-base-4", "dc.b ' '", "dc.b 1", "207b"),
@@ -250,6 +262,23 @@ limit
          [], ["4e714e71 51cdfffc 4e754e71"]),
         (" move.w foo:W(a5),d0\n move.w foo.W(a5),d0", [],
          ["302d0000 302d0000", "00000002 DREL16", "00000006 RELOC16"]),
+        (" move.l #3,offset(a3)\n move.l offset(a3),d0\n lea offset(a3),a1\n"
+         " move.w delta(a5,d1.w*2),d0\n move.w small(a0),d1\n"
+         "offset equ -46526\ndelta equ 48774\nsmall equ 32767", ["--amiga-devpac"],
+         ["27bc0000 00030170 ffff4a42 20330170", "ffff4a42 43f30170 ffff4a42 30351330",
+          "0000be86 32287fff"]),
+        (" nop\n cnop 4,8\n rts\n cnop 0,8\n rts", ["--amiga-devpac"],
+         ["4e710000 00000000 00000000 4e750000", "4e754e71"]),
+        (" move.l ofs(a0),ofs(a1)\n move.l #2,ext(a1)\n move.l ext(a1),d1\n"
+         " move.w offs.w(a2),d0\nofs equ 65536\noffs equ 7", ["--amiga-devpac"],
+         ["23b00170 00010000 01700001 0000237c", "00000002 00002229 0000302a 00074e71",
+          "00000014 RELOC16", "00000018 RELOC16"]),
+        ("Which macro\n dc.b '\\0'\n ifc W,'\\0'\n dc.b 1\n else\n dc.b 2\n endc\n endm\n"
+         " Which.W 1\n Which.w 1\n ifc \"hi\",<hi>\n dc.w 3\n endc\n rts",
+         [], ["57017702 00034e75"]),
+        ("stride equ (2 * 4)\n rept 2\n dc.w ((stride << 2) + 2) ; shift\n"
+         " dc.w 3 ; second\n endr\n rts", ["--amiga-spaces"],
+         ["00220003 00220003 4e754e71"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"
@@ -1510,6 +1539,10 @@ target rts
     """)
     if obj.read_bytes() != expected:
         raise ValueError("incorrect unit or chip/fast memory records")
+    memory.write_text(" section buf,bss\n dc.l 1\n section buf,bss_c\n ds.l 1\n")
+    run(args.assembler, "--amiga-mot", "-o", obj, memory)
+    if bytes.fromhex("000003eb 40000002") not in obj.read_bytes():
+        raise ValueError("reopened BSS lost its allocation size or chip flag")
     memory.write_text(" section buf,bss_c\n section buf,bss_f\n")
     run(args.assembler, "--amiga-mot", "-o", obj, memory, expected=1)
     redefine = d / "redefine.s"
