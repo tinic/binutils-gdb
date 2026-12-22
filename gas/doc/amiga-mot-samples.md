@@ -406,12 +406,14 @@ Run `amiga-mot-projects.py chalamet AS CHECKOUT OUT --reference VASM
 --extra-include DevPac/Include --ndk NDK` with pchalamet/amiga-sources
 at `035ca5c5e327a7a43de750bf7ce42f26f99d26e3`. Use a case-insensitive
 filesystem. The runner maps Common under sources/ and ALU_System/Macros.i
-under misc/ for both tools and includes Datas. On 68000, 102 of 243
+under misc/ for both tools and includes Datas. On 68000, 103 of 243
 standalone inputs assemble with both tools and match in bytes. Four more
-assemble with GAS only and one with vasm only (Rubber_Vektors.s).
+assemble with GAS only. Rubber_Vektors.s uses --amiga-org-stream with
+--amiga-opt-speed, and -nocase for vasm to cover the definitions before
+OPT NOCASE. Both retain the unresolved potgor reference.
 The sweep includes fragments and code for later CPUs.
 
-101 pairs match all six checks. In 3d_InconvexII_original.s, the undefined
+102 pairs match all six checks. In 3d_InconvexII_original.s, the undefined
 f_FrontColor indexes a MOVE.W. GAS places RELOC8 at offset 2549 and vasm
 2.0f at 2548. With a test definition of 6, the fork's ld gives extension
 word 0006 for GAS and 0600 for vasm. The latter changes the index scale.

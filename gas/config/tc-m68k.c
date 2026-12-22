@@ -758,6 +758,7 @@ struct m68k_it
   bool fp_control_operand;
   bool fp_operand;
   bool movem_operand;
+  bool from_movea;
   symbolS *immediate_base;
   symbolS *word_immediate;
   expressionS *quick_count;
@@ -1884,6 +1885,21 @@ tc_gen_reloc (asection *section ATTRIBUTE_UNUSED, fixS *fixp)
 static htab_t op_hash;
 
 #ifdef TE_AMIGA
+/* An equals sign after a zero-operand opcode starts its comment.
+   Column-one labels and unspaced assignments use the ordinary path.  */
+bool
+amiga_no_operand_opcode (const char *name)
+{
+  char key[16];
+  size_t n = strlen (name);
+  if (n >= sizeof (key))
+    return false;
+  for (size_t i = 0; i <= n; ++i)
+    key[i] = TOLOWER (name[i]);
+  const struct m68k_incant *op = str_hash_find (op_hash, key);
+  return op && op->m_operands && !*op->m_operands;
+}
+
 /* Build a long constant from a sign-extended MOVEQ and one word.
    ADD, shifts, NOT and NEG can change flags and require an explicit
    optimization profile.  Use the same selection for deferred equates.  */
@@ -2278,6 +2294,7 @@ amiga_select_encoding (const char *mnemonic)
       else if (value->X_op == O_symbol && value->X_add_symbol
 	       && !flag_long_jumps && !amiga_no_pc)
 	{
+	  the_ins.from_movea = true;
 	  the_ins.opcode[0] = 0x41fa | (reg << 9);
 	  the_ins.nrel = 0;
 	  the_ins.numo = 1;
@@ -6506,6 +6523,7 @@ md_assemble (char *str)
       else
 	{
 	  frag_grow (FRAG_VAR_SIZE);
+	  frag_now->tc_frag_data.absolute.from_movea = the_ins.from_movea;
 	  frag_now->tc_frag_data.absolute.near_reg = amiga_near_reg;
 	  frag_now->tc_frag_data.absolute.no_pc = amiga_no_pc;
 	  frag_now->tc_frag_data.absolute.no_abs_short = amiga_no_abs_short;
@@ -6620,8 +6638,8 @@ md_begin (void)
     as_fatal (_("--amiga-assign requires --amiga-mot"));
   if (amiga_org && !amiga_mot)
     as_fatal (_("--amiga-org requires --amiga-mot"));
-  if (amiga_org_stream && (!amiga_no_opt || amiga_org))
-    as_fatal (_("--amiga-org-stream requires --amiga-no-opt and conflicts with --amiga-org"));
+  if (amiga_org_stream && ((!amiga_no_opt && !amiga_opt_speed) || amiga_org))
+    as_fatal (_("--amiga-org-stream requires --amiga-no-opt or --amiga-opt-speed and conflicts with --amiga-org"));
   if (amiga_auto_align && !amiga_mot)
     as_fatal (_("--amiga-align requires --amiga-mot"));
   if (amiga_esc && !amiga_mot)
@@ -7076,7 +7094,9 @@ md_apply_fix (fixS *fixP, valueT *valP, segT seg ATTRIBUTE_UNUSED)
 	  fixP->fx_addsy = NULL;
 	  fixP->fx_done = 1;
 	}
-      if (fixP->fx_addsy || fixP->fx_subsy)
+      if ((fixP->fx_addsy || fixP->fx_subsy)
+	  && !(amiga_opt_speed && !fixP->fx_pcrel && !fixP->fx_subsy
+	       && fixP->fx_addsy && !S_IS_DEFINED (fixP->fx_addsy)))
 	as_bad_where (fixP->fx_file, fixP->fx_line,
 		      _("unresolved reference in ORG stream"));
     }
@@ -7241,6 +7261,11 @@ md_convert_frag_1 (fragS *fragP)
 
   /* The displacement of the address, from current location.  */
   disp = fragP->fr_symbol ? S_GET_VALUE (fragP->fr_symbol) : 0;
+#ifdef TE_AMIGA
+  if (amiga_org_stream && fragP->tc_frag_data.origin && fragP->fr_symbol
+      && S_GET_SEGMENT (fragP->fr_symbol) == absolute_section)
+    object_address -= AMIGA_ORIGIN_BIAS (fragP);
+#endif
   disp = (disp + fragP->fr_offset) - object_address;
 
   switch (fragP->fr_subtype)
@@ -8091,14 +8116,34 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
     case TAB (ABSTOPCREL, SZ_UNDEF):
       {
 #ifdef TE_AMIGA
+	/* Never relax an absolute reference into a PC displacement
+	   between a movable loader and a fixed block.  */
+	fragS *origin = NULL;
+	if (amiga_org_stream && S_GET_SEGMENT (fragP->fr_symbol) == segment)
+	  {
+	    origin = symbol_get_frag (fragP->fr_symbol)->tc_frag_data.origin;
+	    if (origin)
+	      {
+		fragP->tc_frag_data.absolute.no_pc = true;
+		if (fragP->tc_frag_data.absolute.from_movea)
+		  {
+		    /* Restore MOVEA.L before choosing an immediate width.  */
+		    fragP->fr_opcode[0] = 0x20 | (fragP->fr_opcode[0] & 0x0e);
+		    fragP->fr_opcode[1] = 0x7c;
+		    fragP->fr_subtype = TAB (AMIGA_ABS, SZ_UNDEF);
+		  }
+	      }
+	  }
 	/* A low ORG and a bounded distance suffice even before layout.
 	   Express the final word as a difference from that ORG so that
 	   padding and branch relaxation are accounted for exactly.  */
-	if (amiga_org && amiga_optimize && !fragP->tc_frag_data.absolute.no_abs_short
-	    && amiga_origin_section (segment)
+	if ((origin || amiga_origin_section (segment)) && amiga_optimize
+	    && !fragP->tc_frag_data.absolute.no_abs_short
 	    && S_GET_SEGMENT (fragP->fr_symbol) == segment)
 	  for (struct amiga_origin *o = amiga_low_origins; o; o = o->next)
 	    {
+	      if (origin && symbol_get_frag (o->base) != origin)
+		continue;
 	      offsetT start = o->address + fragP->fr_offset;
 	      if (start < -32768 || start > 32767
 		  || !amiga_distance_fits (fragP->fr_symbol, o->base, 32767 - start))
@@ -8160,7 +8205,14 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	    && issword (S_GET_VALUE (fragP->fr_symbol) + fragP->fr_offset)
 	    && (fragP->fr_opcode[1] & 0x3f) == 0x3a)
 	  {
-	    fragP->fr_opcode[1] &= ~2;
+	    if (fragP->tc_frag_data.absolute.from_movea)
+	      {
+		/* A forward absolute equate uses MOVEA.W #imm,An.  */
+		fragP->fr_opcode[0] = 0x30 | (fragP->fr_opcode[0] & 0x0e);
+		fragP->fr_opcode[1] = 0x7c;
+	      }
+	    else
+	      fragP->fr_opcode[1] &= ~2;
 	    fix_new (fragP, fragP->fr_fix, 2, fragP->fr_symbol,
 		     fragP->fr_offset, 0, BFD_RELOC_16, 0);
 	    fragP->fr_fix += 2;
@@ -11837,7 +11889,7 @@ md_show_usage (FILE *stream)
   fprintf (stream, _("--amiga-genam\tuse Devpac defaults with GenAm 2.14 encodings and padding\n"));
   fprintf (stream, _("--amiga-devpac\tuse Devpac optimization defaults and OPT O+ behavior\n"));
   fprintf (stream, _("--amiga-org\t\tplace fixed ORG blocks in a zero-based code hunk\n"));
-  fprintf (stream, _("--amiga-org-stream\tappend ORG 0 blocks in source order\n"));
+  fprintf (stream, _("--amiga-org-stream\tappend ORG blocks in source order\n"));
   fprintf (stream, _("--amiga-align\t\talign multi-byte data directives to even addresses\n"));
   fprintf (stream, _("--amiga-esc\t\tinterpret escapes in DC.B strings\n"));
   fprintf (stream, _("--amiga-spaces\t\tallow spaces in instruction operands\n"));

@@ -2603,6 +2603,19 @@ relax_frag (segT segment, fragS *fragP, long stretch)
       know (S_GET_SEGMENT (symbolP) != absolute_section
 	    || sym_frag == &zero_address_frag);
       target += S_GET_VALUE (symbolP);
+#ifdef TE_AMIGA
+      /* Embedded blocks are adjacent in the file, but branches must
+	 span their runtime addresses.  Stretch in an earlier block does
+	 not move the next block's fixed origin.  */
+      if (amiga_org_stream && sym_frag && sym_frag->tc_frag_data.origin
+	  && fragP->tc_frag_data.origin != sym_frag->tc_frag_data.origin)
+	{
+	  target -= AMIGA_ORIGIN_BIAS (sym_frag);
+	  if (fragP->tc_frag_data.origin)
+	    address -= AMIGA_ORIGIN_BIAS (fragP);
+	  stretch = 0;
+	}
+#endif
 
       /* If SYM_FRAG has yet to be reached on this pass, assume it
 	 will move by STRETCH just as we did, unless there is an

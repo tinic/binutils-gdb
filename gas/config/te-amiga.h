@@ -18,6 +18,7 @@ struct amiga_frag_data
 	unsigned char near_reg;
 	bool relax_branches;
 	bool from_jump;
+	bool from_movea;
 	bool no_pc;
 	bool no_abs_short;
       } absolute;
@@ -68,6 +69,9 @@ amiga_shift_right (uint32_t value, unsigned int count)
 }
 extern bool amiga_spaces;
 extern bool amiga_apollo_registers (void);
+extern bool amiga_no_operand_opcode (const char *);
+#define TC_EQUAL_IN_INSN(C, S) \
+  (amiga_mot && is_whitespace (C) && amiga_no_operand_opcode (S))
 extern bool amiga_devpac_fp_operand (void);
 extern bool amiga_phx_opt, amiga_native_phx;
 extern bool amiga_esc, amiga_auto_align, amiga_org;

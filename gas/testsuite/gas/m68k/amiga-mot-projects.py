@@ -877,6 +877,8 @@ def probe(args, root, case):
             if args.project in ("hagen", "hagen-compat"):
                 cmd.append("--amiga-assign=makros=" + str(root / "Makros"))
                 cmd.extend(f"--amiga-assign={v}={args.out / kind}" for v in HAGEN_VOLUMES)
+            if args.project == "chalamet" and name.endswith("/Rubber_Vektors.s"):
+                cmd.append("--amiga-org-stream")
             if args.project in ("chunky3d", "chalamet"):
                 cmd.append("--amiga-opt-speed")
             if args.project == "zero":
@@ -1092,6 +1094,9 @@ def probe(args, root, case):
                 cmd.append("-opt-allbra")
             elif args.project in ("t7d-examples", "t7d-demos"):
                 cmd.append("-opt-speed")
+            elif args.project == "chalamet" and name.endswith("/Rubber_Vektors.s"):
+                # NOCASE follows the first RS definitions in the source.
+                cmd.append("-nocase")
             elif args.project == "femu":
                 if name != "femu.asm":
                     cmd.append("-m68881")

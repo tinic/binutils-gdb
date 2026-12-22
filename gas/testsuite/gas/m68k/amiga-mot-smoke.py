@@ -227,6 +227,9 @@ limit
          [], ["323a0002 0003d241 00000004", "00000008 RELOC32"]),
         (" opt O+,OW-,C+ trailing comment\n eor.b #$ff,field-base(a5)\n"
          "base: dc.w 0\nfield: dc.w 0", [], ["462d0002 00000000"]),
+        (" opt nocase\n dc.l Mixed,MiXeD\n xref external\n dc.l EXTERNAL",
+         [], ["00000000 RELOC32           Mixed", "00000004 RELOC32           Mixed",
+              "00000008 RELOC32           external"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"
@@ -1636,6 +1639,26 @@ finish:
         fixed.write_text(bad + "\n")
         run(*stream, expected=1)
     print("Sequential ORG 0 blocks and block-local offsets passed")
+    optimized = ["--amiga-opt-speed" if arg == "--amiga-no-opt" else arg for arg in stream]
+    fixed.write_text("base=$6000\n opt nocase\n move.l #stack,sp\n lea payload(pc),a0\n"
+                     "payload:\n org base\nstart: bra done\n dc.l start\n"
+                     "done: lea start(pc),a1\n rts = end\nstack=$5000\n")
+    run(*optimized)
+    dump = run(args.objdump, "-sr", obj)
+    assert "3e7c5000 41fa0002 60040000 600043fa" in dump and "fff84e75" in dump
+    assert "RELOCATION RECORDS" not in dump
+    for origin, expected in (("$6000", "327c6000 4e710000 60004e71"),
+                             ("$16000", "227c0001 60004e71 00016000")):
+        fixed.write_text(f" move.l #payload,a1\n org {origin}\npayload: nop\n dc.l payload\n")
+        run(*optimized)
+        dump = run(args.objdump, "-sr", obj)
+        assert expected in dump and "RELOCATION RECORDS" not in dump, dump
+    for origin, expected in (("$6010", "4e71600e 4e7160ee 4e754e71"),
+                             ("$6100", "4e716000 00fe4e71 6000fefe 4e754e71")):
+        fixed.write_text(" nop\n org $6000\nstart: bra next\n nop\n"
+                         f" org {origin}\nnext: bra start\n rts\n")
+        run(*optimized)
+        assert expected in run(args.objdump, "-s", obj)
     fixed.write_text(" section loader,code_f\n dc.l payload,entry\npayload:\n org $402\n"
                      "entry: bra.s done\n dc.l entry\ndone: lea entry(pc),a0\n"
                      " cnop 0,8\n dc.l *\n")

@@ -118,6 +118,12 @@ block. Keep labels for the loader's relocated payload pointers before
 ORG. The containing Hunk retains its physical padding. This combination
 omits the extraction marker. The stream must stay in one code section.
 
+For a loader with optimized instructions use `--amiga-mot
+--amiga-opt-speed --amiga-org-stream`. This combination also omits
+the extraction marker. Branches between blocks are sized for the
+addresses given by ORG. Absolute references to undefined symbols may
+still require a linker. Inspect the object before extracting raw bytes.
+
 ## Current differential results
 
 The counts below supersede the earlier development notes. Each match

@@ -420,6 +420,13 @@ symbol_create (const char *name, segT segment, fragS *frag, valueT valu)
   symbolP->x = (struct xsymbol *) (symbolP + 1);
 
   symbol_init (symbolP, preserved_copy_of_name, segment, frag, valu);
+#ifdef TE_AMIGA
+  /* Fold the lookup key, but keep the first spelling of a forward
+     reference for case-sensitive Hunk linkers.  */
+  if (amiga_mot && !symbols_case_sensitive && segment == undefined_section
+      && strcmp (name, preserved_copy_of_name))
+    symbolP->bsym->name = notes_strdup (name);
+#endif
 
   return symbolP;
 }
@@ -967,6 +974,9 @@ symbol_find_noref (const char *name, int noref)
 {
   symbolS * result;
   char * copy = NULL;
+#ifdef TE_AMIGA
+  const char *original = name;
+#endif
 
 #ifdef tc_canonicalize_symbol_name
   {
@@ -995,6 +1005,12 @@ symbol_find_noref (const char *name, int noref)
     }
 
   result = symbol_find_exact_noref (name, noref);
+#ifdef TE_AMIGA
+  /* OPT NOCASE may follow case-sensitive definitions.  Keep exact
+     references to those symbols usable after the switch.  */
+  if (!result && amiga_mot && !symbols_case_sensitive && strcmp (original, name))
+    result = symbol_find_exact_noref (original, noref);
+#endif
   free (copy);
   return result;
 }

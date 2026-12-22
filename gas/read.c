@@ -3529,7 +3529,7 @@ amiga_mot_finish (void)
 	  frag_new (0);
 	  /* A Devpac stream can be embedded in a relocatable loader.
 	     Do not export a synthetic binary extraction marker there.  */
-	  if (amiga_devpac)
+	  if (amiga_devpac || amiga_opt_speed)
 	    return;
 	  symbolS *limit = colon ("__amiga_org_end");
 	  S_SET_EXTERNAL (limit);
@@ -3585,14 +3585,14 @@ s_org (int ignore ATTRIBUTE_UNUSED)
       if (addr < 0 || addr > 0xffffff)
 	as_bad (_("expected a 24-bit origin"));
       else if ((amiga_org_code && amiga_org_code != now_seg)
-	       || (!amiga_org_code && !(amiga_org_stream && amiga_devpac)
+	       || (!amiga_org_code && !(amiga_org_stream && (amiga_devpac || amiga_opt_speed))
 		   && seg_not_empty_p (now_seg) && !amiga_org_entry (addr)))
 	as_bad (_("fixed origins require one code section starting with ORG"));
       else
 	{
 	  if (amiga_org_stream)
 	    {
-	      if (addr && !amiga_devpac)
+	      if (addr && !amiga_devpac && !amiga_opt_speed)
 		as_bad (_("stream blocks require ORG 0"));
 	      amiga_org_code = now_seg;
 	      /* A zero-width alignment prevents folding a difference
@@ -3600,6 +3600,14 @@ s_org (int ignore ATTRIBUTE_UNUSED)
 	      frag_align (0, 0, 0);
 	      frag_now->tc_frag_data.origin = frag_now;
 	      frag_now->tc_frag_data.origin_address = addr;
+	      if (amiga_opt_speed && addr < 32768)
+		{
+		  struct amiga_origin *start = notes_alloc (sizeof (*start));
+		  start->base = symbol_temp_new_now ();
+		  start->address = addr;
+		  start->next = amiga_low_origins;
+		  amiga_low_origins = start;
+		}
 	      if (!amiga_stream_first)
 		amiga_stream_first = frag_now;
 	      return;
