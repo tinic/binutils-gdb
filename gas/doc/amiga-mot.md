@@ -36,6 +36,7 @@ native PhxAss rows and Planet Rocklobster (bundled vasm 1.6a).
 | LDOS demos with branch relaxation | 2 | 2 | 2 | 2 |
 | Alpine examples with staged assets | 59 | 59 | 59 | 59 |
 | Blocky Skies with staged assets, two loaders | 52 | 52 | 52 | 52 |
+| Alien Breed 3D II hires.s CPU and build variants | 9 | 9 | 9 | 9 |
 | AmigaAudioMixer object rules | 45 | 45 | 45 | 45 |
 | agaos (native PhxAss 4.40) | 40 | 38 | 38 | 38 |
 | Parcade DevPac wrapper | 1 | 1 | 1 | 1 |
@@ -825,6 +826,19 @@ header dependencies. MACHINE supports MC prefixes, 68851, 68881,
 Zero-operand instructions now check the current processor, including
 the different PFLUSHA encodings. Added PUBLIC, ECHO, frame offsets,
 macro size qualifiers, argument counts and implicit shift counts.
+Use --amiga-align for the Motorola -align convention on multi-byte DC,
+DCB and DS directives. This includes DS.W 0. A label on the directive
+moves past padding, while a label on a preceding line retains its value.
+In Motorola mode ALIGN takes an exponent. Values from 32 through INT_MAX
+are reduced modulo 32 with a warning, matching the 32-bit reference
+shift count. Native PhxAss mode retains the previous handling.
+
+Within a macro, `\<name>` and `\<$name>` insert the current unsigned 32-bit
+value of an absolute symbol in decimal and uppercase hexadecimal respectively.
+A SET on an earlier line of the expansion takes effect immediately.
+OPT O+ keeps explicitly sized branches unless --amiga-phx-branches
+is used. OPT O1+ also requests branch relaxation.
+
 Use --amiga-esc for escapes in DC.B strings and double-quoted immediate
 constants independently of PhxAss optimizations.
 

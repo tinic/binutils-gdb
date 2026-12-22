@@ -167,6 +167,16 @@ def cases(project, root, cpu):
             elif not (root / path.with_suffix(".c")).is_file():
                 raise ValueError(f"missing source for {obj}")
         return
+    if project == "ab3d2":
+        for flavor in ("dev", "test", "release"):
+            for target in ("030", "040", "060"):
+                defines = ["mnu_nocode=1", "USE_16X16_TEXEL_MULS=1"]
+                if flavor == "dev":
+                    defines.extend(["DEV=1", "ZONE_DEBUG=1"])
+                if target != "030":
+                    defines.append(f"OPT{target}=1")
+                yield "hires.s", "68060", defines, f"{flavor}-{target}"
+        return
     if project == "blockyskies":
         makefile = (root / "Makefile").read_text()
         sources = re.search(r"^SRCS=(.+)$", makefile, re.M)[1].split()
@@ -411,6 +421,9 @@ def probe(args, root, case):
     if args.project == "ahi":
         cwd = source.parent
         includes = [cwd, *ahi_includes(args, root, source, folder)]
+    if args.project == "ab3d2":
+        media = root.parent / "media"
+        includes = [root.parent, args.ndk, media, media / "includes"]
     if args.project == "rocklobster":
         cwd = root / "build"
         includes = [args.ndk, root / "includes"]
@@ -439,6 +452,8 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project == "ab3d2":
+                cmd.append("--amiga-align")
             if args.project == "fat95" and name == "src/fat95.s":
                 cmd.extend(["--amiga-phx-branches", "--amiga-kick1-hunks"])
             if args.project in ("adebug", "adebug-compat"):
@@ -544,6 +559,8 @@ def probe(args, root, case):
                 cmd.extend(["-wfail", "-x", "-kick1hunks"])
             elif args.project in ("xsysinfo", "identify"):
                 cmd.extend(["-esc", "-sc"])
+            elif args.project == "ab3d2":
+                cmd.extend(["-linedebug", "-chklabels", "-align"])
             elif args.project == "blockyskies":
                 cmd.extend(["-esc", "-allmp"])
             elif args.project == "alpine":
@@ -685,7 +702,7 @@ def main():
     subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
-              "blockyskies": "game", "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
+              "ab3d2": "ab3d2_source", "blockyskies": "game", "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
               "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
               "playsid": ".", "resid": "resid-68k", "t7d": "framework", "t7d-examples": ".",
               "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo", "resource": ".", "hrtmon": ".", "diagrom": ".", "sonnet": ".", "winstalls": ".",

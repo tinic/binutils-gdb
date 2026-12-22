@@ -53,7 +53,7 @@ outer2:
 	bra.s	.done
 	nop
 .done:
-	opt	o+
+	opt	o1+
 	bra.s	.further
 	ds.b	130
 .further:

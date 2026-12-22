@@ -154,6 +154,26 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (r'''val set 42
+emit MACRO
+ dc.b "a\<val> b\<$val>"
+val set val+1
+ dc.b "\<val>"
+ ENDM
+ emit
+ dc.b "\<val>"''', [], ["61343220 62324134 335c3c76 616c3e00"]),
+        (" tst.w fieldoff(a2,d0.w)\n move.w fieldoff(a0,d4.l*2),d1\n"
+         " tst.l fieldoff+120(a2,d2.w)\nfieldoff equ 8", [],
+         ["4a720008 32304a08 4ab22120 0080"]),
+        (" tas (addr,d0.w)\n addq.l #1,(addr+4,d0.w*4)\naddr: rts", [],
+         ["4af001b0 00000010 52b005b0 00000014"]),
+        (" dc.b 1\nfoo: ds.w 0\n dc.b 2\nbar: dc.w 42\n dc.b 3\nbaz:\n dc.l 4\n"
+         " dc.w foo-*,bar-*,baz-*", ["--amiga-align"],
+         ["01000200 002a0300 00000004 fff6fff6", "fff7"]),
+        (" dc.b 1\n align 64\n dc.b 2", [], ["0102"]),
+        (" opt o+\n bsr.w foo\n bra.w foo\n bne.w foo\n cmp #0,var\n cmpi.w #0,var\n"
+         " lea 0,a2\n move.l #200,d1\n nop\nfoo: rts\nvar: dc.w 0", [],
+         ["6100001a 60000016 66000012 4a7a0010", "4a7a000c 95ca7264 d2414e71 4e750000"]),
         (r' dc.b "aa \"AS IS\" and "', ["--amiga-esc"],
          ["61612022 41532049 53222061 6e642000"]),
         (" add.w #0,a1\n sub.l #0,a2\n rts", [], ["4e75"]),
@@ -1254,7 +1274,9 @@ other:
         raise ValueError(dump)
     print("Forward differences, fall-through branches and escapes passed")
     source = here / "amiga-mot-run.s"
-    for bad in (" machine 68080\n perm #-1,d0,d1",
+    for bad in (" opt o+\n bra.s distant\n ds.b 130\ndistant: rts",
+                " emitbad macro\n dc.b \"\\<missing>\"\n endm\n emitbad",
+                " machine 68080\n perm #-1,d0,d1",
                 " machine 68080\n perm #4096,d1,d2",
                 " machine 68080\n perm #unknown,d1,d2",
                 " machine 68080\n perm #too_big,d1,d2\ntoo_big equ 4096",

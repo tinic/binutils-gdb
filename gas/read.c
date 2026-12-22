@@ -925,6 +925,58 @@ find_no_app (char *s, char next_char)
 }
 
 #ifdef TE_AMIGA
+/* SET may change between two uses in the same macro.  Expand numeric
+   substitutions as each statement is read, before scanning its labels.  */
+static void
+amiga_numeric_line (void)
+{
+  char *line = input_line_pointer;
+  char *end = memchr (line, '\n', buffer_limit - line);
+  if (!end || !memchr (line, '\\', end - line))
+    return;
+
+  sb out;
+  sb_new (&out);
+  char *start = line;
+  for (char *p = line; p + 1 < end; ++p)
+    if (*p == '\\' && p[1] == '<')
+      {
+	char *name = p + 2;
+	bool hex = *name == '$';
+	if (hex)
+	  ++name;
+	char *close = memchr (name, '>', end - name);
+	if (!close)
+	  {
+	    as_bad (_("unterminated numeric macro substitution"));
+	    break;
+	  }
+	*close = 0;
+	symbolS *sym = symbol_find (amiga_scope_label (name, 0));
+	*close = '>';
+	if (!sym || S_GET_SEGMENT (sym) != absolute_section)
+	  {
+	    as_bad (_("expected absolute symbol in numeric macro substitution"));
+	    break;
+	  }
+	char number[16];
+	snprintf (number, sizeof number, hex ? "%X" : "%u",
+		  (unsigned int) S_GET_VALUE (sym));
+	sb_add_buffer (&out, start, p - start);
+	sb_add_string (&out, number);
+	start = close + 1;
+	p = close;
+      }
+  if (start != line)
+    {
+      sb_add_buffer (&out, start, end + 1 - start);
+      sb_terminate (&out);
+      input_line_pointer = end + 1;
+      input_scrub_insert_line (out.ptr);
+    }
+  sb_kill (&out);
+}
+
 /* Equates bypass colon (), so record their export before equals ().
    A SET is mutable and does not create an exported absolute constant.  */
 static void
@@ -1008,6 +1060,10 @@ read_a_source_file (const char *name)
 	  if (was_new_line)
 	    {
 	      symbol_set_value_now (&dot_symbol);
+#ifdef TE_AMIGA
+	      if (amiga_mot && macro_nest && !ignore_input ())
+		amiga_numeric_line ();
+#endif
 #ifdef md_start_line_hook
 	      md_start_line_hook ();
 #endif
@@ -1373,6 +1429,14 @@ read_a_source_file (const char *name)
 		      /* In MRI mode, we may need to insert an
 			 automatic alignment directive.  What a hack
 			 this is.  */
+#ifdef TE_AMIGA
+		      /* Even a zero-length DS.W aligns the attached label.  */
+		      if (amiga_auto_align && pop && pop->poc_val > 1
+			  && (pop->poc_handler == cons || pop->poc_handler == s_space
+			      || pop->poc_handler == s_float_space
+			      || pop->poc_handler == float_cons))
+			mri_pending_align = 1;
+#endif
 		      if (mri_pending_align
 			  && (pop == NULL
 			      || !((pop->poc_handler == cons
@@ -1770,6 +1834,16 @@ s_align (signed int arg, int bytes_p)
 	}
     }
 
+#ifdef TE_AMIGA
+  /* Motorola syntax uses a 32-bit shift count for ALIGN.  In particular
+     ALIGN 64 does not reserve two gigabytes of chip memory.  */
+  if (amiga_mot && !amiga_native_phx && !bytes_p
+      && align >= 32 && align <= INT_MAX)
+    {
+      align &= 31;
+      as_warn (_("Motorola alignment exponent reduced to %u"), (unsigned) align);
+    }
+#endif
   if (align > align_limit)
     {
       align = align_limit;

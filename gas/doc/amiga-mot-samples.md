@@ -320,6 +320,25 @@ with SFX=1 and MAX_P61_SIZE=31708. Both assemblers read the same staged
 assets and original assembly sources. This excludes the boot block that
 requires a linked game and does not test playback or graphics.
 
+### Alien Breed 3D II
+
+Use [mheyer32/alienbreed3d2](https://github.com/mheyer32/alienbreed3d2/tree/f56a5b50d7bf819817c6249742715c48bcc3f11c)
+with media present and the standard NDK include tree.
+
+```sh
+python "$probe" ab3d2 "$AS" "$AB3D2" "$OUT/ab3d2" \
+  --reference "$VASM" --ndk "$NDK"
+```
+
+The ab3d2_source Makefile assembles hires.s for dev, test and release
+on 030, 040 and 060. All nine use -m68060 to permit runtime CPU detection.
+The 040 and 060 builds define OPT040 and OPT060 respectively. Dev defines
+DEV and ZONE_DEBUG. Test and release have identical assembler inputs.
+The runner supplies mnu_nocode and USE_16X16_TEXEL_MULS, uses --amiga-align
+for -align, and omits the shared listing file. All nine agree on section
+contents, exports and relocations. This comparison excludes debug records,
+the C modules, linking and execution.
+
 ### SonnetAmiga
 
 Use DevPac Include plus the assembly headers from
