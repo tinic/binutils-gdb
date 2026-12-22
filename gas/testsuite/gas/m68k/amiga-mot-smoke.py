@@ -1650,6 +1650,10 @@ finish:
     dump = run(args.objdump, "-sr", obj)
     assert "3e7c5000 41fa0002 60040000 600043fa" in dump and "fff84e75" in dump
     assert "RELOCATION RECORDS" not in dump
+    fixed.write_text(" org $f0000000\nstart: dc.l start\n lea start(pc),a1\n rts\n")
+    run(*optimized)
+    dump = run(args.objdump, "-sr", obj)
+    assert "f0000000 43fafffa 4e754e71" in dump and "RELOCATION RECORDS" not in dump
     for origin, expected in (("$6000", "327c6000 4e710000 60004e71"),
                              ("$16000", "227c0001 60004e71 00016000")):
         fixed.write_text(f" move.l #payload,a1\n org {origin}\npayload: nop\n dc.l payload\n")

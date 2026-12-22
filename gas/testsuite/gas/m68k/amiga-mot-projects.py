@@ -1341,11 +1341,11 @@ def fixed_image(args, root, name, cpu):
     print(name, len(image), "bytes", "matched" if args.reference else "assembled")
 
 
-def flat_binary(args, cwd, name, cpu, gas_flags, ref_flags, folder=None):
+def flat_binary(args, cwd, name, cpu, gas_flags, ref_flags, folder=None, *, origin=None):
     folder = folder or args.out
     stream = "--amiga-org-stream" in gas_flags
     markers = []
-    if not stream:
+    if not stream or origin is not None:
         marker = folder / "end.s"
         marker.write_text(" xdef __amiga_flat_end\n__amiga_flat_end:\n")
         markers.append(marker)
@@ -1357,6 +1357,8 @@ def flat_binary(args, cwd, name, cpu, gas_flags, ref_flags, folder=None):
     listing = subprocess.check_output([args.objdump, "-tr", obj],
                                       text=True, timeout=30)
     symbol = r"bin\s+.* __amiga_org_end" if stream else r"CODE\s+.* __amiga_flat_end"
+    if origin is not None:
+        symbol = r"\*ABS\*\s+.* __amiga_flat_end"
     end = re.search(r"^([0-9a-fA-F]+)\s+g\s+" + symbol + "$", listing, re.MULTILINE)
     # At origin zero the only supported fixups are absolute references
     # to the same code section. Their addends are already in the bytes.
@@ -1372,7 +1374,7 @@ def flat_binary(args, cwd, name, cpu, gas_flags, ref_flags, folder=None):
     # Hunk sizes include longword padding. Never strip actual trailing
     # NOPs or zeros, or use the reference length to truncate GAS output.
     data = raw.read_bytes()
-    size = int(end[1], 16)
+    size = int(end[1], 16) - (origin or 0)
     if not 0 <= len(data) - size < 4:
         raise ValueError(f"{name} has unexpected section padding")
     if args.reference:
@@ -1413,7 +1415,7 @@ def main():
               "playground-flat": ".", "playground-compat": ".",
               "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
-              "chalamet": ".", "ramjam-compat": "src", "ramjam": "src", "chunky3d": ".", "realtime3d": ".", "zero": "code", "atari800": "amiga68k", "ap040-flat": "tb", "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
+              "nova68": "rom", "chalamet": ".", "ramjam-compat": "src", "ramjam": "src", "chunky3d": ".", "realtime3d": ".", "zero": "code", "atari800": "amiga68k", "ap040-flat": "tb", "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
               "knightmare": ".", "boing": ".", "darko": ".", "darko-kick1": ".",
               "pt4-compat": ".",
               "lessons": "DISKS", "lessons-compat": "DISKS",
@@ -1453,7 +1455,7 @@ def main():
         p.error(f"{args.project} requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
-    if args.project not in ("ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -1503,6 +1505,14 @@ def main():
                     dest.write_bytes(data)
     if args.project in ("hagen", "hagen-compat"):
         hagen_paths(root, args.out, args.reference)
+    if args.project == "nova68":
+        if not args.objcopy or not args.objdump:
+            p.error("nova68 requires --objcopy and --objdump")
+        include = "-I" + str(root.parent / "sdk")
+        flat_binary(args, root, "nova68.s", "68040",
+                    ["--amiga-org-stream", "--amiga-opt-speed", include],
+                    [include], origin=0xf0000000)
+        return
     if args.project == "chalamet":
         aliases = args.out / "aliases"
         shutil.copytree(root / "Common", aliases / "sources")

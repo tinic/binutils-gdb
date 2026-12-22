@@ -8127,8 +8127,10 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	    origin = symbol_get_frag (fragP->fr_symbol)->tc_frag_data.origin;
 	    if (origin)
 	      {
-		fragP->tc_frag_data.absolute.no_pc = true;
-		if (fragP->tc_frag_data.absolute.from_movea)
+		if (origin != fragP->tc_frag_data.origin)
+		  fragP->tc_frag_data.absolute.no_pc = true;
+		if (origin != fragP->tc_frag_data.origin
+		    && fragP->tc_frag_data.absolute.from_movea)
 		  {
 		    /* Restore MOVEA.L before choosing an immediate width.  */
 		    fragP->fr_opcode[0] = 0x20 | (fragP->fr_opcode[0] & 0x0e);

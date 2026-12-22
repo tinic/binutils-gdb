@@ -3582,7 +3582,12 @@ s_org (int ignore ATTRIBUTE_UNUSED)
       offsetT addr = get_absolute_expression ();
       demand_empty_rest_of_line ();
       mri_comment_end (stop, stopc);
-      if (addr < 0 || addr > 0xffffff)
+      /* Stream origins are logical addresses only.  A ROM mapped
+	 above 16 MiB must not allocate a hole up to its load address.  */
+      bool wide = amiga_org_stream && amiga_opt_speed;
+      if (wide && (valueT) addr > UINT32_MAX)
+	as_bad (_("expected a 32-bit origin"));
+      else if (!wide && (addr < 0 || addr > 0xffffff))
 	as_bad (_("expected a 24-bit origin"));
       else if ((amiga_org_code && amiga_org_code != now_seg)
 	       || (!amiga_org_code && !(amiga_org_stream && (amiga_devpac || amiga_opt_speed))
@@ -3600,7 +3605,7 @@ s_org (int ignore ATTRIBUTE_UNUSED)
 	      frag_align (0, 0, 0);
 	      frag_now->tc_frag_data.origin = frag_now;
 	      frag_now->tc_frag_data.origin_address = addr;
-	      if (amiga_opt_speed && addr < 32768)
+	      if (amiga_opt_speed && (valueT) addr < 32768)
 		{
 		  struct amiga_origin *start = notes_alloc (sizeof (*start));
 		  start->base = symbol_temp_new_now ();

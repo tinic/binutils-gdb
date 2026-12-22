@@ -400,6 +400,17 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Nova68 ROM
+
+Run `amiga-mot-projects.py nova68 AS CHECKOUT OUT --reference VASM
+--objdump OBJDUMP --objcopy OBJCOPY` on MrSkutt/Nova68 at
+`fc39a698b5819f316e79434c1265ca66f79674e1`. The ROM uses 68040
+instructions and an origin of $F0000000. Optimized stream assembly
+produces no relocations. Subtracting the origin from a final absolute
+label gives 21738 bytes, all matching vasm 2.0f -Fbin. This excludes
+two bytes of Hunk padding. The checked-in nova68.rom is 22260 bytes
+and is not the reference for this test.
+
 ### Chalamet and MuzafferB archives
 
 Run `amiga-mot-projects.py chalamet AS CHECKOUT OUT --reference VASM
