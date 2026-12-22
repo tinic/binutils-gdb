@@ -333,22 +333,56 @@ amiga_label_prefix (const char *name)
   return notes_concat (id, name, NULL);
 }
 
+static const char *amiga_scope = ".L0.";
+
+/* Each INLINE block starts a fresh local scope, including each copy
+   expanded by REPT.  Global labels can still change the inner scope.  */
+static void
+amiga_inline (int end)
+{
+  static struct scope_frame
+  {
+    const char *saved;
+    struct scope_frame *prev;
+  } *top;
+  static unsigned long serial;
+
+  if (!end)
+    {
+      char name[48];
+      struct scope_frame *frame = XNEW (struct scope_frame);
+      frame->prev = top;
+      frame->saved = amiga_scope;
+      top = frame;
+      sprintf (name, ".Linline%lu.", ++serial);
+      amiga_scope = notes_strdup (name);
+    }
+  else if (!top)
+    as_bad (_("EINLINE without INLINE"));
+  else
+    {
+      struct scope_frame *frame = top;
+      amiga_scope = frame->saved;
+      top = frame->prev;
+      free (frame);
+    }
+  ignore_rest_of_line ();
+}
+
 /* Leading dots and trailing dollars share the current global scope.  */
 char *
 amiga_scope_label (char *name, int definition)
 {
-  static const char *scope = ".L0.";
-
   size_t len = strlen (name);
   if (*name != '.' && !(len > 1 && name[len - 1] == '$'))
     {
       if (definition)
-	scope = amiga_label_prefix (name);
+	amiga_scope = amiga_label_prefix (name);
       return name;
     }
   if (!name[1])
     return name;
-  return notes_concat (scope, name, NULL);
+  return notes_concat (amiga_scope, name, NULL);
 }
 #endif
 long
@@ -8971,6 +9005,8 @@ amiga_m68k_pop_insert (void)
       {"auto", amiga_auto, 0},
       {"load", amiga_editor_address, 0},
       {"jumpptr", amiga_editor_address, 1},
+      {"inline", amiga_inline, 0},
+      {"einline", amiga_inline, 1},
       {"rem", amiga_rem, 0},
       {"db", cons, 1},
       {"dw", cons, 2},

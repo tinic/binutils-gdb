@@ -169,6 +169,11 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (' dc.b "abc""^",0', [], ["61626322 5e00"]),
+        ("foo:\n.x: nop\n inline\n.x: nop\n inline\n.x: nop\n bra.s .x\n"
+         " einline\n bra.s .x\n einline\n bra.s .x", [], ["4e714e71 4e7160fc 60f860f4"]),
+        (" rept 2\n inline\n bra.s .end\n nop\n.end: rts\n einline\n endr",
+         [], ["60024e71 4e756002 4e714e75"]),
         (" addq.l #cnt,a1\n lsr.b #step,d3\n subq.w #off,addr(a2)\n"
          "cnt equ 6\nstep equ 8\noff equ 1\naddr equ 4", [], ["5c89e00b 536a0004"]),
         (" STATUS      : nop\n clr.b STATUS\nthere : rts", [], ["4e714239 00000000 4e75"]),
@@ -1497,6 +1502,7 @@ other:
     print("Forward differences, fall-through branches and escapes passed")
     source = here / "amiga-mot-run.s"
     for bad in (" opt o+\n bra.s distant\n ds.b 130\ndistant: rts",
+                " einline",
                 " addq.w #cnt,d0\ncnt equ 9", " subq.l #cnt,a0\ncnt equ 0",
                 " lsl.w #unknown,d0", " ror.b #target,d2\ntarget: nop",
                 " emitbad macro\n dc.b \"\\<missing>\"\n endm\n emitbad",

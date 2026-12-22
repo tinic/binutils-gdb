@@ -400,6 +400,25 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### ProTracker 4.1
+
+Use the [ProTracker snapshot](https://github.com/akustikrausch/protracker4/tree/b311eb0ba2c89719d5b725ba8eff892284a23800).
+GAS assembles Protracker.asm directly. Vasm 2.0f rejects the inequality
+operator in five IF assertions. The pt4-compat profile changes the ten
+operators in those assertions from <> to != in a private reference copy.
+The <> bytes in the keyboard string must survive. Likewise, the doubled
+quote before the caret represents one literal double quote.
+
+```sh
+python "$probe" pt4-compat "$AS" "$PT4" "$OUT/pt4" --reference "$VASM" --project-ld "$LD"
+```
+
+All six object checks agree, including 376,888 bytes and 13,005
+relocations. The stripped GNU ld and vasm executables have identical
+load images after decoding relocation records. This compares fresh
+builds with the default UNKNOWN stamp. The separate LHA release has
+two dated build stamps and uses a different Hunk record encoding.
+
 ### Starbraze 2
 
 Use the [Starbraze 2 snapshot](https://github.com/codeEbooks/Starbraze2_AMIGA/tree/9f7f5ba579db6c05e68bc110da859f48c027d3a5).
@@ -436,6 +455,11 @@ AB3DI.s is the main 68020 translation unit. All 12 sections, 965,564
 content bytes, exports and 7,817 relocations agree. Runtime testing
 requires external game data. The 68020 can use a full PC displacement
 for a distant label while keeping short address register displacements.
+
+The same ab3di command also covers the [P96/RTG experiment](https://github.com/Agrigaatti/Alien-Breed-3D-I-P96-RTG-Experiment/tree/974b460d6f72764f01aa2a737f7652a86bdea38c)
+in a separate output directory. All six checks pass. Each INLINE in
+the repeated pixel copy loop opens a fresh local label scope. EINLINE
+restores the previous scope, including across nested blocks.
 
 Code198x uses Asm198x in vasm dialect in its recipes. Here compare
 68000 Hunk objects against vasm 2.0f with Kickstart 1.x relocations.

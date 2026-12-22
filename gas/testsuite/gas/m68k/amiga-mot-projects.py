@@ -113,6 +113,9 @@ def tom_text(path):
 
 
 def cases(project, root, cpu):
+    if project == "pt4-compat":
+        yield "Protracker.asm", "68000", []
+        return
     if project == "ab3di":
         yield "AB3DI.s", "68020", []
         return
@@ -577,9 +580,9 @@ def probe(args, root, case):
                     cmd.append("-m68881")
             if args.project == "alkis":
                 cmd.append("--amiga-esc")
-            if args.project in ("storm", "fa18", "kalms"):
+            if args.project in ("storm", "fa18", "kalms", "pt4-compat"):
                 cmd.append("--amiga-no-opt")
-            if args.project == "fa18":
+            if args.project in ("fa18", "pt4-compat"):
                 cmd.append("--amiga-kick1-hunks")
             if args.project == "uade":
                 cmd.extend(["--amiga-phx-branches", "--amiga-opt-speed"])
@@ -677,7 +680,7 @@ def probe(args, root, case):
                     cmd.append("-m68881")
             elif args.project == "alkis":
                 cmd.append("-esc")
-            elif args.project == "fa18":
+            elif args.project in ("fa18", "pt4-compat"):
                 cmd.extend(["-no-opt", "-kick1hunks", "-nosym"])
             elif args.project == "storm":
                 cmd.append("-no-opt")
@@ -782,6 +785,22 @@ def probe(args, root, case):
                         cmd.append("-nocase")
                     else:
                         cmd.append(args.out / "nocase.s")
+            if args.project == "pt4-compat" and kind == "reference":
+                # vasm 2.0f rejects <> in five build assertions. Preserve
+                # <> bytes in strings and comments elsewhere in this tree.
+                cwd = folder / "vasm-src"
+                for sub in ("src", "include"):
+                    shutil.copytree(root / sub, cwd / sub)
+                shutil.copyfile(source, cwd / name)
+                source, includes = cwd / name, [cwd]
+                for file, count in (("include/pt_structs.i", 9), ("src/data/bss.asm", 1)):
+                    path = cwd / file
+                    original = path.read_bytes()
+                    data = re.sub(rb"(?im)^[ \t]+IF[ \t]+[^;\r\n]*",
+                                  lambda m: m[0].replace(b"<>", b"!="), original)
+                    if original.count(b"<>") - data.count(b"<>") != count:
+                        raise ValueError(f"{path} assertion count changed")
+                    path.write_bytes(data)
             if args.project == "tom":
                 if source.name in ("LightPaint.S", "LightPaint2.S"):
                     cmd.append("-nocase" if kind == "reference" else args.out / "nocase.s")
@@ -822,7 +841,7 @@ def probe(args, root, case):
                 subprocess.run([args.project_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
                                timeout=15, check=True, stdout=log, stderr=subprocess.STDOUT)
             if target.read_bytes() != exe.read_bytes():
-                if name not in ("src/dd.s", "AMBERMOON.S"):
+                if name not in ("src/dd.s", "AMBERMOON.S", "Protracker.asm"):
                     raise ValueError(f"{key} stripped executable differs")
                 compare = Path(__file__).with_name("amiga-mot-compare.py")
                 load = runpy.run_path(str(compare))["load_image"]
@@ -940,6 +959,7 @@ def main():
               "tom": "SOURCES", "tom-flat": "SOURCES",
               "code198x": "commodore-amiga",
               "ab3di": ".",
+              "pt4-compat": ".",
               "kalms": "player/vendor/kalms-c2p",
               "coppi": "ASM/sources/amiga_game_prog_assembly",
               "coppi-extra": "ASM/sources/amiga_game_prog_assembly",
@@ -977,7 +997,7 @@ def main():
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
     if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom",
-                            "tom-flat", "code198x", "ab3di",
+                            "tom-flat", "code198x", "ab3di", "pt4-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
         p.error("--ndk is required for application probes")
@@ -987,8 +1007,9 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if args.project not in ("resid", "fat95", "ambermoon", "ambermoon-19") or not args.reference or args.volamos:
-            p.error("--project-ld requires resid, Ambermoon or fat95 with a vasm reference")
+        if (args.project not in ("resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat")
+                or not args.reference or args.volamos):
+            p.error("--project-ld requires resid, Ambermoon, pt4-compat or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()

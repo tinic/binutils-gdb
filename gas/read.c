@@ -5073,7 +5073,7 @@ amiga_dc_bytes (void)
 	    return;
 	  ++input_line_pointer;
 	}
-      else if (ch == '\\')
+      else if (amiga_esc && ch == '\\')
 	{
 	  int decoded = amiga_escape_char (previous);
 	  if (decoded < 0)
@@ -5168,11 +5168,11 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
 	    }
 	  continue;
 	}
-      if (amiga_esc && nbytes == 1 && !rva
+      if (amiga_mot && nbytes == 1 && !rva
 	  && (*input_line_pointer == '\'' || *input_line_pointer == '"'))
 	{
 	  amiga_dc_bytes ();
-	  continue;
+	  goto next_item;
 	}
 #endif
 #ifdef TC_CONS_FIX_CHECK
@@ -5211,6 +5211,7 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
       TC_CONS_FIX_CHECK (&exp, nbytes, *cur_fix);
 #endif
 #ifdef TE_AMIGA
+    next_item:
       if (amiga_mot && is_whitespace (*input_line_pointer)
 	  && input_line_pointer[1] == ',')
 	++input_line_pointer;
