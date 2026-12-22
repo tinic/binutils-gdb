@@ -400,6 +400,30 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### NTC BASIC
+
+Use the [NTC snapshot](https://github.com/PrimalNinja/ntc/tree/2ec8140dbc4e373464419b0c3e157b5fcba05e1c)
+with Node.js on PATH and vasm supporting -Fbin -coalesced. The script
+executes the checkout's compiler and disk builder. It selects the 15
+single-disc programs and the two-disc Classes case from amigaregress.sh,
+both with and without NTC_AMILOG.
+
+```sh
+python gas/testsuite/gas/m68k/amiga-mot-ntc.py "$NTC" "$AS" "$VASM" \
+  "$OBJDUMP" "$OBJCOPY" "$OUT/ntc"
+```
+
+The original builder generates Motorola source and reference binaries.
+GAS assembles that source unchanged with --amiga-org. The runner checks
+relocations, the three ORG regions and the empty gap before packing the
+boot block, RAM contents and program in address order. It uses symbols
+for the lengths. A private copy of the builder reuses the GAS binary
+instead of launching vasm. The runner also verifies the regenerated
+source and supplies the same three data files for the Classes discs.
+
+All 32 programs match (206,526 bytes), as do all 34 complete 901,120-byte
+ADF images. These comparisons do not include booting or transcript checks.
+
 ### Kalms chunky-to-planar tests
 
 Use the [MintVID snapshot](https://github.com/boingball/MintVID-PiStorm/tree/a1613cc46fa74b899d7009fb260ebfc6fbba5ac7/player/vendor/kalms-c2p).

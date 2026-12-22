@@ -3323,8 +3323,15 @@ static symbolS *amiga_equ_regs[32];
    ahead of lower-addressed code.  Keep Hunk tail padding out of the span.  */
 static segT amiga_org_code;
 symbolS *amiga_zero_origin;
+struct amiga_origin *amiga_low_origins;
 static fragS *amiga_stream_first;
 static subsegT amiga_org_min, amiga_org_max;
+
+bool
+amiga_origin_section (segT section)
+{
+  return amiga_org && amiga_org_code && section == amiga_org_code;
+}
 
 bool
 amiga_fixed_origin (void)
@@ -3442,8 +3449,16 @@ s_org (int ignore ATTRIBUTE_UNUSED)
 	  exp.X_op = O_constant;
 	  exp.X_add_number = addr;
 	  do_org (absolute_section, &exp, 0);
-	  if (!addr && !amiga_zero_origin)
-	    amiga_zero_origin = symbol_temp_new_now ();
+	  if (addr < 32768)
+	    {
+	      struct amiga_origin *start = notes_alloc (sizeof (*start));
+	      start->base = symbol_temp_new_now ();
+	      start->address = addr;
+	      start->next = amiga_low_origins;
+	      amiga_low_origins = start;
+	      if (!addr && !amiga_zero_origin)
+		amiga_zero_origin = start->base;
+	    }
 	}
       return;
     }
@@ -3999,6 +4014,18 @@ space_worker (int mult, bool reserve ATTRIBUTE_UNUSED)
   bytes = mult;
 
   expression (&exp);
+#ifdef TE_AMIGA
+  /* DCB.B limit-* at origin zero is a difference between two
+     positions, so GAS can defer the padding until branch relaxation.  */
+  if (amiga_zero_origin && amiga_fixed_origin () && exp.X_op == O_subtract
+      && S_GET_SEGMENT (exp.X_op_symbol) == now_seg
+      && S_GET_SEGMENT (exp.X_add_symbol) == absolute_section
+      && symbol_constant_p (exp.X_add_symbol))
+    {
+      exp.X_add_number += S_GET_VALUE (exp.X_add_symbol);
+      exp.X_add_symbol = amiga_zero_origin;
+    }
+#endif
 
   SKIP_WHITESPACE ();
   if (*input_line_pointer == ',')
@@ -5093,6 +5120,9 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
     {
       TC_PARSE_CONS_RETURN_TYPE ret = TC_PARSE_CONS_RETURN_NONE;
 #ifdef TE_AMIGA
+      /* Keep the string path for a quoted DC item after a spaced comma.  */
+      if (amiga_mot)
+	SKIP_WHITESPACE ();
       /* Word and long operands are numeric character constants.  A byte
 	 string may instead start an expression, for example ':' & $df.  */
       if (amiga_mot && !rva

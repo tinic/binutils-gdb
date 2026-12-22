@@ -1122,6 +1122,7 @@ static void m68k_init_arch (void);
 #define ABSTOSD		11	/* Absolute to small data displacement.  */
 #define AMIGA_DISP	12	/* Forward word displacement in MOVE.  */
 #define AMIGA_INDEX	14	/* Indexed extension with a forward EQU.  */
+#define AMIGA_ABS	15	/* Fixed-origin absolute destination.  */
 #define AMIGA_IMM	13	/* MOVE or MOVEA label difference.  */
 #endif
 
@@ -1212,6 +1213,10 @@ relax_typeS md_relax_table[] =
   { 0, 0, 0, 0 },
   { 0, 0, 0, 0 },
   { 0, 0, 2, 0 },		/* AMIGA_INDEX full extension plus word.  */
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },		/* AMIGA_ABS decided during estimation.  */
+  { 0, 0, 0, 0 },
   { 0, 0, 0, 0 },
   { 0, 0, 0, 0 },
 #endif
@@ -4314,11 +4319,14 @@ m68k_ip (char *instring)
 		  /* In a fixed-origin image even literal addresses can be
 		     reached relative to PC.  Defer the range check to layout.  */
 		  if (amiga_org && amiga_fixed_origin () && amiga_optimize && !flag_long_jumps
-		      && op (&opP->disp) == O_constant
+		      && (op (&opP->disp) == O_constant
+			  || op (&opP->disp) == O_subtract)
 		      && !strchr ("~%&$?", s[0]))
 		    {
 		      tmpreg = 0x3a;
-		      add_frag (&abs_symbol, SEXT (offs (&opP->disp)),
+		      bool literal = op (&opP->disp) == O_constant;
+		      add_frag (literal ? &abs_symbol : make_expr_symbol (&opP->disp.exp),
+				literal ? SEXT (offs (&opP->disp)) : 0,
 				TAB (ABSTOPCREL, SZ_UNDEF));
 		      break;
 		    }
@@ -4353,6 +4361,23 @@ m68k_ip (char *instring)
 		    }
 		  /* Fall through.  */
 		case SIZE_LONG:
+#ifdef TE_AMIGA
+		  if (amiga_org && amiga_fixed_origin () && amiga_optimize
+		      && opP->disp.size == SIZE_UNSPEC
+		      && op (&opP->disp) == O_symbol && !opP->disp.baserel
+		      && !the_ins.nrel
+		      && (!the_ins.nfrag
+			  || (the_ins.nfrag == 1
+			      && the_ins.fragb[0].fragty == TAB (ABSTOPCREL, SZ_UNDEF)
+			      && the_ins.opcode[0] >= 0x1000
+			      && the_ins.opcode[0] < 0x4000)))
+		    {
+		      tmpreg = 0x39;
+		      add_frag (adds (&opP->disp), SEXT (offs (&opP->disp)),
+				TAB (AMIGA_ABS, SZ_UNDEF));
+		      break;
+		    }
+#endif
 		  if (isvar (&opP->disp))
 		    add_fix ('l', &opP->disp, 0, 0, opP->disp.baserel);
 
@@ -6108,7 +6133,8 @@ md_assemble (char *str)
 
 #ifdef TE_AMIGA
       /* Both variable displacements in MOVE share the opcode word.  */
-      if (n == 0 || the_ins.fragb[n].fragty != TAB (AMIGA_DISP, SHORT))
+      if (n == 0 || (the_ins.fragb[n].fragty != TAB (AMIGA_DISP, SHORT)
+		     && the_ins.fragb[n].fragty != TAB (AMIGA_ABS, SZ_UNDEF)))
 #endif
 	to_beg_P = toP;
       shorts_this_frag = 0;
@@ -7160,7 +7186,7 @@ md_convert_frag_1 (fragS *fragP)
 #endif
     case TAB (ABSTOPCREL, SHORT):
 #ifdef TE_AMIGA
-      if (amiga_org && fragP->fr_symbol == &abs_symbol)
+      if (amiga_org && S_GET_SEGMENT (fragP->fr_symbol) == absolute_section)
 	{
 	  if (!issword (disp))
 	    as_bad_where (fragP->fr_file, fragP->fr_line,
@@ -7272,7 +7298,10 @@ amiga_distance_fits (symbolS *end, symbolS *start, valueT limit)
   fragS *last = symbol_get_frag (end);
   valueT from = S_GET_VALUE (start) - first->fr_address;
   valueT to = S_GET_VALUE (end) - last->fr_address;
-  if (from > (valueT) first->fr_fix || to > (valueT) last->fr_fix)
+  /* In an ORG block a resolved EQU may name storage beyond the last
+     emitted byte.  Its full positive offset still counts against LIMIT.  */
+  if (from > (valueT) first->fr_fix
+      || (to > (valueT) last->fr_fix && !amiga_origin_section (segment)))
     return false;
   if (first == last)
     return to >= from && to - from <= limit;
@@ -7617,10 +7646,46 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	  fragP->fr_subtype = TAB (AMIGA_DISP, LONG);
 	break;
       }
+    case TAB (AMIGA_ABS, SZ_UNDEF):
 #endif
     case TAB (ABSTOPCREL, SZ_UNDEF):
       {
 #ifdef TE_AMIGA
+	/* A low ORG and a bounded distance suffice even before layout.
+	   Express the final word as a difference from that ORG so that
+	   padding and branch relaxation are accounted for exactly.  */
+	if (amiga_org && amiga_optimize && amiga_origin_section (segment)
+	    && S_GET_SEGMENT (fragP->fr_symbol) == segment)
+	  for (struct amiga_origin *o = amiga_low_origins; o; o = o->next)
+	    {
+	      offsetT start = o->address + fragP->fr_offset;
+	      if (start < -32768 || start > 32767
+		  || !amiga_distance_fits (fragP->fr_symbol, o->base, 32767 - start))
+		continue;
+	      unsigned char *code = (unsigned char *) fragP->fr_opcode;
+	      if (fragP->fr_subtype == TAB (AMIGA_ABS, SZ_UNDEF)
+		  && (code[0] & 0xf0) >= 0x10 && (code[0] & 0xf0) <= 0x30
+		  && (code[0] & 0xf) == 3 && (code[1] & 0xc0) == 0xc0)
+		code[0] &= ~2;
+	      else if ((code[1] & 0x3f) == 0x39 || (code[1] & 0x3f) == 0x3a)
+		code[1] &= ~3;
+	      else
+		break;
+	      expressionS diff = { .X_op = O_subtract, .X_add_symbol = fragP->fr_symbol,
+				   .X_op_symbol = o->base, .X_add_number = start };
+	      fix_new_exp (fragP, fragP->fr_fix, 2, &diff, 0, BFD_RELOC_NONE, 0);
+	      fragP->fr_fix += 2;
+	      frag_wane (fragP);
+	      return 2;
+	    }
+	if (fragP->fr_subtype == TAB (AMIGA_ABS, SZ_UNDEF))
+	  {
+	    fix_new (fragP, fragP->fr_fix, 4, fragP->fr_symbol,
+		     fragP->fr_offset, 0, BFD_RELOC_32, 0);
+	    fragP->fr_fix += 4;
+	    frag_wane (fragP);
+	    return 4;
+	  }
 	if (amiga_mot && S_GET_SEGMENT (fragP->fr_symbol) == expr_section)
 	  {
 	    expressionS *sum = symbol_get_value_expression (fragP->fr_symbol);
@@ -7655,7 +7720,10 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 #endif
 	if (
 #ifdef TE_AMIGA
-	    (amiga_org && fragP->fr_symbol == &abs_symbol) ||
+	    (amiga_org && (fragP->fr_symbol == &abs_symbol
+			   || ((S_GET_SEGMENT (fragP->fr_symbol) == expr_section
+				|| S_GET_SEGMENT (fragP->fr_symbol) == absolute_section)
+			       && symbol_get_value_expression (fragP->fr_symbol)->X_op == O_subtract))) ||
 #endif
 	    (S_GET_SEGMENT (fragP->fr_symbol) == segment
 	     && relaxable_symbol (fragP->fr_symbol)))
@@ -7740,7 +7808,10 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		     and let the final displacement decide.  */
 		  /* Empty listing fragments add no bytes.  */
 		  for (l = fragP->fr_next; l != sym_frag; l = l->fr_next)
-		    if (l->fr_type != rs_fill || (l->fr_var && l->fr_offset))
+		    if (amiga_org && (l->fr_type == rs_align || l->fr_type == rs_align_code)
+			&& l->fr_offset == 1 && !((fragP->fr_address + fragP->fr_fix) & 1))
+		      continue;
+		    else if (l->fr_type != rs_fill || (l->fr_var && l->fr_offset))
 		      break;
 		  if (l == sym_frag && fragP->fr_fix >= 2
 		      && fragP->fr_opcode == fragP->fr_literal + fragP->fr_fix - 2)

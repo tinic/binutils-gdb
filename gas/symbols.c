@@ -1648,6 +1648,13 @@ resolve_symbol_value (symbolS *symp)
 	    }
 
 	  move_seg_ok = 1;
+#ifdef TE_AMIGA
+	  /* A fixed-origin address is also a number.  Permit masks on
+	     addresses without changing the labels used for PC references.  */
+	  if (op == O_bit_and && seg_right == absolute_section
+	      && amiga_origin_section (seg_left))
+	    seg_left = absolute_section;
+#endif
 	  /* Equality and non-equality tests are permitted on anything.
 	     Subtraction, and other comparison operators are permitted if
 	     both operands are in the same section.  Otherwise, both

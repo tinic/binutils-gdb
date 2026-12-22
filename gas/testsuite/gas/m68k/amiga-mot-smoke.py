@@ -1299,6 +1299,33 @@ second ds.w 2
     fixed = d / "fixed.s"
     org_args = [args.assembler, "--amiga-mot", "--amiga-org", "-l", "-m68000",
                 "-o", obj, fixed]
+    fixed.write_text(""" org 0
+ dc.b "abcd", 0, "xyz"
+ dcb.b $10-*,0
+ org $200
+src: dc.w 0
+dst: dc.w 0
+last equ src+$7dff
+far equ src+$7e00
+ org $10000
+ move.w src,dst
+ move.w src,far
+ move.w far,dst
+ move.w last,d0
+ move.w far,d0
+ lea $10000-(finish-begin),a0
+ lea $50000-(finish-begin),a1
+begin: dc.w 1
+finish:
+""")
+    run(*org_args, "--amiga-spaces", "--amiga-opt-speed")
+    low = run(args.objdump, "-s", "--stop-address=16", obj)
+    high = run(args.objdump, "-s", "--start-address=0x10000", obj)
+    if ("61626364 0078797a 00000000 00000000" not in low
+            or "31f80200 020233f8 02000000 800031f9" not in high
+            or "00008000 02023038 7fff3039 00008000" not in high
+            or "41faffdc 43f90004 fffe0001" not in high):
+        raise ValueError((low, high))
     fixed.write_text(" org 0\n dc.l 0\nhere: move.l #here,d3\n")
     run(*org_args)
     dump = run(args.objdump, "-sr", obj)
