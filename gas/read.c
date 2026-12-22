@@ -2348,6 +2348,7 @@ static struct deferred_diag {
   unsigned int lineno;
   bool err;
   expressionS exp;
+  char *message;
 } *deferred_diag_head, **deferred_diag_tail = &deferred_diag_head;
 
 static void
@@ -2365,6 +2366,7 @@ s_errwarn_if (int err)
     }
 
   diag->err = err;
+  diag->message = NULL;
   diag->file = as_where (&diag->lineno);
   diag->next = NULL;
   *deferred_diag_tail = diag;
@@ -2381,10 +2383,18 @@ evaluate_deferred_diags (void)
   while ((diag = deferred_diag_head) != NULL)
     {
       if (!resolve_expression (&diag->exp) || diag->exp.X_op != O_constant)
-	as_warn_where (diag->file, diag->lineno,
-		       _("expression does not evaluate to a constant"));
+	{
+	  if (diag->message)
+	    as_bad_where (diag->file, diag->lineno,
+			  _("unresolved condition guarding FAIL"));
+	  else
+	    as_warn_where (diag->file, diag->lineno,
+			   _("expression does not evaluate to a constant"));
+	}
       else if (diag->exp.X_add_number == 0)
 	;
+      else if (diag->message)
+	as_bad_where (diag->file, diag->lineno, "%s", diag->message);
       else if (diag->err)
 	as_bad_where (diag->file, diag->lineno,
 		      _(".errif expression evaluates to true"));
@@ -2392,6 +2402,7 @@ evaluate_deferred_diags (void)
 	as_warn_where (diag->file, diag->lineno,
 		       _(".warnif expression evaluates to true"));
       deferred_diag_head = diag->next;
+      free (diag->message);
       free (diag);
     }
   deferred_diag_tail = &deferred_diag_head;
@@ -2405,6 +2416,31 @@ s_fail (int ignore ATTRIBUTE_UNUSED)
   offsetT temp;
   char *stop = NULL;
   char stopc = 0;
+
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    {
+      expressionS *guard = amiga_fail_guard ();
+      char *end = find_end_of_line (input_line_pointer, 1);
+      if (!guard)
+	as_bad (_("FAIL: %.*s"), (int) (end - input_line_pointer),
+		input_line_pointer);
+      else
+	{
+	  struct deferred_diag *diag = XNEW (struct deferred_diag);
+	  diag->exp = *guard;
+	  diag->err = true;
+	  diag->message = xstrndup (input_line_pointer, end - input_line_pointer);
+	  diag->file = as_where (&diag->lineno);
+	  diag->next = NULL;
+	  *deferred_diag_tail = diag;
+	  deferred_diag_tail = &diag->next;
+	}
+      input_line_pointer = end;
+      demand_empty_rest_of_line ();
+      return;
+    }
+#endif
 
   if (flag_mri)
     stop = mri_comment_field (&stopc);

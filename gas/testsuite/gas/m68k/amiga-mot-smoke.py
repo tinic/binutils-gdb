@@ -105,7 +105,91 @@ def check(args, d):
     macros.write_text(" include <macros.i\n")
     run(args.assembler, "--amiga-mot", "-I", d, "-o", obj, macros, expected=1)
     print("Macro predicates, angle includes and quoted arithmetic passed")
+    guard = d / "guard.s"
+    for condition, body, status in [
+            ("limit-base-4", ' fail "bad size"', 0),
+            ("limit-base>3", " fail bad size", 1),
+            ("unknown", " fail unresolved", 1),
+            ("limit-base-4", " dc.w 1", 1),
+            ("limit-base-4", " fail bad size\n dc.w 1", 1),
+            ("1", ' fail "bad size"', 1),
+            ("1", " fail 500", 1)]:
+        guard.write_text(f"""base bra limit
+ dc.w 1
+limit
+ if {condition}
+{body}
+ endc
+ rts
+""")
+        run(args.assembler, "--amiga-mot", "-o", obj, guard, expected=status)
+    print("Deferred size assertions and unconditional FAIL passed")
+    structure = d / "structure.s"
+    structure.write_text(""" dc.w __RS
+ rsreset
+field rs.w 3
+size equ __RS
+ rsset 12
+ dc.w __RS,size
+ adda.w #2,a1
+ adda.l #2,a1
+ suba.w #2,a1
+ adda.w #-3,a2
+""")
+    run(args.assembler, "--amiga-mot", "-o", obj, structure)
+    dump = run(args.objdump, "-sr", obj)
+    if "0000000c 00065449 54895549 574a4e71" not in dump or "RELOC" in dump:
+        raise ValueError(dump)
     distance = d / "distance.s"
+    distance.write_text(""" jsr close
+ jsr close(pc)
+ jmp close
+ nop
+close rts
+ jsr faraway
+ ds.b 33000
+faraway rts
+""")
+    run(args.assembler, "--amiga-mot", "-m68000", "-o", obj, distance)
+    dump = run(args.objdump, "-sr", "--stop-address=28", obj)
+    if ("61084eba 00066002 4e714e75 4eb90000" not in dump
+            or not re.search(r"0000000e\s+RELOC32\s+CODE", dump)):
+        raise ValueError(dump)
+    distance.write_text(""" move.l #low,d0
+ move.l #high,d1
+ move.l #outside,d2
+ move.l #external,d3
+ move.l #data_label,d4
+low equ -128
+high equ 127
+outside equ 128
+ data
+data_label dc.l 0
+""")
+    run(args.assembler, "--amiga-mot", "-o", obj, distance)
+    dump = run(args.objdump, "-sr", obj)
+    if ("7080727f 243c0000 0080263c" not in dump
+            or not re.search(r"0000000c\s+RELOC32\s+external", dump)
+            or not re.search(r"00000012\s+RELOC32\s+DATA", dump)):
+        raise ValueError(dump)
+    distance.write_text(""" move.l #limit-base,d7
+ move.l #large-base,d2
+ move.l #base,d0
+ data
+base ds.b 127
+limit dc.b 0
+large dc.b 1
+ align 1
+ dc.b 2
+ align 3
+ dc.b 3
+""")
+    run(args.assembler, "--amiga-mot", "-o", obj, distance)
+    dump = run(args.objdump, "-sr", obj)
+    if ("7e7f243c 00000080 203c0000" not in dump
+            or not re.search(r"0000000a\s+RELOC32\s+DATA", dump)
+            or "0080 01000200 00000000 03000000" not in dump):
+        raise ValueError(dump)
     distance.write_text(""" movea.l #limit-base,a1
  movea.l #large-base,a2
 base ds.b 32767

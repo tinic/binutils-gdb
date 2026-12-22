@@ -58,6 +58,11 @@ struct conditional_frame
   int dead_tree;
   /* Macro nesting level at which this conditional was created.  */
   int macro_nest;
+#ifdef TE_AMIGA
+  /* Only an IF guarding one FAIL may await final section layout.  */
+  expressionS guard;
+  bool guard_used;
+#endif
 };
 
 static void initialize_cframe (struct conditional_frame *cframe);
@@ -142,6 +147,9 @@ void
 s_if (int arg)
 {
   expressionS operand;
+#ifdef TE_AMIGA
+  bool defer = false;
+#endif
   struct conditional_frame cframe;
   int t;
   char *stop = NULL;
@@ -162,6 +170,12 @@ s_if (int arg)
   else
     {
       expression_and_evaluate (&operand);
+#ifdef TE_AMIGA
+      if (amiga_mot && arg == O_ne && operand.X_op != O_constant
+	  && operand.X_op != O_absent && operand.X_op != O_illegal)
+	defer = true;
+      else
+#endif
       if (operand.X_op != O_constant)
 	as_bad (_("non-constant expression in \".if\" statement"));
     }
@@ -182,6 +196,13 @@ s_if (int arg)
   /* If the above error is signaled, this will dispatch
      using an undefined result.  No big deal.  */
   initialize_cframe (&cframe);
+#ifdef TE_AMIGA
+  if (defer)
+    {
+      cframe.guard = operand;
+      t = 1;
+    }
+#endif
   cframe.ignoring = cframe.dead_tree || ! t;
   current_cframe = obstack_alloc (&cond_obstack, sizeof cframe);
   memcpy (current_cframe, & cframe, sizeof cframe);
@@ -540,6 +561,22 @@ ignore_input (void)
 	return current_cframe != NULL && current_cframe->ignoring;
     }
 
+#ifdef TE_AMIGA
+  if (current_cframe && current_cframe->guard.X_op != O_illegal)
+    {
+      bool used = current_cframe->guard_used;
+      if (!(used
+	    ? ((!strncasecmp (s, "endif", 5) && !is_part_of_name (s[5]))
+	       || (!strncasecmp (s, "endc", 4) && !is_part_of_name (s[4])))
+	    : (!strncasecmp (s, "fail", 4) && is_whitespace (s[4]))))
+	{
+	  as_bad_where (current_cframe->if_file_line.file,
+			current_cframe->if_file_line.line,
+			_("non-constant expression in \".if\" statement"));
+	  current_cframe->guard.X_op = O_illegal;
+	}
+    }
+#endif
   /* We cannot ignore certain pseudo ops.  */
   switch (s[0])
     {
@@ -561,6 +598,17 @@ ignore_input (void)
 
   return current_cframe != NULL && current_cframe->ignoring;
 }
+
+#ifdef TE_AMIGA
+expressionS *
+amiga_fail_guard (void)
+{
+  if (!current_cframe || current_cframe->guard.X_op == O_illegal)
+    return NULL;
+  current_cframe->guard_used = true;
+  return &current_cframe->guard;
+}
+#endif
 
 static void
 initialize_cframe (struct conditional_frame *cframe)

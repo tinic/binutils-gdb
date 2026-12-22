@@ -189,6 +189,9 @@ extern void s_endif (int);
 extern void s_err (int);
 extern void s_errwarn (int);
 extern void s_fail (int);
+#ifdef TE_AMIGA
+extern expressionS *amiga_fail_guard (void);
+#endif
 extern void s_file (int);
 extern void s_fill (int);
 extern void s_float_space (int);

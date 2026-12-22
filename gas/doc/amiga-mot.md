@@ -20,7 +20,7 @@ that produced a Hunk object under the tested vasm 2.0f options.
 | DevPac header wrappers (-devpac) | 287 | 274 | 274 | 274 |
 | ADoom | 23 | 19 | 19 | 19 |
 | DoomAttack | 38 | 38 | 38 | 38 |
-| Ten generic project checkouts | 70 | 49 | 47 | 41 |
+| Ten generic project checkouts | 70 | 49 | 48 | 47 |
 | Luett Makefile inputs | 10 | 8 | 10 | 8 |
 
 Luett and the generic probes overlap. The header wrappers exercise
@@ -751,3 +751,25 @@ Quoted characters can start arithmetic in DC operands, including
 byte masks. These changes add 20 matching objects to the generic
 suite. The BootWB1x difference also disappeared on rerun. Two
 reference-only cases still use conditional assembly on label distances.
+
+### Boot images, structure offsets and 68000 relaxation
+
+ALIGN uses an exponent in Motorola mode. RS directives update __RS.
+The assembler can shrink bounded forward distances and absolute forward
+EQU values to MOVEQ, including distances between labels in another
+section. External addresses retain their long relocations. Local
+absolute calls and jumps on 68000 can shrink to relative branches,
+with an absolute fallback beyond word range. Explicit PC operands stay
+PC-relative. Small ADDA and SUBA constants can use quick instructions.
+
+An unresolved IF or IFNE guarding a single FAIL checks the condition
+after layout. Undefined conditions and other unresolved bodies are
+errors. FAIL treats its argument as a diagnostic, including numeric
+arguments. Tests exercise both sides of the size boundary.
+
+The three miniupnp sources, both accepted trackloader probes and 24
+HelloAmi objects agree on all six checks. HelloAmi.adf.asm still needs
+conditional data emission. The main fat95 source differs in arithmetic
+rewrites that can alter the flags. Enabling the complete PhxAss option
+set also changes other files in that project. Keep testing these
+separately.
