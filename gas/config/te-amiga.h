@@ -40,7 +40,10 @@ extern int amiga_mot;
 extern bool amiga_spaces;
 extern bool amiga_apollo_registers (void);
 extern bool amiga_phx_opt, amiga_native_phx;
-extern bool amiga_esc, amiga_auto_align;
+extern bool amiga_esc, amiga_auto_align, amiga_org;
+extern bool amiga_fixed_origin (void);
+extern void amiga_mot_finish (void);
+#define md_finish amiga_mot_finish
 extern int amiga_escape_char (int);
 extern bool amiga_opt_speed, amiga_case_macros;
 extern bool amiga_keep_word_branch (struct frag *, offsetT);

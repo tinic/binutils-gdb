@@ -1177,7 +1177,7 @@ read_a_source_file (const char *name)
 		      int mri_line_macro;
 
 #ifdef TE_AMIGA
-		      /* A label before ENDC or ELSE is part of the skipped
+		      /* A label before a conditional is part of the skipped
 			 arm.  Still parse the directive in the opcode field.  */
 		      if (amiga_mot && ignore_input ())
 			{
@@ -1186,10 +1186,12 @@ read_a_source_file (const char *name)
 			    ++rest;
 			  if (*rest == ':')
 			    ++rest;
-			  if (is_whitespace (*rest)
-			      && (!strncasecmp (rest + 1, "endc", 4)
-				  || !strncasecmp (rest + 1, "else", 4)
-				  || !strncasecmp (rest + 1, "endif", 5)))
+			  if (is_whitespace (*rest))
+			    ++rest;
+			  if (!strncasecmp (rest, "if", 2)
+			      || !strncasecmp (rest, "endc", 4)
+			      || !strncasecmp (rest, "else", 4)
+			      || !strncasecmp (rest, "endif", 5))
 			    {
 			      input_line_pointer = rest;
 			      continue;
@@ -3300,6 +3302,53 @@ do_org (segT segment, expressionS *exp, int fill)
     }
 }
 
+#ifdef TE_AMIGA
+static symbolS *amiga_equ_regs[32];
+
+/* A single zero-based code hunk can represent disjoint fixed addresses.
+   Subsections sort the blocks before relaxation, including data declared
+   ahead of lower-addressed code.  Keep Hunk tail padding out of the span.  */
+static segT amiga_org_code;
+static subsegT amiga_org_min, amiga_org_max;
+
+bool
+amiga_fixed_origin (void)
+{
+  return amiga_org_code && now_seg == amiga_org_code;
+}
+
+void
+amiga_mot_finish (void)
+{
+  /* An EQU naming an otherwise undefined register-like symbol refers
+     to an external, never to the internal register number.  */
+  for (unsigned i = 0; i < ARRAY_SIZE (amiga_equ_regs); ++i)
+    {
+      symbolS *s = amiga_equ_regs[i];
+      if (s && S_GET_SEGMENT (s) == reg_section)
+	{
+	  S_SET_SEGMENT (s, undefined_section);
+	  S_SET_VALUE (s, 0);
+	}
+    }
+  if (amiga_org_code)
+    {
+      symbolS *start = symbol_find_or_make ("__amiga_org_start");
+      if (S_IS_DEFINED (start))
+	as_bad (_("reserved origin symbol already defined"));
+      else
+	{
+	  S_SET_SEGMENT (start, absolute_section);
+	  S_SET_VALUE (start, amiga_org_min);
+	  S_SET_EXTERNAL (start);
+	}
+      subseg_set (amiga_org_code, amiga_org_max);
+      symbolS *end = colon ("__amiga_org_end");
+      S_SET_EXTERNAL (end);
+    }
+}
+#endif
+
 void
 s_org (int ignore ATTRIBUTE_UNUSED)
 {
@@ -3322,6 +3371,33 @@ s_org (int ignore ATTRIBUTE_UNUSED)
       segT bss = now_seg;
       s_struct (0);
       amiga_org_bss = bss;
+      return;
+    }
+  if (amiga_org && (bfd_section_flags (now_seg) & SEC_CODE))
+    {
+      char stopc;
+      char *stop = mri_comment_field (&stopc);
+      offsetT addr = get_absolute_expression ();
+      demand_empty_rest_of_line ();
+      mri_comment_end (stop, stopc);
+      if (addr < 0 || addr > 0xffffff)
+	as_bad (_("expected a 24-bit origin"));
+      else if ((amiga_org_code && amiga_org_code != now_seg)
+	       || (!amiga_org_code && seg_not_empty_p (now_seg)))
+	as_bad (_("fixed origins require one code section starting with ORG"));
+      else
+	{
+	  if (!amiga_org_code || addr < amiga_org_min)
+	    amiga_org_min = addr;
+	  if (addr > amiga_org_max)
+	    amiga_org_max = addr;
+	  amiga_org_code = now_seg;
+	  subseg_set (now_seg, addr);
+	  memset (&exp, 0, sizeof exp);
+	  exp.X_op = O_constant;
+	  exp.X_add_number = addr;
+	  do_org (absolute_section, &exp, 0);
+	}
       return;
     }
 #endif
@@ -4605,6 +4681,9 @@ pseudo_set_internal (symbolS *symbolP, bool replace)
 
   know (symbolP);		/* NULL pointer is logic error.  */
 
+#ifdef TE_AMIGA
+  char *operand = input_line_pointer;
+#endif
 #ifdef md_expr_init_rest
   md_expr_init_rest (&exp);
 #endif
@@ -4671,6 +4750,28 @@ pseudo_set_internal (symbolS *symbolP, bool replace)
       break;
 
     case O_register:
+#ifdef TE_AMIGA
+      /* EQU is numeric, whereas EQUR names a register.  An equate
+	 named A0 ... A7 or D0 ... D7 may be defined later.  Retain
+	 that symbol instead of taking a snapshot of the register ID.  */
+      if (amiga_mot && !amiga_native_phx && input_line_pointer - operand == 2
+	  && (TOLOWER (operand[0]) == 'a' || TOLOWER (operand[0]) == 'd')
+	  && operand[1] >= '0' && operand[1] <= '7')
+	{
+	  char name[] = { operand[0], operand[1], 0 };
+	  symbolS *target = symbol_find (name);
+	  if (target && target != symbolP && S_GET_SEGMENT (target) == reg_section)
+	    {
+	      exp.X_op = O_symbol;
+	      exp.X_add_symbol = target;
+	      unsigned index = (name[1] - '0') + (TOLOWER (name[0]) == 'a' ? 8 : 0)
+		+ (ISUPPER (name[0]) ? 16 : 0);
+	      amiga_equ_regs[index] = target;
+	      exp.X_add_number = 0;
+	      goto expr;
+	    }
+	}
+#endif
 #ifndef TC_GLOBAL_REGISTER_SYMBOL_OK
       if (S_IS_EXTERNAL (symbolP))
 	{

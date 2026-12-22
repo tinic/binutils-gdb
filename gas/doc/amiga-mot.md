@@ -7,6 +7,22 @@ NDK headers and macro packages, without rewriting files. The first
 switch is `--amiga-mot`. It currently enables MRI plus a small, explicitly
 selected set of extensions. It is not a finished assembler dialect.
 
+## Fixed-origin binary comparisons
+
+[The NanoMig runner](../testsuite/gas/m68k/amiga-mot-nanomig.py)
+compared 1,766 flat program images across 36 integration directories.
+All 35,821,766 bytes matched vasm 2.0f -Fbin. The assembly tests do not
+run the hardware simulation. See [the recipe](amiga-mot-samples.md#nanomig).
+
+With --amiga-mot --amiga-org, start the code hunk with an absolute ORG.
+Each origin must fit 24 bits. GAS orders disjoint blocks by address and
+diagnoses overlaps. It still emits a Hunk object. The half-open interval
+from __amiga_org_start to __amiga_org_end excludes leading space and
+final Hunk alignment. Use this code at base zero. PC-relative rewrites
+of numeric addresses assume the fixed layout. The runner only extracts
+a single CODE hunk with no external dependencies. Ordinary MRI syntax
+and the separate BSS reservation convention retain their defaults.
+
 ## Current differential results
 
 The counts below supersede the earlier development notes. Each match

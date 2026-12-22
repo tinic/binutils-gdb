@@ -350,6 +350,31 @@ The OPT C+ and C- forms select case-sensitive and insensitive lookup for
 subsequent symbols. D+ and D- toggle GAS local-symbol retention. LINE warns
 that the requested line records are unsupported.
 
+### NanoMig
+
+The [NanoMig HRM tests](https://github.com/darius600/nanomig-hrm-tests/tree/73b491f2293ab87276d2e73e245a8a15efb7e4bc)
+provide 1,811 assembly files in integration. The runner reads PROGS in
+36 Makefiles without executing them. It expands the P5 lists, append
+assignments and prog_*.s wildcard at this revision. The 1,766 targets
+include wrappers that select variants. Additional source files serve
+as includes or standalone experiments.
+
+```sh
+python gas/testsuite/gas/m68k/amiga-mot-nanomig.py \
+  "$AS" "$OBJDUMP" "$VASM" "$NANOMIG" "$OUT/nanomig.jsonl" --jobs 6
+```
+
+Use a fresh output file. For a subset add --filter ch1-cpu-system.
+The assembler and reference read the same harness and package directory.
+The 1,746 default 68000 cases use --amiga-opt-speed for the reference's
+constant and branch choices. Nine 68000 and eleven 68010 P5 programs
+disable optimizations on both tools. Each temporary Hunk must have a
+single CODE payload and only zero-base RELOC32 references to CODE.
+The runner checks the actual load span against the reference binary
+including gaps between ORG blocks. It reports lengths and the first
+differing offset on failure. All 1,766 programs match. No RTL or hardware
+assertions are evaluated here.
+
 ### SonnetAmiga
 
 Use DevPac Include plus the assembly headers from

@@ -154,6 +154,10 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" ifeq 0\n dc.w 2\n else\nX1: ifd MUT_D\n dc.w 3\n else\n"
+         " dc.w 4\n endc\n endc\n rts", [], ["00024e75"]),
+        ("LOC0 equ A1\nLOC1 equ A0L\nA1 equ $61000\nA0L equ $60100\n"
+         " dc.l LOC0,LOC1", [], ["00061000 00060100"]),
         (" opt P=68020,D+,LINE\n opt c+,d+\nFoo equ 1\nfoo equ 2\n dc.b foo,Foo\n"
          " opt c-,d-\nMixedName equ 3\n dc.b mixedname", [], ["02010300"]),
         (r'''val set 42
@@ -1195,6 +1199,27 @@ second ds.w 2
             or not re.search(r"^00001004\s+g\s+\*ABS\*.* second$", dump, re.M)):
         raise ValueError(dump)
     print("BSS-only layout and absolute ORG reservations passed")
+    fixed = d / "fixed.s"
+    org_args = [args.assembler, "--amiga-mot", "--amiga-org", "-l", "-m68000",
+                "-o", obj, fixed]
+    fixed.write_text(" org $20\nhi: dc.b $ac\n org $10\nlo: dc.l hi\n rts\n")
+    run(*org_args)
+    dump = run(args.objdump, "-srt", obj)
+    if (not re.search(r"^00000010\s+g\s+\*ABS\*.* __amiga_org_start$", dump, re.M)
+            or not re.search(r"^00000021\s+g\s+CODE.* __amiga_org_end$", dump, re.M)
+            or "00000020 4e750000 00000000 00000000" not in dump
+            or not re.search(r"^ 0020 ac", dump, re.M)):
+        raise ValueError(dump)
+    fixed.write_text(" org $80400\n jmp $80410\n jsr $80420\n move.l $80490,d0\n")
+    run(*org_args)
+    dump = run(args.objdump, "-s", "--start-address=0x80400", obj)
+    if "600e611c 203a008a" not in dump:
+        raise ValueError(dump)
+    for bad in (" org $20\n dc.l 1\n org $22\n dc.b 2", " org -1", " org $1000000",
+                " nop\n org 4", " org missing"):
+        fixed.write_text(bad + "\n")
+        run(*org_args, expected=1)
+    print("Fixed origins, ordering, PC displacements and overlap diagnostics passed")
     quotes = d / "quotes.s"
     quotes.write_text("""\
  section .text,code
