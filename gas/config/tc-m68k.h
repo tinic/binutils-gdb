@@ -117,6 +117,7 @@ extern long amiga_relax_frag (asection *, struct frag *, long);
 
 /* Preserve the issuing instruction's OPT P state across relaxation.  */
 #define AMIGA_FIX_NO_RELOC 2
+#define AMIGA_FIX_NUMERIC_BRANCH 4
 #define TC_INIT_FIX_DATA(p) \
   do { \
     /* write.c clears fx_pcrel once a local reference resolves.  */ \

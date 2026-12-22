@@ -287,6 +287,12 @@ limit
         (" bra.s 001$\n1$ nop\n01$ nop\n001$: bra.s 01$\n bra.s 1$\n"
          " bra.s 09$\n nop\n09$ rts\nLoop: bra.s 01$\n nop\n01$ rts",
          [], ["60044e71 4e7160fc 60f86002 4e714e75", "60024e71 4e754e71"]),
+        (" opt o-\n nop\n dbra d0,$0\n dbne d1,$4\n bra.w $0\n bne.s $0",
+         [], ["4e7151c8 fffc56c9 fffc6000 fff466f0"]),
+        (" opt o-\n nop\n bsr.l $0\n bne.w $a\n dblo d0,$4\n bra.s $0",
+         [], ["4e7161ff fffffffc 66000000 55c8fff6", "60ee4e71"]),
+        (" opt o+\n nop\n bra $0\n bsr $0\n bne $4",
+         [], ["4e716000 fffc6100 fff86600 fff84e71"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"
@@ -1870,6 +1876,7 @@ other:
                 " machine 68020\n perm #1,d0,d1",
                 " machine 68080\n movs.l (a1),d1",
                 "base: dw target-base\n ds.b 65534\ntarget: rts",
+                " opt o-\n dbra d0,$10002", " bne $10000", " bra.s $2",
                 " move.b 7(a1),", " add.w ,d2", " move.l d0,d1,,",
                 " MACRO<test\n ENDM", " section sprites,bss,unknown"):
         invalid = d / "invalid.s"

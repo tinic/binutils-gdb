@@ -786,6 +786,7 @@ struct m68k_it
   bool fp_control_operand;
   bool fp_operand;
   bool movem_operand;
+  bool numeric_branch;
   bool from_movea;
   symbolS *immediate_base;
   symbolS *word_immediate;
@@ -4883,6 +4884,33 @@ m68k_ip (char *instring)
 	  break;
 
 	case 'B':
+#ifdef TE_AMIGA
+	  /* In relocatable Motorola source a numeric branch destination
+	     names an offset from the start of this section.  Keep the
+	     subtraction PC-relative until instruction sizes settle.  */
+	  if (amiga_mot && !amiga_org && !amiga_org_stream
+	      && op (&opP->disp) == O_constant)
+	    {
+	      op (&opP->disp) = O_symbol;
+	      adds (&opP->disp) = section_symbol (now_seg);
+	      /* Numeric targets have no label to move with relaxation.
+		 Use the specified width or the default word displacement.  */
+	      the_ins.numeric_branch = true;
+	      if (s[1] == 'L')
+		goto long_branch;
+	      if (s[1] == 'B')
+		{
+		  add_fix ('B', &opP->disp, 1, -1, opP->disp.baserel);
+		  break;
+		}
+	      if (strchr ("bgswW", s[1]))
+		{
+		  add_fix ('w', &opP->disp, 1, 0, opP->disp.baserel);
+		  addword (0);
+		  break;
+		}
+	    }
+#endif
 	  tmpreg = get_num (&opP->disp, 90);
 
 	  switch (s[1])
@@ -6574,6 +6602,13 @@ md_assemble (char *str)
 					      the_ins.reloc[m].pic_reloc),
 			      the_ins.reloc[m].baserel);
 	  fixP->fx_pcrel_adjust = the_ins.reloc[m].pcrel_fix;
+#ifdef TE_AMIGA
+	  if (the_ins.numeric_branch && fixP->fx_pcrel)
+	    {
+	      fixP->fx_signed = 1;
+	      fixP->tc_fix_data |= AMIGA_FIX_NUMERIC_BRANCH;
+	    }
+#endif
 	  if (the_ins.reloc[m].wid == 'B')
 	    fixP->fx_signed = 1;
 	  if (the_ins.reloc[m].wid == 'K')
@@ -7285,6 +7320,7 @@ md_apply_fix (fixS *fixP, valueT *valP, segT seg ATTRIBUTE_UNUSED)
   /* A branch to the following instruction has no byte encoding.
      BSR must still push the return address.  */
   if (amiga_mot && val == 0 && fixP->fx_size == 1
+      && !(fixP->tc_fix_data & AMIGA_FIX_NUMERIC_BRANCH)
       && !fixP->fx_addsy && !fixP->fx_subsy
       && (fixP->fx_pcrel_adjust & 0xff) == 0xff
       && fixP->fx_where > 0 && (buf[-1] & 0xf0) == 0x60 && buf[-1] != 0x61)

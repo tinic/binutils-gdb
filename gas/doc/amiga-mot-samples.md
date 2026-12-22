@@ -1804,3 +1804,14 @@ programs chordbase, bassone and exp-pi also match, including the full
 Devpac syntax, escape processing and Kickstart 1.x hunks. In particular
 vasm expands the DEBUG macro in Devpac mode. Its generic mode treats the
 name as a directive. Compression and disk packaging are outside this test.
+
+### Numeric branch targets
+
+SirL0LL0/amiga-m68k-decomp at 16949247754de13f20f20bd87e8688fb560b7f96
+contains 178 generated functions. Run the sample profile on the checkout
+with --sample-cpu 68000 --opt-speed and --reference VASM. All 178 objects
+match vasm 2.0f. Previously 44 differed in contents. CALL_009074.s
+contains DBRA D0,$8 at offset 18. The target is a section offset and the
+word at offset 20 is -12. The test compares assembler outputs, without
+assuming the generated source matches any original binary. The numeric
+target rule applies outside the two explicit ORG modes.
