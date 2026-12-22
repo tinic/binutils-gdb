@@ -65,6 +65,9 @@ typedef struct macro_struct
   formal_entry *  formals;		/* List of formal_structs.  */
   htab_t          formal_hash;		/* Hash table of formals.  */
   const char *    name;			/* Macro name.  */
+#ifdef TE_AMIGA
+  char *original_name;
+#endif
   const char *    file;			/* File the macro was defined in.  */
   unsigned int    line;			/* Line number of definition.  */
   unsigned int    count;                /* Invocation count.  */

@@ -75,6 +75,36 @@ def check(args, d):
             or not re.search(r"^00dff000\s+g\s+\*ABS\*.* custom$", symbols, re.M)):
         raise ValueError(symbols)
     print("Fixture bytes, relocations and absolute symbol visibility passed")
+    macros = d / "macros.s"
+    (d / "macros.i").write_text("""Chosen macro
+ dc.w 2
+ endm
+""")
+    macros.write_text("""SomeSymbol equ 1
+ include <macros.i>
+ ifmacrond SomeSymbol
+ dc.w 1
+ endc
+ ifmacrod Chosen
+ Chosen
+ endc
+ ifmacrod CHOSEN
+ fail wrong spelling
+ endc
+ ifmacrond chosen
+ dc.w 3
+ endc
+ dc.b 'FILL',':'&$df,0
+ dc.w 'A'+1
+ dc.l "B"+1
+""")
+    run(args.assembler, "--amiga-mot", "-I", d, "-o", obj, macros)
+    dump = run(args.objdump, "-s", obj)
+    if "00010002 00034649 4c4c1a00 00420000" not in dump or "0010 0043" not in dump:
+        raise ValueError(dump)
+    macros.write_text(" include <macros.i\n")
+    run(args.assembler, "--amiga-mot", "-I", d, "-o", obj, macros, expected=1)
+    print("Macro predicates, angle includes and quoted arithmetic passed")
     distance = d / "distance.s"
     distance.write_text(""" movea.l #limit-base,a1
  movea.l #large-base,a2

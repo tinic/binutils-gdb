@@ -631,6 +631,9 @@ free_macro (macro_entry *macro)
   htab_delete (macro->formal_hash);
   sb_kill (&macro->sub);
   free ((char *) macro->name);
+#ifdef TE_AMIGA
+  free (macro->original_name);
+#endif
   free (macro);
 }
 
@@ -695,6 +698,10 @@ define_macro (sb *in, sb *label, size_t (*get_line) (sb *))
     error = _("Bad parameter list for macro `%s'");
 
   /* And stick it in the macro hash table.  */
+#ifdef TE_AMIGA
+  /* IFMACROD tests the original spelling, unlike MRI invocation.  */
+  macro->original_name = amiga_mot ? xstrdup (macro->name) : NULL;
+#endif
   for (idx = 0; idx < name.len; idx++)
     name.ptr[idx] = TOLOWER (name.ptr[idx]);
   if (!error)

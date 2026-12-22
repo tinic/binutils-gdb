@@ -20,7 +20,7 @@ that produced a Hunk object under the tested vasm 2.0f options.
 | DevPac header wrappers (-devpac) | 287 | 274 | 274 | 274 |
 | ADoom | 23 | 19 | 19 | 19 |
 | DoomAttack | 38 | 38 | 38 | 38 |
-| Ten generic project checkouts | 70 | 49 | 27 | 20 |
+| Ten generic project checkouts | 70 | 49 | 47 | 41 |
 | Luett Makefile inputs | 10 | 8 | 10 | 8 |
 
 Luett and the generic probes overlap. The header wrappers exercise
@@ -742,3 +742,12 @@ accepted HelloAmi differences and the one fat95 difference. Investigate
 the 22 inputs accepted only by the reference, starting with angle
 brackets and IF conditions. Keep generic and recipe-specific results
 separate. Continue verifying the pinned shortlist and adding projects.
+
+### Macro predicates and include syntax
+
+IFMACROD and IFMACROND check the original spelling of macro names
+independently of ordinary symbols. INCLUDE accepts angle brackets.
+Quoted characters can start arithmetic in DC operands, including
+byte masks. These changes add 20 matching objects to the generic
+suite. The BootWB1x difference also disappeared on rerun. Two
+reference-only cases still use conditional assembly on label distances.

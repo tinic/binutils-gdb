@@ -6790,6 +6790,8 @@ amiga_m68k_pop_insert (void)
     {
       {"ifd", s_ifdef, 0},
       {"ifnd", s_ifdef, 1},
+      {"ifmacrod", s_ifdef, 2},
+      {"ifmacrond", s_ifdef, 3},
       {"machine", amiga_machine, 0},
       {"fpu", amiga_fpu, 0},
       {"code", obj_amiga_short_section, 0},

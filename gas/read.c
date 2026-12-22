@@ -4558,6 +4558,20 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
     {
       TC_PARSE_CONS_RETURN_TYPE ret = TC_PARSE_CONS_RETURN_NONE;
 #ifdef TE_AMIGA
+      /* Word and long operands are numeric character constants.  A byte
+	 string may instead start an expression, for example ':' & $df.  */
+      if (amiga_mot && !rva
+	  && (*input_line_pointer == '\'' || *input_line_pointer == '"')
+	  && (nbytes > 1
+	      || (input_line_pointer[1] && input_line_pointer[1] != '\n'
+		  && input_line_pointer[2] == *input_line_pointer
+		  && input_line_pointer[3]
+		  && strchr ("+-*/&|!^<>%", input_line_pointer[3]))))
+	{
+	  ret = TC_PARSE_CONS_EXPRESSION (&exp, nbytes);
+	  emit_expr_with_reloc (&exp, nbytes, ret);
+	  continue;
+	}
       if (amiga_phx_opt && nbytes == 1 && !rva
 	  && (*input_line_pointer == '\'' || *input_line_pointer == '"'))
 	{
@@ -6874,10 +6888,14 @@ s_include (int arg ATTRIBUTE_UNUSED)
       i = 0;
 #ifdef TC_MRI_QUOTED_INCLUDES
       if (TC_MRI_QUOTED_INCLUDES
-	  && (*input_line_pointer == '\'' || *input_line_pointer == '"'))
+	  && (*input_line_pointer == '\'' || *input_line_pointer == '"'
+	      || *input_line_pointer == '<'))
 	{
 	  int quote = *input_line_pointer++;
 	  char *start = input_line_pointer;
+
+	  if (quote == '<')
+	    quote = '>';
 
 	  while (!is_end_of_stmt (*input_line_pointer)
 		 && *input_line_pointer != quote)

@@ -19,6 +19,9 @@
    02110-1301, USA.  */
 
 #include "as.h"
+#ifdef TE_AMIGA
+#include "safe-ctype.h"
+#endif
 #include "sb.h"
 #include "macro.h"
 
@@ -62,8 +65,7 @@ static char *get_mri_string (int, int *);
 
 static struct conditional_frame *current_cframe = NULL;
 
-/* Performs the .ifdef (test_defined == 1) and
-   the .ifndef (test_defined == 0) pseudo op.  */
+/* Bit 0 negates the test.  Bit 1 selects the Amiga macro namespace.  */
 
 void
 s_ifdef (int test_defined)
@@ -71,7 +73,8 @@ s_ifdef (int test_defined)
   /* Points to name of symbol.  */
   char *name;
   /* Points to symbol.  */
-  symbolS *symbolP;
+  symbolS *symbolP = NULL;
+  bool macro_found = false;
   struct conditional_frame cframe;
   char c;
 
@@ -88,7 +91,20 @@ s_ifdef (int test_defined)
     }
 
   c = get_symbol_name (& name);
-  symbolP = symbol_find (name);
+#ifdef TE_AMIGA
+  if (test_defined & 2)
+    {
+      char *key = xstrdup (name);
+      for (char *p = key; *p; ++p)
+	*p = TOLOWER (*p);
+      macro_entry *entry = str_hash_find (macro_hash, key);
+      macro_found = entry && entry->original_name
+		    && !strcmp (entry->original_name, name);
+      free (key);
+    }
+  else
+#endif
+    symbolP = symbol_find (name);
   (void) restore_line_pointer (c);
 
   initialize_cframe (&cframe);
@@ -107,7 +123,7 @@ s_ifdef (int test_defined)
 	&& (S_IS_DEFINED (symbolP) || symbol_equated_p (symbolP))
 	&& S_GET_SEGMENT (symbolP) != reg_section;
 
-      cframe.ignoring = ! (test_defined ^ is_defined);
+      cframe.ignoring = ! ((test_defined & 1) ^ (macro_found || is_defined));
     }
 
   current_cframe = obstack_alloc (&cond_obstack, sizeof cframe);
