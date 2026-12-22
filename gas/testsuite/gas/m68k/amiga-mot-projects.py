@@ -103,6 +103,11 @@ def alpine_cases(root):
 
 
 def cases(project, root, cpu):
+    if project == "startup":
+        for mode in ("default", "all"):
+            for source in ("test8bpl.s", "testham.s"):
+                yield source, "68020", [], mode
+        return
     if project == "alpine":
         yield from alpine_cases(root)
         return
@@ -172,11 +177,17 @@ def cases(project, root, cpu):
                     yield name, "68060", ["version060=1"]
 
 
-def native_agaos(args, root, source, folder):
-    """Run the project's native .s.o rule, with guest writes confined to OUT."""
+def native_phxass(args, root, source, folder, mode, executable=False):
+    """Assemble a native object with guest writes confined to OUT."""
     cmd = [args.volamos, "--cpu", "68030", "--no-defaults",
            "-V", f"work:{root}", "--read-only", "work",
-           "-V", f"out:{folder}", "--cwd", "work:src"]
+           "-V", f"out:{folder}", "--cwd"]
+    if args.project == "startup":
+        options = ["OPT", "!"] if mode == "all" else []
+        output = ["out:reference.exe"] if executable else ["out:reference.o", "NOEXE"]
+        return cmd + ["work:", args.reference, "FROM", source.name, "TO",
+                      *output, *options]
+    cmd.append("work:src")
     paths = []
     for i, path in enumerate([args.ndk, *args.extra_include]):
         volume = f"inc{i}"
@@ -188,8 +199,9 @@ def native_agaos(args, root, source, folder):
 
 
 def probe(args, root, case):
-    name, cpu, defines = case
-    key = "/".join([cpu, *defines, name])
+    name, cpu, defines, *variants = case
+    mode = variants[0] if variants else "all"
+    key = "/".join([cpu, *variants, *defines, name])
     folder = args.out / key
     folder.mkdir(parents=True)
     includes = [root, (root / name).parent]
@@ -212,7 +224,7 @@ def probe(args, root, case):
         source.write_text(f' include "{name}"\n section .text,code\n nop\n')
     else:
         source = root / name
-        if args.ndk not in includes:
+        if args.ndk and args.ndk not in includes:
             includes.append(args.ndk)
         if args.project == "agaos":
             includes.extend(args.extra_include)
@@ -251,7 +263,7 @@ def probe(args, root, case):
             if args.project == "doomattack":
                 cmd.append("--amiga-spaces")
             if args.volamos:
-                cmd.append("--amiga-phxass")
+                cmd.append("--amiga-phxass=" + mode)
             elif args.phx_opt:
                 cmd.append("--amiga-phx-opt")
             for item in defines:
@@ -289,7 +301,7 @@ def probe(args, root, case):
                 cmd.append("-m68020up" if up else "-m" + cpu)
             cmd.extend("-D" + item for item in defines)
         if kind == "reference" and args.volamos:
-            cmd = native_agaos(args, root, source, folder)
+            cmd = native_phxass(args, root, source, folder, mode)
         else:
             cmd.extend("-I" + p.as_posix() for p in includes)
             cmd.extend(["-o", obj, source])
@@ -301,6 +313,11 @@ def probe(args, root, case):
                 status = "timeout"
         result[kind] = dict(status=status, ok=status == 0 and obj.is_file()
                             and obj.stat().st_size > 0)
+    if args.project == "startup":
+        cmd = native_phxass(args, root, source, folder, mode, executable=True)
+        with (folder / "executable.log").open("wb") as log:
+            subprocess.run(cmd, cwd=root, timeout=15, check=True,
+                           stdout=log, stderr=subprocess.STDOUT)
     return key, result
 
 
@@ -309,7 +326,7 @@ def main():
     subdir = {"adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
-              "alpine": "."}
+              "alpine": ".", "startup": "."}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
     p.add_argument("--opt-speed", action="store_true",
@@ -321,15 +338,17 @@ def main():
     p.add_argument("out", type=Path)
     p.add_argument("--reference", type=Path,
                    help="local vasmm68k_mot, or native PhxAss with --volamos")
-    p.add_argument("--volamos", type=Path, help="run agaos reference via VolamOS")
+    p.add_argument("--volamos", type=Path, help="run agaos or startup reference via VolamOS")
     p.add_argument("--ndk", type=Path)
     p.add_argument("--extra-include", type=Path, action="append", default=[],
                    help="additional identify, jst or agaos include root (repeatable)")
     p.add_argument("--locale", type=Path, help="identify FlexCat output directory")
     args = p.parse_args()
-    if args.volamos and (args.project != "agaos" or not args.reference):
-        p.error("--volamos requires agaos and --reference pointing at native PhxAss")
-    if args.project != "devpac" and not args.ndk:
+    if args.project == "startup" and not args.volamos:
+        p.error("startup requires --volamos")
+    if args.volamos and (args.project not in ("agaos", "startup") or not args.reference):
+        p.error("--volamos requires agaos or startup and --reference pointing at native PhxAss")
+    if args.project not in ("devpac", "startup") and not args.ndk:
         p.error("--ndk is required for application probes")
     args.extra_include = [p.resolve(strict=True) for p in args.extra_include]
     for key in ("assembler", "reference", "ndk", "locale", "volamos"):

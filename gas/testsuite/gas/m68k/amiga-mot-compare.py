@@ -101,6 +101,58 @@ def compare_links(args, summary):
     return results
 
 
+def load_image(path):
+    """Read stripped startup hunks. Only relocation order is immaterial."""
+    with path.open("rb") as stream:
+        def word():
+            data = stream.read(4)
+            if len(data) != 4:
+                raise ValueError(f"Truncated Hunk in {path}")
+            return int.from_bytes(data, "big")
+
+        if word() != 1011 or word() != 0:  # HUNK_HEADER, no resident names
+            raise ValueError(f"Unexpected load header in {path}")
+        count = word()
+        if not count or word() != 0 or word() != count - 1:
+            raise ValueError(f"Unexpected Hunk table in {path}")
+        sizes = [word() for _ in range(count)]  # include chip/fast flags
+        image = []
+        for size in sizes:
+            kind, length = word(), word()
+            if kind not in (1001, 1002, 1003) or length > (size & 0x3fffffff):
+                raise ValueError(f"Unexpected section in {path}")
+            payload = b"" if kind == 1003 else stream.read(4 * length)
+            relocations = []
+            marker = word()
+            while marker == 1004:  # HUNK_RELOC32
+                while (n := word()):
+                    target = word()
+                    for _ in range(n):
+                        offset = word()
+                        if target >= count or offset + 4 > len(payload):
+                            raise ValueError(f"Invalid relocation in {path}")
+                        relocations.append((offset, target))
+                marker = word()
+            if marker != 1010:  # HUNK_END
+                raise ValueError(f"Unexpected Hunk record {marker} in {path}")
+            relocations.sort()
+            for a, b in zip(relocations, relocations[1:]):
+                if a[0] + 4 > b[0]:
+                    raise ValueError(f"Overlapping relocations in {path}")
+            image.append((size, kind, length, payload, relocations))
+        if stream.read(1):
+            raise ValueError(f"Trailing Hunk records in {path}")
+    return image
+
+
+def startup_link(ld, folder):
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / "startup"
+        subprocess.run([ld, "--unique", "-s", "-o", target, folder / "gas.o"],
+                       timeout=30, check=True)
+        return load_image(target) == load_image(folder / "reference.exe")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("objdump", type=Path)
@@ -112,7 +164,11 @@ def main():
     p.add_argument("--all-variants", action="store_true",
                    help="require reference objects with the same variant prefixes")
     p.add_argument("--ld", type=Path, help="compare stripped and full GNU ld output")
+    p.add_argument("--startup-ld", type=Path,
+                   help="compare startup load images with native PhxAss")
     args = p.parse_args()
+    if args.startup_ld and args.project != "reference":
+        p.error("--startup-ld requires --project reference")
     if args.project and (args.reference or args.all_variants or args.ld):
         p.error("project mode uses only objdump, corpus and report")
     if not args.project and not args.reference:
@@ -126,6 +182,10 @@ def main():
                 folder = args.corpus / key
                 results[key] = compare(inspect(args.objdump, folder / "gas.o"),
                                        inspect(args.objdump, folder / (args.project + ".o")))
+                if args.startup_ld:
+                    results[key]["load_image"] = startup_link(args.startup_ld, folder)
+            elif args.startup_ld:
+                raise ValueError(f"Missing startup object for {key}")
             continue
         if not args.all_variants and not key.startswith("030-"):
             continue

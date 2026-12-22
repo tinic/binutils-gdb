@@ -47,6 +47,7 @@ static bool amiga_no_opt;
 static bool amiga_kick1_hunks;
 bool amiga_spaces;
 bool amiga_phx_opt, amiga_native_phx;
+static bool amiga_phx_default;
 bool amiga_esc;
 static bool amiga_small_code;
 static bool amiga_opt_speed;
@@ -1680,7 +1681,9 @@ amiga_phx_encoding (unsigned op)
 {
   unsigned reg = (op >> 9) & 7;
 
-  if ((amiga_phx_opt || amiga_opt_speed)
+  if (amiga_phx_default && (op & 0xff38) != 0xe300)
+    return;
+  if (((amiga_phx_opt && !amiga_native_phx) || amiga_opt_speed)
       && (op & 0xf1ff) == 0x203c && the_ins.numo == 3 && !the_ins.opcode[1]
       && the_ins.opcode[2] >= 128 && the_ins.opcode[2] <= 254
       && !(the_ins.opcode[2] & 1))
@@ -1724,7 +1727,7 @@ amiga_phx_encoding (unsigned op)
 	    words[count++] = (op == 0x48e7 ? 0x2f00 | r
 			      : 0x201f | ((r & 7) << 9) | ((r & 8) << 3));
 	  }
-      if (count)
+      if (count && (!amiga_native_phx || count == 1))
 	{
 	  the_ins.numo = count;
 	  for (unsigned int i = 0; i < count; ++i)
@@ -1913,6 +1916,9 @@ amiga_select_encoding (const char *mnemonic)
       the_ins.opcode[0] = 0x91c8 | (reg << 9) | reg; /* SUBA.L An,An.  */
       the_ins.numo = 1;
     }
+  else if (amiga_native_phx && !amiga_phx_default
+	   && (op & 0xe1ff) == 0x207c)
+    the_ins.opcode[0] = (the_ins.numo == 2 ? 0x41f8 : 0x41f9) | (reg << 9);
   else if ((op & 0xb0ff) == 0x90fc && the_ins.numo >= 2)
     {
       /* ADDA/SUBA of a signed displacement can use LEA without
@@ -2136,7 +2142,8 @@ m68k_ip (char *instring)
      are generated at the right offsets.  */
   if (amiga_mot && amiga_optimize && opsfound == 2
       && (current_architecture & (m68020 | m68030 | m68040 | m68060))
-      && pdot && ((pdot - instring == 4 && !strncasecmp (instring, "move", 4))
+      && pdot && ((!amiga_phx_default && pdot - instring == 4
+		   && !strncasecmp (instring, "move", 4))
 		  || (pdot - instring == 3 && !strncasecmp (instring, "cmp", 3)
 		      && (amiga_native_phx || the_ins.operands[1].mode == ABSL)))
       && the_ins.operands[0].mode == IMMED
@@ -3757,6 +3764,8 @@ m68k_ip (char *instring)
 		      && opP->disp.pic_reloc == pic_none
 #endif
 		      && !flag_long_jumps
+		      && !(amiga_native_phx && !strncasecmp (instring, "cmp", 3)
+			   && (opsfound == 1 || the_ins.operands[0].mode == IMMED))
 		      && !strchr ("~%&$?", s[0]))
 		    {
 		      tmpreg = 0x3A;	/* 7.2 */
@@ -9175,7 +9184,7 @@ const struct option md_longopts[] = {
 #define OPTION_AMIGA_NO_OPT (OPTION_MD_BASE + 17)
   {"amiga-no-opt", no_argument, NULL, OPTION_AMIGA_NO_OPT},
 #define OPTION_AMIGA_PHXASS (OPTION_MD_BASE + 16)
-  {"amiga-phxass", no_argument, NULL, OPTION_AMIGA_PHXASS},
+  {"amiga-phxass", optional_argument, NULL, OPTION_AMIGA_PHXASS},
 #define OPTION_AMIGA_PHX_OPT (OPTION_MD_BASE + 10)
   {"amiga-phx-opt", no_argument, NULL, OPTION_AMIGA_PHX_OPT},
 #define OPTION_AMIGA_PHX_BRANCHES (OPTION_MD_BASE + 11)
@@ -9215,6 +9224,9 @@ md_parse_option (int c, const char *arg)
       amiga_no_opt = true;
       break;
     case OPTION_AMIGA_PHXASS:
+      if (arg && strcmp (arg, "default") && strcmp (arg, "all"))
+	as_fatal (_("expected --amiga-phxass=default or --amiga-phxass=all"));
+      amiga_phx_default = arg && !strcmp (arg, "default");
       amiga_native_phx = true;
       /* Fall through.  */
     case OPTION_AMIGA_PHX_OPT:
@@ -9420,7 +9432,7 @@ md_show_usage (FILE *stream)
   fprintf (stream, _("--amiga-sdreg=N\t\tset initial small data register A0 to A7\n"));
   fprintf (stream, _("--amiga-kick1-hunks\tlegacy external 8/16-bit Hunk references\n"));
   fprintf (stream, _("--amiga-no-opt\t\tdisable rewrites and retain explicit branch sizes\n"));
-  fprintf (stream, _("--amiga-phxass\t\tnative PhxAss encodings and optimizations\n"));
+  fprintf (stream, _("--amiga-phxass[=default|all] native PhxAss encodings (all if omitted)\n"));
   fprintf (stream, _("--amiga-phx-opt\t\tlegacy optimizations that may change flags\n"));
   fprintf (stream, _("--amiga-phx-branches\trelax explicit byte and word branches\n"));
   fprintf (stream, _("--amiga-small-code\tuse PC16 for external JSR/JMP targets\n"));

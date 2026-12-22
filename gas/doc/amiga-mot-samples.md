@@ -54,7 +54,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [DutchRetroGuy/AmigaAudioMixer](https://github.com/DutchRetroGuy/AmigaAudioMixer/tree/e132dc03bf19e761aa18c39fe477765770709fde) | 32 | 56 | [build](https://github.com/DutchRetroGuy/AmigaAudioMixer/blob/e132dc03bf19e761aa18c39fe477765770709fde/makefile) | Mixer and converter with shared headers | 45/45 object probes match |
 | [dverite/adebug-amiga](https://github.com/dverite/adebug-amiga/tree/4dc370c86b62273405b996f736ad8b7118a83a7e) | 20 | 0 | [build](https://github.com/dverite/adebug-amiga/blob/4dc370c86b62273405b996f736ad8b7118a83a7e/src/Makefile) | Native asm with debugging defines | pending |
 | [erique/playsid.library](https://github.com/erique/playsid.library/tree/76445fbbe2780f1d7d69c55727697ef565af635b) | 2 | 3 | [build](https://github.com/erique/playsid.library/blob/76445fbbe2780f1d7d69c55727697ef565af635b/Makefile) | -m68060 -kick1hunks and external includes | 0 / 0 / 2 |
-| [itslauri/amiga-startup](https://github.com/itslauri/amiga-startup/tree/349c4341e48b1c51b854a3ea73c7fb4eedb29bf0) | 4 | 6 | pending | Startup and C2P, recipe unresolved | 4/4 generic probes match |
+| [itslauri/amiga-startup](https://github.com/itslauri/amiga-startup/tree/349c4341e48b1c51b854a3ea73c7fb4eedb29bf0) | 4 | 6 | [README](https://github.com/itslauri/amiga-startup/blob/349c4341e48b1c51b854a3ea73c7fb4eedb29bf0/README) | Startup and C2P | 4/4 generic and 4/4 native probes match |
 | [jotd666/jst](https://github.com/jotd666/jst/tree/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685) | 25 | 32 | [build](https://github.com/jotd666/jst/blob/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685/src/Makefile) | -no-opt and local include roots | 6/6 match with WHDLoad headers |
 | [keirf/amiga-stuff](https://github.com/keirf/amiga-stuff/tree/fdf7f28e6eb8e6084581df083d37d363052527fd) | 22 | 2 | [build](https://github.com/keirf/amiga-stuff/blob/fdf7f28e6eb8e6084581df083d37d363052527fd/Makefile) | GNU as control, mixed toolchains | pending |
 | [koobo/HippoPlayer](https://github.com/koobo/HippoPlayer/tree/00200975c036ff908c3b0d8658f6df5e85e95cb1) | 87 | 27 | [build](https://github.com/koobo/HippoPlayer/blob/00200975c036ff908c3b0d8658f6df5e85e95cb1/Makefile) | -kick1hunks -Fhunkexe with DEBUG variants | pending |
@@ -213,3 +213,22 @@ and libimagequant 2.18.0. The remaining 13 probes require additional
 assets including resized images and generated tile maps. The runner
 does not invoke host build scripts. Reference options include -esc.
 GAS uses --amiga-esc and --amiga-opt-speed.
+
+### Native startup profile
+
+The pinned itslauri README identifies test8bpl.s and testham.s.
+Run each with the native default and OPT !. The runner requests
+NOEXE for the object comparison and runs the same command without
+NOEXE to obtain the native load file in the case directory.
+
+```sh
+python "$probe" startup "$AS" "$ITSLAURI" "$OUT/native-startup" \
+  --reference "$PHXASS" --volamos "$VOLAMOS"
+python gas/testsuite/gas/m68k/amiga-mot-compare.py "$OBJDUMP" \
+  "$OUT/native-startup" "$OUT/native-startup/cmp.json" \
+  --project reference --startup-ld "$LD"
+```
+
+These four cases reuse two of the generic 68040 inputs. The native
+profile uses the sources' MACHINE 68020 directive. The comparison
+does not launch the resulting graphics or audio demos.

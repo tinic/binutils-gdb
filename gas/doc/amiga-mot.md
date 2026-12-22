@@ -12,7 +12,7 @@ selected set of extensions. It is not a finished assembler dialect.
 The counts below supersede the earlier development notes. Each match
 checks ordered sections, export names and values, relocation targets
 and offsets, and section contents. Reference acceptance is the number
-that produced a Hunk object under the tested vasm 2.0f options, except for the native PhxAss row.
+that produced a Hunk object under the tested vasm 2.0f options, except for the native PhxAss rows.
 
 | Corpus | Probes | Reference accepted | GAS accepted | All six checks |
 |---|---:|---:|---:|---:|
@@ -25,6 +25,7 @@ that produced a Hunk object under the tested vasm 2.0f options, except for the n
 | Luett Makefile inputs | 10 | 8 | 10 | 8 |
 | xSysInfo m68k inputs | 2 | 2 | 2 | 2 |
 | identify with FlexCat and MMU includes | 25 | 25 | 25 | 25 |
+| itslauri startup (native PhxAss 4.40, two modes) | 4 | 4 | 4 | 4 |
 | itslauri startup probes (68040, --opt-speed) | 4 | 4 | 4 | 4 |
 | fat95 subset (--opt-speed) | 9 | 8 | 8 | 8 |
 | JST with WHDLoad includes | 6 | 6 | 6 | 6 |
@@ -37,8 +38,9 @@ that produced a Hunk object under the tested vasm 2.0f options, except for the n
 Luett and the generic probes overlap. The header wrappers exercise
 inclusion and a sentinel, not all macro expansions. Shared failures
 in ADoom and DevPac remain open. Treat these as object comparisons,
-not application execution or proof of universal compatibility. Only
-Breathless has full link comparisons. All six GNU ld outputs match.
+not application execution or proof of universal compatibility. All six Breathless
+GNU ld outputs match. Four startup load images agree with native
+PhxAss after normalizing the order of independent relocations.
 The 53 baseline fixtures and original VolamOS smoke programs pass.
 Physical hardware, vlink and private object metadata remain unverified.
 
@@ -908,3 +910,24 @@ TST. Destination fixups move with their extension words. A forward
 ADDA.L label difference can use LEA when the existing distance bound
 proves it fits. TC is a register in MOVEC and PMOVE operands and can
 also name data elsewhere.
+
+### Startup load images
+
+The short spelling --amiga-phxass continues to select the tested
+OPT ! behavior, also named --amiga-phxass=all. Use
+--amiga-phxass=default for the native assembler without OPT !.
+Both modes retain paired MOVEM transfers and long constants that
+vasm can synthesize with MOVEQ and ADD. The native default leaves
+logical shifts and immediate zero stores in place. With OPT !,
+single stack transfers, logical shifts by one, and immediate
+address loads can use shorter or faster forms.
+
+The startup check links GAS objects with GNU ld --unique -s. The
+unique-section option prevents the linker from combining BSS and
+data hunks that share a name. The test compares each resulting
+load image with a direct native assembly. Record order differs in
+HUNK_RELOC32. The checker compares relocation pairs sorted by
+offset and target and rejects overlapping fields. It retains
+section order, memory flags, allocation sizes and payload bytes.
+This check covers stripped load files containing only CODE, DATA,
+BSS, RELOC32 and END records after the header.

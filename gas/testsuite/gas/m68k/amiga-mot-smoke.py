@@ -299,6 +299,35 @@ done:
         run(args.assembler, "--amiga-no-opt", *flags, "-o", obj,
             unoptimized, expected=1)
     print("DevPac explicit short and implicit word branches passed")
+    native = d / "native.s"
+    native.write_text(""" machine 68020
+ move.l #220,d0
+ movem.l d2-d3,-(sp)
+ movem.l (sp)+,d2-d3
+ lsl.w #1,d0
+ asl.w #1,d0
+ move.w #0,lab
+ cmp.w #1,lab
+ cmp.w #0,lab
+ cmp.w d1,d2
+ tst.w lab
+lab: rts
+""")
+    for mode, rows in [
+            ("default", ["203c0000 00dc48e7 30004cdf 000ce348",
+                         "d04033fc 00000000 002e0c79 00010000",
+                         "002e4a79 0000002e b4414a7a 00024e75"]),
+            ("all", ["203c0000 00dc48e7 30004cdf 000cd040",
+                     "d0404279 0000002c 0c790001 0000002c",
+                     "4a790000 002cb441 4a7a0002 4e754e71"])]:
+        run(args.assembler, "--amiga-mot", "--amiga-phxass=" + mode,
+            "-m68020", "-l", "-o", obj, native)
+        dump = run(args.objdump, "-sr", obj)
+        if dump.count("RELOC32") != 3 or any(row not in dump for row in rows):
+            raise ValueError(dump)
+    run(args.assembler, "--amiga-mot", "--amiga-phxass=bad", "-o", obj,
+        native, expected=1)
+    print("Default and OPT ! native instruction selections passed")
     fp = d / "fp.s"
     fp.write_text(""" machine 68020
  fpu
