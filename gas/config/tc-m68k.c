@@ -2160,7 +2160,8 @@ amiga_select_encoding (const char *mnemonic)
     }
   if (the_ins.nrel)
     return;
-  if ((amiga_opt_size || amiga_opt_o) && (op & 0xf1ff) == 0x41f8
+  if ((amiga_opt_size || amiga_opt_o || amiga_opt_speed)
+      && (op & 0xf1ff) == 0x41f8
       && the_ins.numo == 2 && !the_ins.opcode[1])
     {
       the_ins.opcode[0] = 0x91c8 | (reg << 9) | reg;
@@ -3956,7 +3957,15 @@ m68k_ip (char *instring)
 	      if (!issword (nextword)
 		  || (isvar (&opP->disp)
 		      && ((opP->disp.size == SIZE_UNSPEC
-			   && flag_short_refs == 0
+			   && (flag_short_refs == 0
+#ifdef TE_AMIGA
+			       /* Even with short base offsets a local PC
+				  displacement can exceed a signed word.  */
+			       || (amiga_mot && opP->reg == PC
+				   && op (&opP->disp) == O_symbol
+				   && !the_ins.nfrag && s[1] != 'd')
+#endif
+			       )
 			   && cpu_of_arch (current_architecture) >= m68020
 			   && ! arch_coldfire_p (current_architecture))
 			  || opP->disp.size == SIZE_LONG)))
@@ -5904,6 +5913,7 @@ init_regtable (void)
 			/* GAS supplies the coprocessor ID implicitly.  */
 			|| (init_table[i].number >= COP0 && init_table[i].number <= COP7)
 			|| strcmp (init_table[i].name, "control") == 0
+			|| strcmp (init_table[i].name, "status") == 0
 			|| (init_table[i].number >= BAD0 && init_table[i].number <= BAD7)
 			|| strcmp (init_table[i].name, "cc") == 0
 			|| (init_table[i].number == MASK

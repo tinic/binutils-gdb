@@ -113,6 +113,13 @@ def tom_text(path):
 
 
 def cases(project, root, cpu):
+    if project == "ab3di":
+        yield "AB3DI.s", "68020", []
+        return
+    if project == "code198x":
+        for path in sorted(root.rglob("*.asm")):
+            yield path.relative_to(root).as_posix(), "68000", []
+        return
     if project in ("tom", "tom-flat"):
         for path in sorted(root.rglob("*")):
             if path.is_file() and path.suffix.lower() in (".s", ".asm"):
@@ -499,6 +506,8 @@ def probe(args, root, case):
     cwd = source.parent if args.project in ("ldos", "alpine", "t7d-examples", "t7d-demos") else root
     if args.project == "tom":
         cwd, includes = source.parent, [root, args.ndk]
+    if args.project == "code198x":
+        cwd, includes = source.parent, [source.parent]
     if args.project == "rcman":
         cwd = source.parent
         shared = root / "Random_Unfixed"
@@ -614,6 +623,8 @@ def probe(args, root, case):
                 cmd.append("--amiga-phx-branches")
             if args.project in ("alpine", "blockyskies"):
                 cmd.append("--amiga-esc")
+            if args.project == "code198x":
+                cmd.append("--amiga-kick1-hunks")
             if args.project == "jst":
                 cmd.extend(["--amiga-kick1-hunks", "--amiga-no-opt"])
             if args.project == "mixer":
@@ -625,7 +636,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-no-opt")
             if args.project in ("identify", "xsysinfo"):
                 cmd.extend(["--amiga-esc", "--amiga-small-code", "--amiga-opt-speed"])
-            elif (args.opt_speed or hippo or args.project in ("mediapoint", "rcman", "tom")
+            elif (args.opt_speed or hippo or args.project in ("mediapoint", "rcman", "tom", "code198x", "ab3di")
                   or args.project in ("blockyskies", "alpine", "haujobb", "symphonie", "resid", "fat95",
                                       "t7d", "t7d-examples", "t7d-demos")
                   or (args.project == "mixer" and cpu != "68010")):
@@ -725,6 +736,8 @@ def probe(args, root, case):
                 cmd.extend(["-esc", "-allmp"])
             elif args.project == "alpine":
                 cmd.append("-esc")
+            elif args.project == "code198x":
+                cmd.append("-kick1hunks")
             elif args.project in ("playsid", "resid"):
                 cmd.extend(["-kick1hunks", "-nosym"])
                 if args.project == "playsid":
@@ -741,7 +754,7 @@ def probe(args, root, case):
                 cmd.append("-opt-allbra")
             elif args.project in ("t7d-examples", "t7d-demos"):
                 cmd.append("-opt-speed")
-            elif args.project not in ("sample", "t7d", "mediapoint", "rcman", "tom"):
+            elif args.project not in ("sample", "t7d", "mediapoint", "rcman", "tom", "ab3di"):
                 cmd.append("-phxass")
             if args.project in ("adoom", "doomattack"):
                 cmd.extend(["-nosym", "-ldots"])
@@ -925,6 +938,8 @@ def main():
               "sample": ".", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
+              "code198x": "commodore-amiga",
+              "ab3di": ".",
               "kalms": "player/vendor/kalms-c2p",
               "coppi": "ASM/sources/amiga_game_prog_assembly",
               "coppi-extra": "ASM/sources/amiga_game_prog_assembly",
@@ -961,7 +976,8 @@ def main():
         p.error(f"{args.project} requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
-    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom", "tom-flat",
+    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+                            "tom-flat", "code198x", "ab3di",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
         p.error("--ndk is required for application probes")

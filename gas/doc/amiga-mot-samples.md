@@ -400,6 +400,30 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Alien Breed 3D I and Code198x
+
+Use [AB3DI](https://github.com/Agrigaatti/Alien-Breed-3D-I/tree/5f6d7b9da6a94e05e240fb4ede5b6d40c372ee0f)
+and the [Code198x Amiga tree](https://github.com/code198x/code-samples/tree/3e64d4a1f00ae3547dfcaafe11c09eb108c03094/commodore-amiga).
+Pass each repository root. On Windows enable core.longpaths when cloning Code198x.
+
+```sh
+python "$probe" ab3di "$AS" "$AB3DI" "$OUT/ab3di" --reference "$VASM"
+python "$probe" code198x "$AS" "$CODE198X" "$OUT/code198x" --reference "$VASM"
+```
+
+AB3DI.s is the main 68020 translation unit. All 12 sections, 965,564
+content bytes, exports and 7,817 relocations agree. Runtime testing
+requires external game data. The 68020 can use a full PC displacement
+for a distant label while keeping short address register displacements.
+
+Code198x uses Asm198x in vasm dialect in its recipes. Here compare
+68000 Hunk objects against vasm 2.0f with Kickstart 1.x relocations.
+Of 514 inputs outside snippets directories, 513 pass every check.
+Both tools reject the standalone ownership/requestsound.asm because
+USE_PRIORITY is undefined. Of 124 snippets, 98 assemble with both,
+six with GAS only and 20 with neither. All 98 match contents and 93
+match relocations as well. Keep these partial inputs in the totals.
+
 ### amiga_tom
 
 Use the [amiga_tom snapshot](https://github.com/matrevejo/amiga_tom/tree/54c7989d9c580e6cd87c42980cfc176455aa880e/SOURCES).

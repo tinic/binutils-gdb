@@ -67,6 +67,8 @@ native PhxAss rows, the Ambermoon 1.9 row and Planet Rocklobster (bundled vasm 1
 | UADE amigasrc with staged SDK | 186 | 163 | 165 | 163 |
 | Storm C output, seven reference copies normalized | 32 | 32 | 32 | 32 |
 | F/A-18 Interceptor original, HUNKEXE object | 1 | 1 | 1 | 1 |
+| Alien Breed 3D I main source | 1 | 1 | 1 | 1 |
+| Code198x Amiga assembly including snippets | 638 | 611 | 617 | 606 |
 | amiga_tom standalone object sources | 291 | 203 | 210 | 202 |
 | amiga_tom fixed-address images | 17 | 17 | 17 | 17 |
 | All Amiga Code standalone assembler sources | 232 | 167 | 175 | 166 |

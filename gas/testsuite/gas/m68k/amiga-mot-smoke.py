@@ -162,6 +162,13 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" STATUS      : nop\n clr.b STATUS\nthere : rts", [], ["4e714239 00000000 4e75"]),
+        (" lea target(pc),a1\n ds.b 32768\ntarget: rts", [], ["43fb0170 00008006"]),
+        (" lea 0,a2\n rts", ["--amiga-opt-speed"], ["95ca4e75"]),
+        # Macro expansion must restore the outer single-quote delimiter
+        # when the string straddles the scrubber's output boundary.
+        ('m macro\n dc.b "abc"\n endm\n m\n' + "\n" * (32768 - 50)
+         + " dc.b '" + " " * 40 + "' ;6", [], ["61626320 20202020"]),
         (" if1\n dc.w 1\n else\n dc.w 2\n endc\n if2\n dc.w 3\n else\n dc.w 4\n endc",
          [], ["00010004"]),
         (' incdir ""\nCop0: nop\n lea Cop0(pc),a2', [], ["4e7145fa fffc"]),

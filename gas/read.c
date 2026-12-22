@@ -1012,6 +1012,10 @@ amiga_export_equate (char *name, char delimiter, const char *rest)
 static void
 consume_label_colon (void)
 {
+#ifdef TE_AMIGA
+  if (amiga_mot && is_whitespace (*input_line_pointer))
+    ++input_line_pointer;
+#endif
   ++input_line_pointer;
 #ifdef TE_AMIGA
   if (amiga_mot && *input_line_pointer == ':')
@@ -1280,6 +1284,11 @@ read_a_source_file (const char *name)
 						    &zero_address_frag, 0);
 
 		      next_char = restore_line_pointer (nul_char);
+#ifdef TE_AMIGA
+		      if (amiga_mot && is_whitespace (next_char)
+			  && input_line_pointer[1] == ':')
+			next_char = ':';
+#endif
 		      if (next_char == ':')
 			consume_label_colon ();
 		    }
@@ -1311,6 +1320,11 @@ read_a_source_file (const char *name)
 	      nul_char = get_symbol_name (& s);	/* name's delimiter.  */
 	      next_char = (nul_char == '"' ? input_line_pointer[1] : nul_char);
 	      rest = input_line_pointer + (nul_char == '"' ? 2 : 1);
+#ifdef TE_AMIGA
+	      /* The scrubber has folded label-to-colon spacing to one byte.  */
+	      if (amiga_mot && is_whitespace (next_char) && *rest == ':')
+		next_char = ':';
+#endif
 
 	      /* NEXT_CHAR is character after symbol.
 		 The end of symbol in the input line is now '\0'.

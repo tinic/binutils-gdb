@@ -276,6 +276,9 @@ do_scrub_begin (int m68k_mri ATTRIBUTE_UNUSED)
 /* Saved state of the scrubber.  */
 static int state;
 static int old_state;
+/* The delimiter can change during a nested macro or include while
+   the outer input buffer ends in the middle of a string.  */
+static char quotechar;
 static const char *out_string;
 static char out_buf[20];
 static int add_newlines;
@@ -292,6 +295,7 @@ struct app_save
 {
   int          state;
   int          old_state;
+  char         quotechar;
   const char * out_string;
   char         out_buf[sizeof (out_buf)];
   int          add_newlines;
@@ -317,6 +321,7 @@ app_push (void)
   saved = XNEW (struct app_save);
   saved->state = state;
   saved->old_state = old_state;
+  saved->quotechar = quotechar;
   saved->out_string = out_string;
   memcpy (saved->out_buf, out_buf, sizeof (out_buf));
   saved->add_newlines = add_newlines;
@@ -356,6 +361,7 @@ app_pop (char *arg)
   /* There is no do_scrub_end ().  */
   state = saved->state;
   old_state = saved->old_state;
+  quotechar = saved->quotechar;
   out_string = saved->out_string;
   memcpy (out_buf, saved->out_buf, sizeof (out_buf));
   add_newlines = saved->add_newlines;
@@ -480,8 +486,6 @@ do_scrub_chars (size_t (*get) (char *, size_t), char *tostart, size_t tolen,
   char *fromend;
   size_t fromlen;
   int ch, ch2 = 0;
-  /* Character that started the string we're working on.  */
-  static char quotechar;
 
   /*State 0: beginning of normal line
 	  1: After first whitespace on line (flush more white)
