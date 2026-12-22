@@ -400,6 +400,27 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Darko's assembly examples
+
+Use [assembly-m68k](https://github.com/darkodraskovic/assembly-m68k/tree/54fdfaec00ca8c5fc13d8721ab9d53465e89c1b9)
+and a GNU linker built from this branch.
+
+```sh
+for mode in darko darko-kick1
+do
+    python "$probe" "$mode" "$AS" "$DARKO" "$OUT/$mode" --reference "$VASM" --project-ld "$LD"
+done
+```
+
+Each mode compares all 31 source programs and uses the shared headers
+under src/include. The release reference uses -nosym, the debug reference
+uses -kick1hunks. The probe compares Hunk objects and the corresponding
+executable load images. All 62 pairs matched, including 353,904 loaded
+payload bytes per mode. Fifteen release executables were identical as
+files. The other files differ in representation or symbol records.
+The loader comparison ignores HUNK_SYMBOL metadata. These checks do
+not compare debugger behavior or execute the programs.
+
 ### Hagen demo archive
 
 Use [Amiga-Demo-SourceCodes](https://github.com/hagen-gloetter/Amiga-Demo-SourceCodes/tree/35e0c357bbb3572d4fa362f04e582c75eea59c0d)

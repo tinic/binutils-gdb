@@ -227,6 +227,11 @@ def cases(project, root, cpu):
                         and (path.name.lower() in standalone) == (project == "vernon-flat")):
                     yield path.relative_to(root).as_posix(), target, []
         return
+    if project in ("darko", "darko-kick1"):
+        for path in sorted((root / "src").glob("[0-9]*/*")):
+            if path.is_file() and path.suffix.lower() in (".asm", ".s"):
+                yield path.relative_to(root).as_posix(), "68000", []
+        return
     if project == "boing":
         yield "src/boing.s", "68000", []
         return
@@ -635,6 +640,8 @@ def probe(args, root, case):
         cwd, includes = source.parent, [source.parent]
     if args.project == "boing":
         includes = [args.ndk]
+    if args.project in ("darko", "darko-kick1"):
+        cwd, includes = source.parent, [root / "src/include"]
     if args.project == "vernon":
         cwd = source.parent
         includes = [cwd, root / name.split("/")[0] / "Source", root / "A500/include",
@@ -765,7 +772,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-devpac")
                 if source.name.lower() in ("ccgame_start.s", "datastorm400.s"):
                     cmd.append("--amiga-org-stream")
-            if args.project == "code198x":
+            if args.project in ("code198x", "darko-kick1"):
                 cmd.append("--amiga-kick1-hunks")
             if args.project == "jst":
                 cmd.extend(["--amiga-kick1-hunks", "--amiga-no-opt"])
@@ -883,6 +890,8 @@ def probe(args, root, case):
                 cmd.append("-devpac")
             elif args.project == "boing":
                 cmd.append("-linedebug")
+            elif args.project in ("darko", "darko-kick1"):
+                cmd.append("-nosym" if args.project == "darko" else "-kick1hunks")
             elif args.project == "code198x":
                 cmd.append("-kick1hunks")
             elif args.project in ("playsid", "resid"):
@@ -1002,13 +1011,14 @@ def probe(args, root, case):
                 subprocess.run([args.project_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
                                timeout=15, check=True, stdout=log, stderr=subprocess.STDOUT)
             if target.read_bytes() != exe.read_bytes():
-                if name not in ("src/dd.s", "AMBERMOON.S", "Protracker.asm", "src/boing.s"):
+                if (args.project not in ("darko", "darko-kick1")
+                        and name not in ("src/dd.s", "AMBERMOON.S", "Protracker.asm", "src/boing.s")):
                     raise ValueError(f"{key} stripped executable differs")
                 compare = Path(__file__).with_name("amiga-mot-compare.py")
                 load = runpy.run_path(str(compare))["load_image"]
                 if load(target) != load(exe):
                     raise ValueError(f"{key} load image differs")
-                print(key, "load image matched with different relocation encoding")
+                print(key, "load image matched despite file encoding or symbol differences")
             else:
                 print(key, target.stat().st_size, "executable bytes matched")
     if args.project == "startup":
@@ -1125,7 +1135,7 @@ def main():
               "vernon": ".", "vernon-flat": ".",
               "code198x": "commodore-amiga",
               "ab3di": ".",
-              "boing": ".",
+              "boing": ".", "darko": ".", "darko-kick1": ".",
               "pt4-compat": ".",
               "lessons": "DISKS", "lessons-compat": "DISKS",
               "kalms": "player/vendor/kalms-c2p",
@@ -1165,7 +1175,7 @@ def main():
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
     if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom",
-                            "tom-flat", "vernon-flat", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
+                            "tom-flat", "vernon-flat", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
         p.error("--ndk is required for application probes")
@@ -1175,9 +1185,10 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat", "boing")
+        if (args.project not in ("resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+                                 "boing", "darko", "darko-kick1")
                 or not args.reference or args.volamos):
-            p.error("--project-ld requires resid, Ambermoon, pt4-compat, boing or fat95 with a vasm reference")
+            p.error("--project-ld requires resid, Ambermoon, pt4-compat, boing, darko, darko-kick1 or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
