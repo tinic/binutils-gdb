@@ -102,6 +102,12 @@ def check(args, d):
     dump = run(args.objdump, "-s", obj)
     if "00010002 00034649 4c4c1a00 00420000" not in dump or "0010 0043" not in dump:
         raise ValueError(dump)
+    (d / "short.i").write_text(" dc.w 123\n")
+    for eol in (b"\n", b"\r\n"):
+        macros.write_bytes(eol.join([b' include "short.i', b" dc.w 456", b""]))
+        run(args.assembler, "--amiga-mot", "-I", d, "-o", obj, macros)
+        if "007b01c8" not in run(args.objdump, "-s", obj):
+            raise ValueError("missing quote swallowed following statement")
     macros.write_text(" include <macros.i\n")
     run(args.assembler, "--amiga-mot", "-I", d, "-o", obj, macros, expected=1)
     print("Macro predicates, angle includes and quoted arithmetic passed")
@@ -154,6 +160,10 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" rsreset\nitem rs.l 2\nsize rs.w\n dc.w size,__RS", [], ["00080008"]),
+        (" rsset 3\nfoo rs.w cnt\nbar rs.l cnt2\nlast rs.b 0\n"
+         " dc.w foo,bar,last,__RS\n rsreset\ncnt equ 7\ncnt2 equ 10",
+         [], ["00030011 00390039"]),
         (" add.w #step,d1\n sub.l #step,d3\n addi.w #step,d4\n subi.l #step,d5\n"
          " or.w #0,d1\n ori.w #0,d1\nstep equ 6", [], ["5c415d83 5c445d85 4a414a41"]),
         (" add.w #step,d1\n sub.l #step,d3\nstep equ 9", [], ["d27c0009 96bc0000 0009"]),
@@ -905,6 +915,9 @@ limit
 """)
         run(args.assembler, "--amiga-mot", "-o", obj, features, expected=status)
     structure = d / "structure.s"
+    for count in ("missing", "label"):
+        structure.write_text(f" rsreset\nfield rs.w {count}\n rsreset\nlabel: nop\n")
+        run(args.assembler, "--amiga-mot", "-o", obj, structure, expected=1)
     structure.write_text(""" dc.w __RS
  rsreset
 field rs.w 3

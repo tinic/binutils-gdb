@@ -7485,13 +7485,24 @@ s_include (int arg ATTRIBUTE_UNUSED)
 	    ++input_line_pointer;
 	  if (*input_line_pointer != quote)
 	    {
-	      as_bad (_("unterminated quoted include filename"));
-	      ignore_rest_of_line ();
-	      return;
+#ifdef TE_AMIGA
+	      if (amiga_mot && quote == '"' && start != input_line_pointer)
+		as_warn (_("missing closing quote on include filename"));
+	      else
+#endif
+		{
+		  as_bad (_("unterminated quoted include filename"));
+		  ignore_rest_of_line ();
+		  return;
+		}
 	    }
 	  i = input_line_pointer - start;
+	  /* The scrubber preserves CR inside an unclosed string.  */
+	  if (*input_line_pointer != quote && i && start[i - 1] == '\r')
+	    --i;
 	  obstack_grow (&notes, start, i);
-	  ++input_line_pointer;
+	  if (*input_line_pointer == quote)
+	    ++input_line_pointer;
 	}
       else
 #endif

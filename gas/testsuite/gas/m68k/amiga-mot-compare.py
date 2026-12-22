@@ -18,6 +18,14 @@ def inspect(objdump, path):
     symbols = {}
     relocs = []
     contents = {}
+    occurrences = Counter()
+
+    def content_key(section):
+        # Hunk permits separate CODE and DATA sections with the same
+        # name. Preserve their dump order and validate each payload.
+        occurrences[section] += 1
+        return section if occurrences[section] == 1 else f"{section}\0{occurrences[section]}"
+
     part = None
     lines = dump.splitlines()
     for i, line in enumerate(lines):
@@ -30,7 +38,7 @@ def inspect(objdump, path):
             name = line.split("[", 1)[1].split("]", 1)[0]
         elif line.startswith("Contents of section "):
             part = "contents"
-            name = line[len("Contents of section "):-1]
+            name = content_key(line[len("Contents of section "):-1])
             contents[name] = bytearray()
         elif part == "headers" and re.match(r"^\s*\d+\s", line):
             _, section, size, _, _, _, align = line.split()
@@ -45,8 +53,9 @@ def inspect(objdump, path):
             contents[name].extend(bytes.fromhex(line.split(maxsplit=1)[1][:35]))
     if not sections:
         raise ValueError(f"No Hunk sections found in {path}")
+    occurrences.clear()
     for section, size, _, flags in sections:
-        if "CONTENTS" in flags and len(contents.get(section, b"")) != size:
+        if "CONTENTS" in flags and size and len(contents.get(content_key(section), b"")) != size:
             raise ValueError(f"Could not read {path} section {section}")
     return sections, symbols, relocs, contents
 

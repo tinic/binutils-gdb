@@ -308,6 +308,17 @@ def cases(project, root, cpu):
         for name in ("luett8l", "luett8d"):
             yield f"src/{name}.asm", "68000", []
         return
+    if project in ("coppi", "coppi-extra"):
+        for chapter in sorted(root.glob("chapter*")):
+            make = chapter / "Makefile"
+            listed = set()
+            if make.exists():
+                line = next(s for s in make.read_text().splitlines() if s.startswith("SRCS :="))
+                listed.update(line.split()[2:])
+            names = listed if project == "coppi" else {p.name for p in chapter.glob("*.s")} - listed
+            for name in sorted(names):
+                yield f"{chapter.name}/{name}", "68000", []
+        return
     for path in sorted(root.rglob("*")):
         if not path.is_file() or ".git" in path.parts:
             continue
@@ -459,6 +470,9 @@ def probe(args, root, case):
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
     cwd = source.parent if args.project in ("ldos", "alpine", "t7d-examples", "t7d-demos") else root
+    if args.project in ("coppi", "coppi-extra"):
+        cwd = source.parent
+        includes = [] if (cwd / "Makefile").exists() else [root / "include", root]
     if args.project == "ahi":
         cwd = source.parent
         includes = [cwd, *ahi_includes(args, root, source, folder)]
@@ -571,7 +585,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-kick1-hunks")
                 if cpu == "68010":
                     cmd.append("--amiga-no-opt")
-            if (args.project in ("parcade", "devpac")
+            if (args.project in ("parcade", "devpac", "coppi", "coppi-extra")
                     and not args.phx_opt and not args.opt_speed):
                 cmd.append("--amiga-no-opt")
             if args.project in ("identify", "xsysinfo"):
@@ -602,7 +616,9 @@ def probe(args, root, case):
             continue
         else:
             cmd = [args.reference, "-quiet", "-Fhunk"]
-            if kind == "devpac" or args.project == "parcade":
+            if args.project in ("coppi", "coppi-extra"):
+                cmd.extend(["-linedebug", "-devpac"])
+            elif kind == "devpac" or args.project == "parcade":
                 cmd.append("-devpac")
             elif args.project == "vamigats":
                 if not trace:
@@ -826,6 +842,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "storm": ".", "fa18": "original", "fa18-flat": "original",
+              "coppi": "ASM/sources/amiga_game_prog_assembly",
+              "coppi-extra": "ASM/sources/amiga_game_prog_assembly",
               "mediapoint": ".", "alkis": ".", "vamigats": ".", "ebooks": ".",
               "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
@@ -861,7 +879,7 @@ def main():
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
     if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
-                            "storm", "fa18", "fa18-flat", "ebooks") and not args.ndk:
+                            "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
         p.error("--ndk is required for application probes")
     args.extra_include = [p.resolve(strict=True) for p in args.extra_include]
     for key in ("assembler", "reference", "ndk", "locale", "volamos", "objdump", "objcopy"):

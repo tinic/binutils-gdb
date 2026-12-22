@@ -400,6 +400,28 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Amiga Assembly Game Programming
+
+The [f4goh snapshot](https://github.com/f4goh/amiga/tree/75fe3bd91642af1ccca8c5729bc94a3741cf0202/ASM/sources/amiga_game_prog_assembly)
+contains 23 chapter Makefiles. The coppi profile reads their SRCS lists
+and uses the chapter directories and 68000 -linedebug -devpac settings.
+The coppi-extra sweep picks up remaining .s files, including chapter20
+main.s and chapters without a Makefile. In the latter chapters it also
+searches the shared include and game programming directories.
+
+```sh
+for project in coppi coppi-extra; do
+  python "$probe" "$project" "$AS" "$F4GOH" "$OUT/$project" --reference "$VASM"
+done
+```
+
+All 188 listed and 145 additional objects match on six checks. These
+include forward RS.B counts, malformed double-quoted includes accepted
+with a warning, and two sections both named sounds. The comparator
+checks repeated section payloads in order. Its relocation check uses
+the names printed by objdump, which cannot distinguish targets with
+identical names. Debug records and executable behavior are untested.
+
 ### Amiga Assembly
 
 The [book snapshot](https://github.com/codeEbooks/Amiga_Assembly/tree/90acadede461a90c98150d8799a30189432d68b4)

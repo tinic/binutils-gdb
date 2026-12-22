@@ -1481,6 +1481,14 @@ operand (expressionS *expressionP, enum expr_mode mode)
 	  /* If we have an absolute symbol or a reg, then we know its
 	     value now.  */
 	  segment = S_GET_SEGMENT (symbolP);
+#ifdef TE_AMIGA
+	  /* A forward field size leaves the structure counter symbolic.
+	     Capture its current expression before another RS or RSRESET.  */
+	  if (amiga_mot && segment == expr_section
+	      && (!strcmp (name, "__RS") || !strcmp (name, "__SO")))
+	    expr_copy (expressionP, symbol_get_value_expression (symbolP));
+	  else
+#endif
 	  if (!expr_defer_p (mode)
 	      && segment == absolute_section
 	      && !S_FORCE_RELOC (symbolP, 0))

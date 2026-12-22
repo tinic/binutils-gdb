@@ -69,6 +69,13 @@ static bool amiga_tune_060;
 static symbolS *amiga_cpu_symbol;
 static bool amiga_explicit_fpu;
 static symbolS *amiga_rs_symbol;
+static struct amiga_count
+{
+  expressionS exp;
+  const char *file;
+  unsigned int line;
+  struct amiga_count *next;
+} *amiga_counts;
 static symbolS *amiga_so_symbol;
 static symbolS *amiga_fo_symbol;
 
@@ -201,7 +208,15 @@ amiga_mot_finish_sections (void)
     return;
   for (s = stdoutput->sections; s; s = s->next)
     amiga_order_relocs (s);
-  if (text_section->size)
+  while (amiga_counts)
+    {
+      struct amiga_count *count = amiga_counts;
+      if (!resolve_expression (&count->exp) || count->exp.X_op != O_constant)
+	as_bad_where (count->file, count->line, _("RS count must be absolute"));
+      amiga_counts = count->next;
+      free (count);
+    }
+  if (!amiga_unused_section (text_section))
     {
       /* Preserve the GNU section anchor during assembly.  Only rename
 	 implicit code when no explicit SECTION chose its name.  */
@@ -8117,11 +8132,37 @@ s_fopt (int ignore ATTRIBUTE_UNUSED)
 }
 
 #ifdef TE_AMIGA
+/* Preserve a snapshot of each field's offset, independent of subsequent
+   RSRESET directives and changes to the public __RS symbol.  */
+static void
+amiga_set_offset (symbolS *sym, symbolS *pending, valueT offset)
+{
+  if (!sym)
+    return;
+  symbol_set_frag (sym, &zero_address_frag);
+  if (pending)
+    {
+      expressionS exp = { .X_op = O_symbol, .X_add_symbol = pending,
+			  .X_add_number = offset };
+      S_SET_SEGMENT (sym, expr_section);
+      symbol_set_value_expression (sym, &exp);
+    }
+  else
+    {
+      S_SET_SEGMENT (sym, absolute_section);
+      S_SET_VALUE (sym, offset);
+    }
+}
+
 /* RS and FO move a structure counter without emitting any bytes.  */
 static void
 amiga_offset (int width, bool frame)
 {
   static valueT counters[2];
+  static symbolS *rs_pending;
+  if (!frame && width <= 0)
+    rs_pending = NULL;
+  symbolS *pending = frame ? NULL : rs_pending;
   valueT offset = counters[frame];
   symbolS *counter = frame ? amiga_fo_symbol : amiga_rs_symbol;
   char stopc, *stop = NULL;
@@ -8135,31 +8176,68 @@ amiga_offset (int width, bool frame)
   else
     {
       /* FO pre-decrements the frame offset, RS post-increments.  */
-      valueT size = (valueT) get_absolute_expression () * width;
+      valueT size = 0;
+      symbolS *term = NULL;
+      expressionS count;
+      expression_and_evaluate (&count);
+      if (count.X_op == O_constant)
+	size = (valueT) count.X_add_number * width;
+      else if (!frame && count.X_op == O_symbol)
+	{
+	  struct amiga_count *check = XNEW (struct amiga_count);
+	  check->exp = count;
+	  check->file = as_where (&check->line);
+	  check->next = amiga_counts;
+	  amiga_counts = check;
+	  term = make_expr_symbol (&count);
+	  if (width > 1)
+	    {
+	      expressionS mul = { .X_op = O_multiply, .X_add_symbol = term,
+				  .X_op_symbol = expr_build_uconstant (width) };
+	      term = make_expr_symbol (&mul);
+	    }
+	}
+      else if (count.X_op != O_absent)
+	as_bad (_("bad or irreducible absolute expression"));
       if (amiga_auto_align && width > 1)
 	{
 	  /* FO steps to the preceding even boundary before allocating.  */
 	  if (frame)
 	    offset -= 2 - (offset & 1);
+	  else if (pending)
+	    {
+	      expressionS sum = { .X_op = O_symbol, .X_add_symbol = pending,
+				  .X_add_number = offset + 1 };
+	      expressionS align = { .X_op = O_bit_and,
+				    .X_add_symbol = make_expr_symbol (&sum),
+				    .X_op_symbol = expr_build_uconstant (-2) };
+	      pending = make_expr_symbol (&align);
+	      offset = 0;
+	    }
 	  else
 	    offset += offset & 1;
 	}
       if (frame)
 	offset -= size;
-      if (line_label != NULL)
+      amiga_set_offset (line_label, pending, offset);
+      if (term && pending)
 	{
-	  S_SET_SEGMENT (line_label, absolute_section);
-	  S_SET_VALUE (line_label, offset);
-	  symbol_set_frag (line_label, &zero_address_frag);
+	  expressionS sum = { .X_op = O_add, .X_add_symbol = pending,
+			      .X_op_symbol = term };
+	  pending = make_expr_symbol (&sum);
 	}
+      else if (term)
+	pending = term;
       if (!frame)
 	offset += size;
     }
   counters[frame] = offset;
-  if (counter)
-    S_SET_VALUE (counter, offset);
-  if (!frame && amiga_so_symbol)
-    S_SET_VALUE (amiga_so_symbol, offset);
+  amiga_set_offset (counter, pending, offset);
+  if (!frame)
+    {
+      rs_pending = pending;
+      amiga_set_offset (amiga_so_symbol, pending, offset);
+    }
   if (width)
     {
       demand_empty_rest_of_line ();
