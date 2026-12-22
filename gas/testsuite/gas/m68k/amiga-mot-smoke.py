@@ -279,6 +279,11 @@ limit
         ("stride equ (2 * 4)\n rept 2\n dc.w ((stride << 2) + 2) ; shift\n"
          " dc.w 3 ; second\n endr\n rts", ["--amiga-spaces"],
          ["00220003 00220003 4e754e71"]),
+        (" shs.b 6(a2)\n slo.b d0\n shs d1\n slo d2\n dbhs d0,*\n dblo d1,*",
+         [], ["54ea0006 55c054c1 55c254c8 fffe55c9", "fffe4e71"]),
+        (" traphs\n traplo\n traphs.w #3\n traplo.l #4\n dblo.w d0,*",
+         [], ["54fc55fc 54fa0003 55fb0000 000455c8", "fffe4e71"]),
+        (" move.b 7(a1),d0,\n add.w d1,d2,\n clr.l d3,", [], ["10290007 d4417600"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"
@@ -627,6 +632,10 @@ again$: movem.l list$,-(sp)
  opt o4+
  move.l #3,d6""", ["--amiga-opt-speed"],
          ["223c0000 0001243c 00020000 263c0000", "008e4284 52807400 7a057c03"]),
+        (" near\n pea slot\n move.l slot(a4),d1\n far\n pea slot\n"
+         " section __MERGED,bss\nslot: ds.l 1",
+         [], ["486c0000 222c0000 48790000 00004e71", "00000002 DREL16",
+              "00000006 DREL16", "0000000a RELOC32"]),
         (" opt o-\n near a3\n pea slot\n move.l #1,d0\n far\n opt o+\n"
          " move.l #1,d0\n section __MERGED,bss\nslot: ds.l 1",
          [], ["48790000 0000203c 00000001 70014e71", "00000002 RELOC32"]),
@@ -1833,6 +1842,7 @@ other:
                 " machine 68020\n perm #1,d0,d1",
                 " machine 68080\n movs.l (a1),d1",
                 "base: dw target-base\n ds.b 65534\ntarget: rts",
+                " move.b 7(a1),", " add.w ,d2", " move.l d0,d1,,",
                 " MACRO<test\n ENDM", " section sprites,bss,unknown"):
         invalid = d / "invalid.s"
         invalid.write_text(bad + "\n")

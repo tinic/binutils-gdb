@@ -2652,6 +2652,16 @@ m68k_ip (char *instring)
     }
 
 #ifdef TE_AMIGA
+  /* PhxAss and vasm accept one trailing separator.  Leave operand
+     count and empty interior operands to the normal matcher.  */
+  if (amiga_mot)
+    {
+      char *end = p + strlen (p);
+      while (end > p && is_whitespace (end[-1]))
+	--end;
+      if (end - p > 1 && end[-1] == ',')
+	end[-1] = '\0';
+    }
   the_ins.movem_operand = amiga_mot && !strncasecmp (instring, "movem", 5);
   the_ins.function_code_operand = (amiga_mot
 				   && (!strncasecmp (instring, "movec", 5)
@@ -6988,10 +6998,20 @@ md_begin (void)
 	symbol_table_insert (symbol_new ("CARG", absolute_section,
 					&zero_address_frag, 1));
       S_SET_VOLATILE (symbol_find ("CARG"));
-      str_hash_insert (op_hash, "shs", str_hash_find (op_hash, "scc"), 1);
-      str_hash_insert (op_hash, "slo", str_hash_find (op_hash, "scs"), 1);
-      str_hash_insert (op_hash, "bhs", str_hash_find (op_hash, "bcc"), 1);
-      str_hash_insert (op_hash, "blo", str_hash_find (op_hash, "bcs"), 1);
+      /* Motorola unsigned condition names, including explicit sizes.  */
+      static const struct m68k_opcode_alias conditions[] =
+	{
+	  { "bhs", "bcc" }, { "blo", "bcs" },
+	  { "shs", "scc" }, { "slo", "scs" },
+	  { "shsb", "scc" }, { "slob", "scs" },
+	  { "dblo", "dbcs" }, { "dblow", "dbcs" },
+	  { "traphs", "trapcc" }, { "traplo", "trapcs" },
+	  { "traphsw", "trapccw" }, { "traplow", "trapcsw" },
+	  { "traphsl", "trapccl" }, { "traplol", "trapcsl" }
+	};
+      for (i = 0; i < (int) ARRAY_SIZE (conditions); i++)
+	str_hash_insert (op_hash, conditions[i].alias,
+			 str_hash_find (op_hash, conditions[i].primary), 1);
     }
 #endif
 
@@ -9428,6 +9448,8 @@ amiga_near (int enable)
 {
   if (!enable)
     amiga_near_reg = 0;
+  else if (is_end_of_stmt (*input_line_pointer))
+    amiga_near_reg = ADDR4;
   else if (TOLOWER (input_line_pointer[0]) == 'a'
 	   && input_line_pointer[1] >= '0' && input_line_pointer[1] <= '7')
     {
