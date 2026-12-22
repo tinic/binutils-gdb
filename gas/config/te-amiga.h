@@ -5,27 +5,32 @@
 #define TE_AMIGA 1
 /* Preserve the small data register across forward references and FAR.  */
 struct symbol;
-union amiga_frag_data
+struct amiga_frag_data
 {
-  bool phx_cnop;
-  struct
-  {
-    unsigned char near_reg;
-    bool relax_branches;
-    bool from_jump;
-  } absolute;
-  struct
-  {
-    struct symbol *subtract;
-    struct symbol *word_immediate;
-    unsigned short extension;
-    bool baserel;
-    bool source;
-    bool no_swap;
-    bool no_lea;
-  } displacement;
+  struct frag *origin;
+  union
+    {
+      bool phx_cnop;
+      struct
+      {
+	unsigned char near_reg;
+	bool relax_branches;
+	bool from_jump;
+      } absolute;
+      struct
+      {
+	struct symbol *subtract;
+	struct symbol *word_immediate;
+	unsigned short extension;
+	bool baserel;
+	bool source;
+	bool no_swap;
+	bool no_lea;
+      } displacement;
+    };
 };
-#define TC_FRAG_TYPE union amiga_frag_data
+#define TC_FRAG_TYPE struct amiga_frag_data
+extern bool amiga_org_stream;
 #define SUB_SEGMENT_ALIGN(SEG, CHAIN)				\
   (amiga_mot && !(CHAIN)->frch_next && subseg_text_p (SEG)	\
    && !do_not_pad_sections_to_alignment ? 2 : 0)

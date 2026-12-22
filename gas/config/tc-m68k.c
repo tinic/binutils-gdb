@@ -61,6 +61,7 @@ bool amiga_spaces;
 bool amiga_phx_opt, amiga_native_phx;
 static bool amiga_phx_default, amiga_phx_nrqbpsmd;
 bool amiga_esc, amiga_auto_align, amiga_org;
+bool amiga_org_stream;
 static bool amiga_small_code;
 bool amiga_opt_speed, amiga_case_macros;
 static bool amiga_index_explicit;
@@ -6124,6 +6125,8 @@ md_begin (void)
     as_fatal (_("Amiga optimization options require --amiga-mot"));
   if (amiga_org && !amiga_mot)
     as_fatal (_("--amiga-org requires --amiga-mot"));
+  if (amiga_org_stream && (!amiga_no_opt || amiga_org))
+    as_fatal (_("--amiga-org-stream requires --amiga-no-opt and conflicts with --amiga-org"));
   if (amiga_auto_align && !amiga_mot)
     as_fatal (_("--amiga-align requires --amiga-mot"));
   if (amiga_esc && !amiga_mot)
@@ -6546,6 +6549,20 @@ md_apply_fix (fixS *fixP, valueT *valP, segT seg ATTRIBUTE_UNUSED)
   val = SEXT (val);
 
 #ifdef TE_AMIGA
+  if (amiga_org_stream && fixP->fx_frag->tc_frag_data.origin)
+    {
+      /* write.c inserts an absolute placeholder for a resolved PC
+	 displacement.  A flat block has no linker to process it.  */
+      if (fixP->fx_pcrel && fixP->fx_addsy
+	  && S_GET_SEGMENT (fixP->fx_addsy) == absolute_section)
+	{
+	  fixP->fx_addsy = NULL;
+	  fixP->fx_done = 1;
+	}
+      if (fixP->fx_addsy || fixP->fx_subsy)
+	as_bad_where (fixP->fx_file, fixP->fx_line,
+		      _("unresolved reference in ORG stream"));
+    }
   /* A branch to the following instruction has no byte encoding.
      BSR must still push the return address.  */
   if (amiga_mot && val == 0 && fixP->fx_size == 1
@@ -10422,6 +10439,8 @@ const struct option md_longopts[] = {
   {"amiga-vasm-19", no_argument, NULL, OPTION_AMIGA_VASM_19},
 #define OPTION_AMIGA_ORG (OPTION_MD_BASE + 26)
   {"amiga-org", no_argument, NULL, OPTION_AMIGA_ORG},
+#define OPTION_AMIGA_ORG_STREAM (OPTION_MD_BASE + 28)
+  {"amiga-org-stream", no_argument, NULL, OPTION_AMIGA_ORG_STREAM},
 #define OPTION_AMIGA_ALIGN (OPTION_MD_BASE + 25)
   {"amiga-align", no_argument, NULL, OPTION_AMIGA_ALIGN},
 #define OPTION_AMIGA_ESC (OPTION_MD_BASE + 13)
@@ -10494,6 +10513,9 @@ md_parse_option (int c, const char *arg)
       break;
     case OPTION_AMIGA_ORG:
       amiga_org = true;
+      break;
+    case OPTION_AMIGA_ORG_STREAM:
+      amiga_org_stream = true;
       break;
     case OPTION_AMIGA_ALIGN:
       amiga_auto_align = true;
@@ -10709,6 +10731,7 @@ md_show_usage (FILE *stream)
   fprintf (stream, _("--amiga-opt-speed\tbuild even constants with MOVEQ and ADD (changes flags)\n"));
   fprintf (stream, _("--amiga-vasm-19\tallow individual OPT switches after --amiga-no-opt\n"));
   fprintf (stream, _("--amiga-org\t\tplace fixed ORG blocks in a zero-based code hunk\n"));
+  fprintf (stream, _("--amiga-org-stream\tappend ORG 0 blocks in source order\n"));
   fprintf (stream, _("--amiga-align\t\talign multi-byte data directives to even addresses\n"));
   fprintf (stream, _("--amiga-esc\t\tinterpret escapes in DC.B strings\n"));
   fprintf (stream, _("--amiga-spaces\t\tallow spaces in instruction operands\n"));
@@ -10903,6 +10926,9 @@ md_pcrel_from_m68k (fixS *fixP, segT current_section)
   /* Amiga Hunk adjusts to current address. */
   if (stdoutput->xvec == &amiga_vec)
     {
+      if (amiga_org_stream && fixP->fx_frag->tc_frag_data.origin)
+	return fixP->fx_where + fixP->fx_frag->fr_address
+	  - fixP->fx_frag->tc_frag_data.origin->fr_address - adjust;
       /* For an explicit difference, gas/write.c first adds the PC
 	 base with the subtrahend present and then subtracts it after
 	 clearing fx_subsy.  Include the field offset in the first step

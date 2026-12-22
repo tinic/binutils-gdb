@@ -711,20 +711,26 @@ def probe(args, root, case):
 
 
 def flat_binary(args, cwd, name, cpu, gas_flags, ref_flags):
-    marker = args.out / "end.s"
-    marker.write_text(" xdef __amiga_flat_end\n__amiga_flat_end:\n")
+    stream = "--amiga-org-stream" in gas_flags
+    markers = []
+    if not stream:
+        marker = args.out / "end.s"
+        marker.write_text(" xdef __amiga_flat_end\n__amiga_flat_end:\n")
+        markers.append(marker)
     base = args.out / Path(name).stem
     obj, raw, ref = (base.with_suffix(ext) for ext in (".o", ".raw", ".ref"))
     subprocess.run([args.assembler, "--amiga-mot", *gas_flags,
-                    "-m" + cpu, "-l", "-o", obj, name, marker],
+                    "-m" + cpu, "-l", "-o", obj, name, *markers],
                    cwd=cwd, check=True, timeout=30)
     listing = subprocess.check_output([args.objdump, "-tr", obj],
                                       text=True, timeout=30)
-    end = re.search(r"^([0-9a-fA-F]+)\s+g\s+CODE\s+.* __amiga_flat_end$",
-                    listing, re.MULTILINE)
+    symbol = r"bin\s+.* __amiga_org_end" if stream else r"CODE\s+.* __amiga_flat_end"
+    end = re.search(r"^([0-9a-fA-F]+)\s+g\s+" + symbol + "$", listing, re.MULTILINE)
     # At origin zero the only supported fixups are absolute references
     # to the same code section. Their addends are already in the bytes.
     relocations = listing.split("RELOCATION RECORDS")[1:]
+    if stream and relocations:
+        raise ValueError(f"{name} has unresolved stream relocations")
     if not end or any(not re.fullmatch(r"FOR \[CODE\]:\s+OFFSET\s+TYPE\s+VALUE"
                                         r"(?:\s+[0-9a-fA-F]+\s+RELOC32\s+CODE)*",
                                         block.strip()) for block in relocations):
@@ -765,7 +771,7 @@ def stage_haujobb(args, root):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
-              "sample": ".", "storm": ".", "fa18": "original",
+              "sample": ".", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
               "uade": "amigasrc", "ambermoon": "AmbermoonSource/src", "ambermoon-19": "AmbermoonSource/src",
@@ -800,7 +806,7 @@ def main():
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
     if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
-                            "storm", "fa18") and not args.ndk:
+                            "storm", "fa18", "fa18-flat") and not args.ndk:
         p.error("--ndk is required for application probes")
     args.extra_include = [p.resolve(strict=True) for p in args.extra_include]
     for key in ("assembler", "reference", "ndk", "locale", "volamos", "objdump", "objcopy"):
@@ -870,6 +876,12 @@ def main():
             if not dst.is_symlink() and dst.read_bytes() == target.encode("ascii"):
                 shutil.copyfile(dst.parent / target, dst)
         root = stage
+    if args.project == "fa18-flat":
+        if not (args.objdump and args.objcopy):
+            p.error("fa18-flat requires --objdump and --objcopy")
+        flat_binary(args, root, "f18_main.s", "68000",
+                    ["--amiga-no-opt", "--amiga-org-stream"], ["-no-opt"])
+        return 0
     if args.project == "rocklobster-flat":
         if not (args.objdump and args.objcopy):
             p.error("rocklobster-flat requires --objdump and --objcopy")

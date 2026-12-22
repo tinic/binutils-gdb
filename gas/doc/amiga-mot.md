@@ -23,6 +23,15 @@ of numeric addresses assume the fixed layout. The runner only extracts
 a single CODE hunk with no external dependencies. Ordinary MRI syntax
 and the separate BSS reservation convention retain their defaults.
 
+For a file that explicitly starts each payload at zero within one named
+code section, use --amiga-mot --amiga-no-opt --amiga-org-stream. Each
+ORG 0 resets label values, alignment and PC displacements. Bytes remain
+in source order. Extract the section up to __amiga_org_end to exclude
+final Hunk padding. This mode is limited to self-contained zero-based
+blocks. It rejects nonzero origins and unresolved references in a block.
+The [F/A-18 flat check](amiga-mot-samples.md#fa-18-interceptor) matched
+all 331,232 bytes of the original executable.
+
 ## Current differential results
 
 The counts below supersede the earlier development notes. Each match

@@ -2749,7 +2749,12 @@ relax_segment (struct frag *segment_frag_root, segT segment, int pass)
 	case rs_align_code:
 	case rs_align_test:
 	  {
-	    addressT offset = relax_align (address, (int) fragP->fr_offset);
+	    addressT pc = address;
+#ifdef TE_AMIGA
+	    if (amiga_org_stream && fragP->tc_frag_data.origin)
+	      pc -= fragP->tc_frag_data.origin->fr_address;
+#endif
+	    addressT offset = relax_align (pc, (int) fragP->fr_offset);
 
 	    if (fragP->fr_subtype != 0 && offset > fragP->fr_subtype)
 	      offset = 0;
@@ -2978,6 +2983,17 @@ relax_segment (struct frag *segment_frag_root, segT segment, int pass)
 					(int) offset);
 		  newoff = relax_align (address + fragP->fr_fix,
 					(int) offset);
+#ifdef TE_AMIGA
+		  if (amiga_org_stream && fragP->tc_frag_data.origin)
+		    {
+		      /* Earlier blocks may have moved the origin already.
+			 Read the previous gap from the next unvisited frag.  */
+		      oldoff = fragP->fr_next->fr_address - was_address - fragP->fr_fix;
+		      newoff = relax_align (address + fragP->fr_fix
+					    - fragP->tc_frag_data.origin->fr_address,
+					    (int) offset);
+		    }
+#endif
 
 		  if (fragP->fr_subtype != 0)
 		    {

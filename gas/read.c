@@ -3309,6 +3309,7 @@ static symbolS *amiga_equ_regs[32];
    Subsections sort the blocks before relaxation, including data declared
    ahead of lower-addressed code.  Keep Hunk tail padding out of the span.  */
 static segT amiga_org_code;
+static fragS *amiga_stream_first;
 static subsegT amiga_org_min, amiga_org_max;
 
 bool
@@ -3333,6 +3334,23 @@ amiga_mot_finish (void)
     }
   if (amiga_org_code)
     {
+      if (amiga_org_stream)
+	{
+	  fragS *base = amiga_stream_first;
+	  for (fragS *f = base; f; f = f->fr_next)
+	    {
+	      if (f->tc_frag_data.origin)
+		base = f;
+	      f->tc_frag_data.origin = base;
+	    }
+	  /* Keep the physical byte count independent of final Hunk padding.  */
+	  subseg_set (amiga_org_code, 0);
+	  frag_wane (frag_now);
+	  frag_new (0);
+	  symbolS *limit = colon ("__amiga_org_end");
+	  S_SET_EXTERNAL (limit);
+	  return;
+	}
       symbolS *start = symbol_find_or_make ("__amiga_org_start");
       if (S_IS_DEFINED (start))
 	as_bad (_("reserved origin symbol already defined"));
@@ -3373,7 +3391,7 @@ s_org (int ignore ATTRIBUTE_UNUSED)
       amiga_org_bss = bss;
       return;
     }
-  if (amiga_org && (bfd_section_flags (now_seg) & SEC_CODE))
+  if ((amiga_org || amiga_org_stream) && (bfd_section_flags (now_seg) & SEC_CODE))
     {
       char stopc;
       char *stop = mri_comment_field (&stopc);
@@ -3387,6 +3405,19 @@ s_org (int ignore ATTRIBUTE_UNUSED)
 	as_bad (_("fixed origins require one code section starting with ORG"));
       else
 	{
+	  if (amiga_org_stream)
+	    {
+	      if (addr)
+		as_bad (_("stream blocks require ORG 0"));
+	      amiga_org_code = now_seg;
+	      /* A zero-width alignment prevents folding a difference
+		 across independent origins as a physical byte count.  */
+	      frag_align (0, 0, 0);
+	      frag_now->tc_frag_data.origin = frag_now;
+	      if (!amiga_stream_first)
+		amiga_stream_first = frag_now;
+	      return;
+	    }
 	  if (!amiga_org_code || addr < amiga_org_min)
 	    amiga_org_min = addr;
 	  if (addr > amiga_org_max)

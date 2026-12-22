@@ -1260,6 +1260,26 @@ second ds.w 2
         fixed.write_text(bad + "\n")
         run(*org_args, expected=1)
     print("Fixed origins, ordering, PC displacements and overlap diagnostics passed")
+    stream = [args.assembler, "--amiga-mot", "--amiga-no-opt", "--amiga-org-stream",
+              "-m68000", "-l", "-o", obj, fixed]
+    fixed.write_text(" section bin,code\n org 0\n dc.l last/4,foo,bar\n org 0\n"
+                     "foo: bra.s bar\n nop\nbar: lea foo(pc),a2\nlast:\n"
+                     " org 0\n dc.l last,foo,bar\n")
+    run(*stream)
+    dump = run(args.objdump, "-srt", obj)
+    assert "00000002 00000000 00000004 60024e71" in dump, dump
+    assert "45fafffa 00000008 00000000 00000004" in dump, dump
+    assert "RELOCATION RECORDS" not in dump, dump
+    fixed.write_text(" section bin,code\n org 0\n dc.b 1\n org 0\nstart: dc.b 2\n"
+                     " even\nthing: dc.l start,thing\n org 0\nother: dc.w other-start,thing-other\n")
+    run(*stream)
+    dump = run(args.objdump, "-srt", obj)
+    assert "01020000 00000000 00000200 000002" in dump, dump
+    assert re.search(r"^0000000f\s+g\s+bin.* __amiga_org_end$", dump, re.M), dump
+    for bad in (" org 1", " org 0\n dc.l missing", " nop\n org 0"):
+        fixed.write_text(bad + "\n")
+        run(*stream, expected=1)
+    print("Sequential ORG 0 blocks and block-local offsets passed")
     quotes = d / "quotes.s"
     quotes.write_text("""\
  section .text,code

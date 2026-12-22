@@ -424,12 +424,22 @@ those bytes does not validate the resulting message.
 The [original build](https://github.com/MarkyTurtle/FA18-Interceptor---Amiga/tree/c23bc5d3ac1f10981406406fc68af56c515c6b5b/original)
 provides separate section-based and flat assembly paths. Select HUNKEXE
 with optimization disabled and compare relocatable Hunk objects before
-linking. All 185 sections and 8,441 relocation records match. This check
-does not cover the repeated ORG 0 directives of the flat build.
+linking. All 185 sections and 8,441 relocation records match.
+Run fa18-flat separately for the original executable. This path uses
+the source's own header, relocation and symbol tables, with repeated
+ORG 0 directives inside the bin section. Both tools read the original
+assembly files.
 
 ```sh
 python "$probe" fa18 "$AS" "$FA18" "$OUT/fa18" --reference "$VASM"
+python "$probe" fa18-flat "$AS" "$FA18" "$OUT/fa18-flat" --reference "$VASM" \
+  --objdump "$OBJDUMP" --objcopy "$OBJCOPY"
 ```
+
+The runner rejects residual relocations and checks the extracted 331,232
+bytes against vasm 2.0f -Fbin. The resulting SHA-1 matches the project's
+published file identifier `0f64b302d22f4d1df1872d2f817a507d193c3ee8`.
+This checks assembly only. No gameplay or hardware test was run.
 
 ### UADE
 

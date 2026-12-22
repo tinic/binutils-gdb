@@ -1277,6 +1277,13 @@ resolve_symbol_value (symbolS *symp)
 
       if (finalize_syms)
 	{
+#ifdef TE_AMIGA
+	  if (amiga_org_stream && locsym->frag->tc_frag_data.origin)
+	    {
+	      final_val -= locsym->frag->tc_frag_data.origin->fr_address;
+	      locsym->section = absolute_section;
+	    }
+#endif
 	  locsym->value = final_val;
 	  locsym->flags.resolved = 1;
 	}
@@ -1438,6 +1445,13 @@ resolve_symbol_value (symbolS *symp)
 	    final_val += symp->frag->fr_address;
 	  else
 	    final_val += symp->frag->fr_address / OCTETS_PER_BYTE;
+#ifdef TE_AMIGA
+	  if (amiga_org_stream && finalize_syms && symp->frag->tc_frag_data.origin)
+	    {
+	      final_val -= symp->frag->tc_frag_data.origin->fr_address;
+	      final_seg = absolute_section;
+	    }
+#endif
 	  if (final_seg == expr_section)
 	    final_seg = absolute_section;
 	  /* Fall through.  */
