@@ -284,6 +284,9 @@ limit
         (" traphs\n traplo\n traphs.w #3\n traplo.l #4\n dblo.w d0,*",
          [], ["54fc55fc 54fa0003 55fb0000 000455c8", "fffe4e71"]),
         (" move.b 7(a1),d0,\n add.w d1,d2,\n clr.l d3,", [], ["10290007 d4417600"]),
+        (" bra.s 001$\n1$ nop\n01$ nop\n001$: bra.s 01$\n bra.s 1$\n"
+         " bra.s 09$\n nop\n09$ rts\nLoop: bra.s 01$\n nop\n01$ rts",
+         [], ["60044e71 4e7160fc 60f86002 4e714e75", "60024e71 4e754e71"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"

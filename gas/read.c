@@ -1618,6 +1618,19 @@ read_a_source_file (const char *name)
 
 	      HANDLE_CONDITIONAL_ASSEMBLY (1);
 
+#ifdef TE_AMIGA
+	      if (amiga_mot && next_char == '0')
+		{
+		  char *label = amiga_padded_label (1);
+		  if (label)
+		    {
+		      if (*input_line_pointer == ':')
+			++input_line_pointer;
+		      colon (label);
+		      continue;
+		    }
+		}
+#endif
 	      temp = next_char - '0';
 
 	      /* Read the whole number.  */

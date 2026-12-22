@@ -104,6 +104,7 @@ extern bool amiga_keep_word_branch (struct frag *, offsetT);
    && (F)->fr_opcode[0] != 0x61 && (F)->tc_frag_data.absolute.relax_branches)
 extern char *amiga_label_prefix (const char *);
 extern char *amiga_scope_label (char *, int);
+extern char *amiga_padded_label (int);
 extern symbolS *amiga_equr_alias (symbolS *, bool);
 extern void amiga_incdir (int);
 extern bool amiga_inciff (FILE *, long, bool);

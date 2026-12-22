@@ -847,6 +847,14 @@ operand (expressionS *expressionP, enum expr_mode mode)
 #endif
 
     case '0':
+#ifdef TE_AMIGA
+      if (amiga_mot && (name = amiga_padded_label (0)) != NULL)
+	{
+	  expressionP->X_op = O_symbol;
+	  expressionP->X_add_symbol = symbol_find_or_make (name);
+	  break;
+	}
+#endif
       /* Non-decimal radix.  */
 
       if (NUMBERS_WITH_SUFFIX || flag_m68k_mri)

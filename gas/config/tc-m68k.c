@@ -427,6 +427,29 @@ amiga_inline (int end)
   ignore_rest_of_line ();
 }
 
+/* Called just after the first zero.  Motorola 01$ and 1$ are distinct,
+   so keep the spelling of padded labels instead of converting to int.  */
+char *
+amiga_padded_label (int definition)
+{
+  char *p = input_line_pointer;
+  if (!ISDIGIT (*p))
+    return NULL;
+  while (ISDIGIT (*p))
+    ++p;
+  if (*p != '$' || (definition && p[1] != ':' && !is_whitespace (p[1])
+		     && !is_end_of_stmt (p[1])))
+    return NULL;
+
+  char *start = input_line_pointer - 1;
+  input_line_pointer = p + 1;
+  char saved = p[1];
+  p[1] = 0;
+  char *label = notes_concat (amiga_scope, start, NULL);
+  p[1] = saved;
+  return label;
+}
+
 /* Leading dots and trailing dollars share the current global scope.  */
 char *
 amiga_scope_label (char *name, int definition)
