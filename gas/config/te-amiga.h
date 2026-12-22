@@ -76,7 +76,7 @@ extern bool amiga_no_operand_opcode (const char *);
 #define TC_EQUAL_IN_INSN(C, S) \
   (amiga_mot && is_whitespace (C) && amiga_no_operand_opcode (S))
 extern bool amiga_devpac_fp_operand (void);
-extern bool amiga_phx_opt, amiga_native_phx;
+extern bool amiga_phx_opt, amiga_native_phx, amiga_genam;
 extern bool amiga_esc, amiga_auto_align, amiga_org;
 extern bool amiga_fixed_origin (void);
 extern bool amiga_origin_section (segT);

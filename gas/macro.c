@@ -1035,6 +1035,10 @@ macro_expand_body (sb *in, sb *out, formal_entry *formals,
 		    }
 		}
 #ifdef TE_AMIGA
+	      /* A missing size qualifier defaults to word.  GenAm and
+		 native PhxAss use an upper-case default.  */
+	      if (amiga_mot && macro && !f && ind == 0)
+		sb_add_char (out, amiga_native_phx || amiga_genam ? 'W' : 'w');
 	      /* Unbound alphabetic escapes in a quoted Motorola macro
 		 string keep the letter.  Bound extended arguments still win.  */
 	      if (amiga_mot && !amiga_native_phx && inquote && !f && ind >= 10)
@@ -1219,6 +1223,10 @@ macro_expand (size_t idx, sb *in, macro_entry *m, sb *out)
 	      m->formals = n;
 
 	      idx = get_any_string (idx, in, &n->actual);
+#ifdef TE_AMIGA
+	      if (amiga_native_phx && n->actual.len == 1)
+		n->actual.ptr[0] = TOUPPER (n->actual.ptr[0]);
+#endif
 	    }
 	}
     }

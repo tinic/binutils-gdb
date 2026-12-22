@@ -2056,3 +2056,24 @@ applied and the test does not check playback or boot a disk.
 The separate speed-mode sample dec/code_from_48000.asm matches vasm
 with a zero immediate OR rewritten to TST on indexed memory. This is
 not the command used to reproduce the archived programs.
+
+## Amiga Monitor
+
+    python amiga-mot-projects.py mon-compat AS CHECKOUT OUT --reference VASM --ndk NDK --project-ld LD
+
+The Makefile in vjouppi/mon at 83206e79 targets A68k and Blink.
+Use its OBJS order, including stringstuff and script after mon_misc.
+The separate patchtrace program consists of a single object.
+
+The ordinary sample probe matched 19 unmodified sources. At line 903
+of mon_main.asm, a quoted help string ending in a comma is followed
+immediately by TAB. GAS rejects this. Vasm warns and drops the remaining
+fields. The compatibility probe adds one separator after the closing
+quote in OUT for both tools. This preserves the literal comma and the
+two tabs in the archived help text.
+
+All 20 object comparisons match. GNU ld -s produced identical files
+from both sets of objects, 28016 bytes for mon and 116 for patchtrace.
+The latter matches the archived program exactly. The archived monitor
+is 28024 bytes and uses other encodings, including CMPI.B in place of
+CMP.B with an immediate. This test does not claim A68k binary identity.

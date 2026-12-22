@@ -52,7 +52,8 @@ static bool amiga_no_moveq;
 static bool amiga_no_zero_disp, amiga_no_addq, amiga_no_lea_quick;
 static bool amiga_vasm_19;
 static bool amiga_no_lea;
-static bool amiga_no_pc, amiga_no_abs_short, amiga_genam;
+static bool amiga_no_pc, amiga_no_abs_short;
+bool amiga_genam;
 bool amiga_devpac, amiga_include_once, amiga_no_reloc;
 static bool amiga_no_branch_opt;
 static symbolS *amiga_movem_regs;
@@ -6471,6 +6472,21 @@ md_assemble (char *str)
   fixS *fixP;
 
   m68k_ensure_arch ();
+
+#ifdef TE_AMIGA
+  /* NOP also arrives here via a pseudo-op.  A label attached to the
+     instruction follows its padding, a preceding standalone label does
+     not.  Leave packed data untouched.  */
+  if (amiga_mot && amiga_opt_speed && (frag_now_fix () & 1))
+    {
+      do_align (1, NULL, 0, 0);
+      if (line_label)
+	{
+	  symbol_set_frag (line_label, frag_now);
+	  S_SET_VALUE (line_label, frag_now_fix ());
+	}
+    }
+#endif
 
   /* In MRI mode, the instruction and operands are separated by a
      space.  Anything following the operands is a comment.  The label

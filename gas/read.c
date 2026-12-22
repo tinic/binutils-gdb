@@ -1476,6 +1476,11 @@ read_a_source_file (const char *name)
 #ifdef TC_MRI_POSITIONAL_MACROS
 		      /* NDK headers define macros named BYTE, WORD, etc.  */
 		      if (pop && TC_MRI_POSITIONAL_MACROS && macro_defined
+#ifdef TE_AMIGA
+			  /* A68k sources can supply a fallback EVEN macro.
+			     The native alignment directive takes priority.  */
+			  && !(amiga_mot && strcmp (pop->poc_name, "even") == 0)
+#endif
 			  && str_hash_find (macro_hash, macro_key))
 			pop = NULL;
 #endif

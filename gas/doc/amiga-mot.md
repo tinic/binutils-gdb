@@ -214,8 +214,14 @@ The HippoPlayer rows cover the same builds. See the
 syntax change. GAS reads the original files in both runs. Its optional
 `--amiga-case-macros` mode distinguishes Push and push without changing
 mnemonic or pseudo-op lookup. The default retains mixed-case MRI calls.
-A macro can inspect the original spelling of a size suffix through
-`\0`, even with case-insensitive lookup. IFC and IFNC compare the
+A macro can inspect the size suffix through `\0`. The default profile
+preserves explicit case and supplies a lowercase w when omitted.
+GenAm mode supplies uppercase W for an omitted suffix. Native PhxAss
+mode supplies uppercase W and folds explicit single letters to uppercase.
+EVEN takes precedence over an identically named fallback macro.
+In speed mode an instruction following an odd byte in the current
+fragment is aligned to an even address. A label on the instruction
+moves with it. A standalone label on the previous line stays in place. IFC and IFNC compare the
 contents of quoted and angle-delimited arguments.
 
 A repeated SECTION declaration may add a chip or fast requirement to

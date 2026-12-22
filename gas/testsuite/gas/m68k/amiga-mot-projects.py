@@ -524,6 +524,13 @@ def cases(project, root, cpu):
     if project == "amimsx":
         yield "AmiMSX_Main_v3.1.asm", "68020", []
         return
+    if project == "mon-compat":
+        # Preserve the A68k/Blink module order, with mon_main first.
+        for stem in ("mon_main assemble disassemble disk_io eval execute mem_cmd "
+                     "mon_dos mon_io mon_util registers sound variables misc_cmd "
+                     "lister loadsym mon_misc stringstuff script patchtrace").split():
+            yield stem + ".asm", "68000", []
+        return
     if project == "desire-fm":
         for source in [root / "_main.asm", *sorted(root.glob("*/*.asm"))]:
             yield source.relative_to(root).as_posix(), "68000", ["DEBUG=0"]
@@ -1036,6 +1043,14 @@ def probe(args, root, case):
             includes.append(args.ndk)
         if args.project in ("agaos", "symphonie", "resid"):
             includes.extend(args.extra_include)
+    if args.project == "mon-compat" and name == "mon_main.asm":
+        # The archived help string includes the literal comma. Add
+        # only the missing separator before the first TAB.
+        original = source.read_bytes()
+        if original.count(b"[addr2],'TAB") != 1:
+            raise ValueError("expected one missing TAB separator")
+        source = folder / name
+        source.write_bytes(original.replace(b"[addr2],'TAB", b"[addr2],',TAB"))
     if args.project in SHAPE:
         includes = [root / "src", root / "include", args.out, args.ndk, args.extra_include[0]]
         if name == "Strings.asm" or (name == "src/MacEmul.asm" and args.project == SHAPE[1]):
@@ -1203,7 +1218,7 @@ def probe(args, root, case):
                     cmd.extend(["--amiga-devpac", args.out / "nocase.s"])
                 else:
                     cmd.append("--amiga-no-opt")
-            if args.project == "desire-fm":
+            if args.project in ("mon-compat", "desire-fm"):
                 cmd.append("--amiga-opt-speed")
             if args.project == "sakura":
                 cmd.extend(["--amiga-opt-speed", "--amiga-assign=includes=" + args.ndk.as_posix()])
@@ -1487,7 +1502,7 @@ def probe(args, root, case):
             elif args.project == "femu":
                 if name != "femu.asm":
                     cmd.append("-m68881")
-            elif args.project not in (*SHAPE, "swaptro", "desire-fm", "sakura", "circumvent", "moon70", "chalamet", "ramjam-compat", "ramjam", "zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
+            elif args.project not in (*SHAPE, "mon-compat", "swaptro", "desire-fm", "sakura", "circumvent", "moon70", "chalamet", "ramjam-compat", "ramjam", "zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
                                       "playground-compat", "utils", "utils-compat", "sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
                                      "lessons", "lessons-compat"):
                 cmd.append("-phxass")
@@ -1637,7 +1652,7 @@ def probe(args, root, case):
             if images[0] != images[1]:
                 raise ValueError(f"{key} GNU ld load images differ")
             print(key, "GNU ld load images matched")
-        elif (kind == "reference" and args.project_ld and args.project != "desire-fm"
+        elif (kind == "reference" and args.project_ld and args.project not in ("mon-compat", "desire-fm")
               and name != "resid-68k.s"
               and (args.project != "zero" or name == "ch18/zero.s")
               and (args.project != "menace" or name == "Source/MENACE.S")):
@@ -1858,7 +1873,7 @@ def stage_haujobb(args, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    subdir = {**dict.fromkeys(SHAPE, "."), "swaptro": "dec", "desire-fm": ".", "sakura": "ASM", "volamos-libs": "fixtures", "ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
+    subdir = {**dict.fromkeys(SHAPE, "."), "mon-compat": ".", "swaptro": "dec", "desire-fm": ".", "sakura": "ASM", "volamos-libs": "fixtures", "ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
               "sample": ".", "hagen": "Sources", "hagen-compat": "Sources", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
@@ -1923,10 +1938,10 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("swaptro", "desire-fm", "sakura", "volamos-libs", "tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+        if (args.project not in ("mon-compat", "swaptro", "desire-fm", "sakura", "volamos-libs", "tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
                 or not args.reference or (args.volamos and args.project != "volamos-libs")):
-            p.error("--project-ld requires volamos-libs with PhxAss or swaptro, desire-fm, sakura, tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+            p.error("--project-ld requires volamos-libs with PhxAss or mon-compat, swaptro, desire-fm, sakura, tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
@@ -2173,6 +2188,20 @@ def main():
     (args.out / "summary.json").write_text(json.dumps(results, indent=2))
     counts = Counter(tuple(k for k, v in r.items() if v["ok"]) for r in results.values())
     print(args.project, len(results), dict(counts))
+    if args.project == "mon-compat" and args.project_ld:
+        keys = list(results)
+        for program, group in (("mon", keys[:-1]), ("patchtrace", keys[-1:])):
+            files = []
+            for kind in ("gas", "reference"):
+                objects = [args.out / key / (kind + ".o") for key in group]
+                exe = args.out / (program + "." + kind)
+                subprocess.run([args.project_ld, "-s", "-o", exe, *objects], check=True, timeout=30)
+                files.append(exe.read_bytes())
+            if files[0] != files[1]:
+                raise ValueError(f"{program} GNU ld files differ")
+            if program == "patchtrace" and files[0] != (root / program).read_bytes():
+                raise ValueError("patchtrace differs from archive")
+            print(program, len(files[0]), "linked bytes matched")
     if args.project == "desire-fm" and args.project_ld:
         # pool.map preserves the Makefile order. Keep same-named input
         # sections together for the inter-module word displacements.
