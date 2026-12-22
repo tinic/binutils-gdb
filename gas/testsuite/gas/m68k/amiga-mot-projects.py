@@ -108,6 +108,10 @@ def cases(project, root, cpu):
         for name in re.findall(r"\$\(SRCDIR\)/([\w-]+\.s)", rules):
             yield "chunky/" + name, "68020", []
         return
+    if project in ("hippo", "hippo-compat"):
+        for flags in (["DEBUG=0"], ["DEBUG=1"], ["DEBUG=1", "SERIALDEBUG=1"]):
+            yield "puu016.s", "68000", flags
+        return
     if project == "symphonie":
         yield "Symphonie Source.Assembler", "68020", []
         return
@@ -241,6 +245,9 @@ def probe(args, root, case):
             includes.append(args.ndk)
         if args.project in ("agaos", "symphonie"):
             includes.extend(args.extra_include)
+    hippo = args.project in ("hippo", "hippo-compat")
+    if hippo:
+        includes = [*args.extra_include, args.ndk, root, root / "Include"]
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
     cwd = source.parent if args.project in ("ldos", "alpine") else root
@@ -252,6 +259,10 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if hippo:
+                # Select the CLI build and the MC68020 guard around xxhash32.
+                cmd.extend(["--amiga-case-macros", "--amiga-kick1-hunks",
+                            "--defsym", "__VASM=1"])
             if args.project == "haujobb-c2p":
                 cmd.append("--amiga-no-opt")
             if args.project == "haujobb":
@@ -271,7 +282,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-no-opt")
             if args.project in ("identify", "xsysinfo"):
                 cmd.extend(["--amiga-esc", "--amiga-small-code", "--amiga-opt-speed"])
-            elif (args.opt_speed or args.project in ("alpine", "haujobb", "symphonie")
+            elif (args.opt_speed or hippo or args.project in ("alpine", "haujobb", "symphonie")
                   or (args.project == "mixer" and cpu != "68010")):
                 cmd.append("--amiga-opt-speed")
             if args.project == "identify":
@@ -305,6 +316,8 @@ def probe(args, root, case):
                 cmd.extend(["-esc", "-sc"])
             elif args.project == "alpine":
                 cmd.append("-esc")
+            elif hippo:
+                cmd.extend(["-kick1hunks", "-nosym"])
             elif args.project == "haujobb-c2p":
                 cmd.append("-no-opt")
             elif args.project == "haujobb":
@@ -327,10 +340,19 @@ def probe(args, root, case):
             cmd = native_phxass(args, root, source, folder, mode)
         else:
             cmd.extend("-I" + p.as_posix() for p in includes)
+            if kind == "reference" and args.project == "hippo-compat":
+                # vasm 2.0f rejects <>. Change only these five assertions in
+                # a private reference copy, never in the input seen by GAS.
+                data, count = re.subn(rb"(?im)^([ \t]*if[ \t]+\w+)<>",
+                                      rb"\1!=", source.read_bytes())
+                if count != 5:
+                    raise ValueError("expected five HippoPlayer comparisons")
+                source = folder / "vasm-compat.s"
+                source.write_bytes(data)
             cmd.extend(["-o", obj, source])
         with (folder / (kind + ".log")).open("wb") as log:
             try:
-                status = subprocess.run(cmd, cwd=cwd, timeout=10,
+                status = subprocess.run(cmd, cwd=cwd, timeout=30 if hippo else 10,
                                         stdout=log, stderr=subprocess.STDOUT).returncode
             except subprocess.TimeoutExpired:
                 status = "timeout"
@@ -394,7 +416,7 @@ def main():
               "sample": ".", "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
               "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
-              "haujobb-c2p": "wos/sub"}
+              "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": "."}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
     p.add_argument("--objdump", type=Path, help="stage Haujobb with --objcopy")

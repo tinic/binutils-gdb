@@ -702,8 +702,11 @@ define_macro (sb *in, sb *label, size_t (*get_line) (sb *))
   /* IFMACROD tests the original spelling, unlike MRI invocation.  */
   macro->original_name = amiga_mot ? xstrdup (macro->name) : NULL;
 #endif
-  for (idx = 0; idx < name.len; idx++)
-    name.ptr[idx] = TOLOWER (name.ptr[idx]);
+#ifdef TE_AMIGA
+  if (!amiga_case_macros)
+#endif
+    for (idx = 0; idx < name.len; idx++)
+      name.ptr[idx] = TOLOWER (name.ptr[idx]);
   if (!error)
     {
 #ifdef TE_AMIGA
@@ -1294,8 +1297,11 @@ check_macro (const char *line, sb *expand,
     ++s;
 
   copy = xmemdup0 (line, s - line);
-  for (cls = copy; *cls != '\0'; cls ++)
-    *cls = TOLOWER (*cls);
+#ifdef TE_AMIGA
+  if (!amiga_case_macros)
+#endif
+    for (cls = copy; *cls != '\0'; cls ++)
+      *cls = TOLOWER (*cls);
 
   macro = str_hash_find (macro_hash, copy);
 #ifdef TE_AMIGA
@@ -1346,7 +1352,11 @@ delete_macro (const char *name)
   len = strlen (name);
   copy = XNEWVEC (char, len + 1);
   for (i = 0; i < len; ++i)
+#ifdef TE_AMIGA
+    copy[i] = amiga_case_macros ? name[i] : TOLOWER (name[i]);
+#else
     copy[i] = TOLOWER (name[i]);
+#endif
   copy[i] = '\0';
 
   macro = str_hash_find (macro_hash, copy);

@@ -57,7 +57,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [itslauri/amiga-startup](https://github.com/itslauri/amiga-startup/tree/349c4341e48b1c51b854a3ea73c7fb4eedb29bf0) | 4 | 6 | [README](https://github.com/itslauri/amiga-startup/blob/349c4341e48b1c51b854a3ea73c7fb4eedb29bf0/README) | Startup and C2P | 4/4 generic and 4/4 native probes match |
 | [jotd666/jst](https://github.com/jotd666/jst/tree/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685) | 25 | 32 | [build](https://github.com/jotd666/jst/blob/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685/src/Makefile) | -no-opt and local include roots | 6/6 match with WHDLoad headers |
 | [keirf/amiga-stuff](https://github.com/keirf/amiga-stuff/tree/fdf7f28e6eb8e6084581df083d37d363052527fd) | 22 | 2 | [build](https://github.com/keirf/amiga-stuff/blob/fdf7f28e6eb8e6084581df083d37d363052527fd/Makefile) | GNU as control, mixed toolchains | pending |
-| [koobo/HippoPlayer](https://github.com/koobo/HippoPlayer/tree/00200975c036ff908c3b0d8658f6df5e85e95cb1) | 87 | 27 | [build](https://github.com/koobo/HippoPlayer/blob/00200975c036ff908c3b0d8658f6df5e85e95cb1/Makefile) | -kick1hunks -Fhunkexe with DEBUG variants | pending |
+| [koobo/HippoPlayer](https://github.com/koobo/HippoPlayer/tree/00200975c036ff908c3b0d8658f6df5e85e95cb1) | 87 | 27 | [build](https://github.com/koobo/HippoPlayer/blob/00200975c036ff908c3b0d8658f6df5e85e95cb1/Makefile) | -kick1hunks -Fhunkexe with DEBUG variants | 3 GAS objects, 3 matches with adjusted reference |
 | [leifo/haujobb-amiga](https://github.com/leifo/haujobb-amiga/tree/4ecc4f6e7a125dd7e0193422f8b7970aa8b9eda3) | 50 | 43 | [build](https://github.com/leifo/haujobb-amiga/blob/4ecc4f6e7a125dd7e0193422f8b7970aa8b9eda3/makefile) | -m68020 -m68882 floating point | 25/25 converters and 3/3 top-level objects match |
 | [MastaTabs/Symphonie](https://github.com/MastaTabs/Symphonie/tree/c7d8854f9c9dafa9f74cb339838009072a20a404) | 9 | 47 | [build](https://github.com/MastaTabs/Symphonie/blob/c7d8854f9c9dafa9f74cb339838009072a20a404/build.sh) | -phxass -m68020 with NDK 3.9 | 1/1 object matches |
 | [miniupnp/Amiga](https://github.com/miniupnp/Amiga/tree/6684404fc4fb255c6d93a141a0ccb07396e77a94) | 3 | 0 | [build](https://github.com/miniupnp/Amiga/blob/6684404fc4fb255c6d93a141a0ccb07396e77a94/PlayVOC/Makefile) | -kick1hunks -no-fpu and CODE | 3 / 3 / 3 |
@@ -213,6 +213,41 @@ and libimagequant 2.18.0. The remaining 13 probes require additional
 assets including resized images and generated tile maps. The runner
 does not invoke host build scripts. Reference options include -esc.
 GAS uses --amiga-esc and --amiga-opt-speed.
+
+### HippoPlayer
+
+The checkout in the table needs the author's
+[PlaySID fork](https://github.com/koobo/playsid.library/tree/47a913b95000235169382bb0d1338857233df6ec)
+for OM_TRINITY. Use DevPac revision 979237caa1a6adf78a4a62df80012503b04a38c9
+and the misc directory from [UADE 3.05](https://zakalwe.fi/uade/download.html).
+The SDK below is a new directory outside the projects. On a case-sensitive
+filesystem match the include spelling used by the source.
+
+```sh
+mkdir -p "$SDK"/{playsid.library,libraries,misc}
+cp "$PLAYSID"/*.i "$SDK/playsid.library/"
+cp "$DEVPAC/Include/devices/timer_lib.i" "$SDK/libraries/"
+cp "$UADE/amigasrc/score/misc/DeliPlayer.i" "$SDK/misc/deliplayer.i"
+cp "$UADE/amigasrc/score/misc/EaglePlayer.i" "$SDK/misc/eagleplayer.i"
+for project in hippo hippo-compat; do
+  python "$probe" "$project" "$AS" "$HIPPO" "$OUT/$project" \
+    --reference "$VASM" --ndk "$NDK" --extra-include "$DEVPAC/Include" \
+    --extra-include "$SDK"
+done
+python gas/testsuite/gas/m68k/amiga-mot-compare.py "$OBJDUMP" \
+  "$OUT/hippo-compat" "$OUT/hippo-compat/cmp.json" --project reference
+```
+
+Both profiles select the CLI and xxhash32 code via __VASM=1 in GAS.
+They build release, debug and serial debug as Hunk objects. The Makefile
+uses executables, so this only tests the assembly stage. With unchanged
+inputs vasm 2.0f rejects five IF expressions containing <>. The separate
+hippo-compat profile writes a private reference copy with != in exactly
+those expressions. GAS uses the original puu016.s throughout. Check
+summary.json for the unmodified run, where no joint comparisons exist.
+All three adjusted comparisons match, including relocation offsets.
+The same results hold at the earlier revision 7642141207cfe592bc362b074c61dffe4ac469ea
+with the erique PlaySID headers from 76445fbbe2780f1d7d69c55727697ef565af635b.
 
 ### Symphonie and Haujobb
 

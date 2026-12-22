@@ -37,6 +37,14 @@ that produced a Hunk object under the tested vasm 2.0f options, except for the n
 | Symphonie (68020, -phxass) | 1 | 1 | 1 | 1 |
 | Haujobb chunky-to-planar routines | 25 | 25 | 25 | 25 |
 | Haujobb wrappers and WTEST | 3 | 3 | 3 | 3 |
+| HippoPlayer, unchanged inputs | 3 | 0 | 3 | 0 |
+| HippoPlayer, five reference comparisons adjusted | 3 | 3 | 3 | 3 |
+
+The HippoPlayer rows cover the same builds. See the
+[reproduction notes](amiga-mot-samples.md#hippoplayer) for the vasm-only
+syntax change. GAS reads the original files in both runs. Its optional
+`--amiga-case-macros` mode distinguishes Push and push without changing
+mnemonic or pseudo-op lookup. The default retains mixed-case MRI calls.
 
 Luett and the generic probes overlap. The header wrappers exercise
 inclusion and a sentinel, not all macro expansions. Shared failures

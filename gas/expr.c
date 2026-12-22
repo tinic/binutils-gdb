@@ -1071,22 +1071,31 @@ operand (expressionS *expressionP, enum expr_mode mode)
 	  break;
 	}
 
-      mri_char_constant (expressionP);
-      break;
+#ifdef TE_AMIGA
+      if (!amiga_mot)
+#endif
+	{
+	  mri_char_constant (expressionP);
+	  break;
+	}
 
 #ifdef TC_M68K
+      /* Fall through.  */
     case '"':
 #ifdef TE_AMIGA
       if (amiga_mot)
 	{
+	  /* Numeric literals pack bytes from the right for either quote.
+	     MRI otherwise pads a three-byte constant on the right.  */
+	  unsigned char quote = input_line_pointer[-1];
 	  valueT value = 0;
 	  unsigned int length = 0;
 	  while (*input_line_pointer && *input_line_pointer != '\n')
 	    {
 	      unsigned char ch = *input_line_pointer++;
-	      if (ch == '"')
+	      if (ch == quote)
 		{
-		  if (*input_line_pointer != '"')
+		  if (*input_line_pointer != quote)
 		    {
 		      if (length > sizeof (value))
 			as_bad (_("character constant too large"));
@@ -1441,7 +1450,16 @@ operand (expressionS *expressionP, enum expr_mode mode)
 #ifdef TE_AMIGA
 	  if (amiga_mot)
 	    {
-	      name = amiga_scope_label (name, 0);
+	      if (c == '\\' && input_line_pointer[1] == '.')
+		{
+		  char *prefix = amiga_label_prefix (name);
+		  restore_line_pointer (c);
+		  ++input_line_pointer;
+		  c = get_symbol_name (&name);
+		  name = notes_concat (prefix, name, NULL);
+		}
+	      else
+		name = amiga_scope_label (name, 0);
 	      char *literal = amiga_float_literal (name);
 	      if (literal)
 		{

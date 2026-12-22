@@ -1246,6 +1246,13 @@ read_a_source_file (const char *name)
 		{
 		  /* Expect pseudo-op or machine instruction.  */
 		  pop = NULL;
+#ifdef TE_AMIGA
+		  /* Preserve the spelling for macro lookup.  Fold just the
+		     pseudo-op key, and fold the mnemonic after macro lookup.  */
+		  char *amiga_key = NULL;
+		  if (amiga_case_macros && macro_defined)
+		    amiga_key = xstrdup (s);
+#endif
 
 #ifndef TC_CASE_SENSITIVE
 		  {
@@ -1255,6 +1262,10 @@ read_a_source_file (const char *name)
 			     sizeof (original_case_string) - 1);
 		    original_case_string[sizeof (original_case_string) - 1] = 0;
 
+#ifdef TE_AMIGA
+		    if (amiga_key)
+		      s2 = amiga_key;
+#endif
 		    while (*s2)
 		      {
 			*s2 = TOLOWER (*s2);
@@ -1266,7 +1277,12 @@ read_a_source_file (const char *name)
 		    {
 		      /* The MRI assembler uses pseudo-ops without
 			 a period.  */
+#ifdef TE_AMIGA
+		      pop = str_hash_find (po_hash, amiga_key ? amiga_key : s);
+		      free (amiga_key);
+#else
 		      pop = str_hash_find (po_hash, s);
+#endif
 #ifdef TC_MRI_POSITIONAL_MACROS
 		      /* NDK headers define macros named BYTE, WORD, etc.  */
 		      if (pop && TC_MRI_POSITIONAL_MACROS && macro_defined
@@ -1370,6 +1386,11 @@ read_a_source_file (const char *name)
 
 		      if (macro_defined && try_macro (next_char, s))
 			continue;
+#ifdef TE_AMIGA
+		      if (amiga_case_macros && macro_defined)
+			for (char *p = s; *p && !is_whitespace (*p); ++p)
+			  *p = TOLOWER (*p);
+#endif
 
 		      if (mri_pending_align)
 			{

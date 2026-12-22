@@ -40,6 +40,7 @@ static void m68k_elf_gnu_attribute (int);
 extern const bfd_target amiga_vec;
 int amiga_mot;
 static enum m68k_register amiga_near_reg;
+static symbolS *amiga_bases[8];
 static bool amiga_relax_branches;
 static bool amiga_optimize = true;
 static bool amiga_opt_zero;
@@ -50,7 +51,7 @@ bool amiga_phx_opt, amiga_native_phx;
 static bool amiga_phx_default;
 bool amiga_esc;
 static bool amiga_small_code;
-bool amiga_opt_speed;
+bool amiga_opt_speed, amiga_case_macros;
 static bool amiga_index_explicit;
 static bool amiga_tune_060;
 static symbolS *amiga_cpu_symbol;
@@ -259,23 +260,31 @@ amiga_mot_handle_align (fragS *frag)
     }
 }
 
+/* Use the same prefix for qualified forward references and for local
+   definitions.  Include the length so a.b + .c differs from a + .b.c.  */
+char *
+amiga_label_prefix (const char *name)
+{
+  char id[32];
+  sprintf (id, ".L%lu.", (unsigned long) strlen (name));
+  return notes_concat (id, name, NULL);
+}
+
 /* Dot labels belong to the most recent ordinary source label.  */
 char *
 amiga_scope_label (char *name, int definition)
 {
-  static unsigned int scope;
-  char id[32];
+  static const char *scope = ".L0.";
 
   if (*name != '.')
     {
       if (definition)
-	++scope;
+	scope = amiga_label_prefix (name);
       return name;
     }
   if (!name[1])
     return name;
-  sprintf (id, ".L%u", scope);
-  return notes_concat (id, name, NULL);
+  return notes_concat (scope, name, NULL);
 }
 #endif
 long
@@ -2070,6 +2079,10 @@ m68k_ip (char *instring)
       strcpy (extended + (p - instring), "x");
       opcode = str_hash_find (op_hash, extended);
     }
+  if (amiga_mot && pdot && !strcasecmp (instring, "abcdb"))
+    opcode = str_hash_find (op_hash, "abcd");
+  if (amiga_mot && pdot && !strcasecmp (instring, "sbcdb"))
+    opcode = str_hash_find (op_hash, "sbcd");
   /* PMOVE encodes the width in its MMU register, not the mnemonic.  */
   if (amiga_mot && pdot && (!strcasecmp (instring, "pmovel")
 			    || !strcasecmp (instring, "pmoved")))
@@ -3413,6 +3426,7 @@ m68k_ip (char *instring)
 		      || (opP == the_ins.operands
 			  && ((the_ins.opcode[0] >= 0x1000
 			       && the_ins.opcode[0] < 0x4000)
+			      || (the_ins.opcode[0] & 0xff80) == 0x4e80
 			      || (the_ins.opcode[0] & 0xff00) == 0x4a00
 			      || (the_ins.opcode[0] & 0xff00) == 0x4200
 			      || (the_ins.opcode[0] & 0xf1c0) == 0x41c0
@@ -4929,6 +4943,17 @@ crack_operand (char *str, struct m68k_op *opP)
       *str = c;
       return str;
     }
+#ifdef TE_AMIGA
+  /* BASEREG affects symbolic displacements only.  A numeric offset
+     or an explicit difference is already relative to the register.  */
+  if (amiga_mot && (opP->mode == DISP || opP->mode == BASE)
+      && opP->reg >= ADDR0 && opP->reg <= ADDR7
+      && amiga_bases[opP->reg - ADDR0] && op (&opP->disp) == O_symbol)
+    {
+      op (&opP->disp) = O_subtract;
+      subs (&opP->disp) = amiga_bases[opP->reg - ADDR0];
+    }
+#endif
   *str = c;
   if (c == '}')
     c = *++str;			/* JF bitfield hack.  */
@@ -5675,6 +5700,8 @@ md_begin (void)
   int i;
 
 #ifdef TE_AMIGA
+  if (amiga_case_macros && !amiga_mot)
+    as_fatal (_("--amiga-case-macros requires --amiga-mot"));
   if (amiga_kick1_hunks && !amiga_mot)
     as_fatal (_("--amiga-kick1-hunks requires --amiga-mot"));
   if (amiga_no_opt)
@@ -6463,9 +6490,8 @@ md_convert_frag_1 (fragS *fragP)
 	if (fragP->fr_subtype == TAB (AMIGA_IMM, SHORT)
 	    && (fragP->fr_opcode[0] & 0xf0) == 0x70)
 	  {
-	    unsigned reg = (fragP->fr_opcode[0] >> 1) & 7;
 	    md_number_to_chars (fragP->fr_literal + fragP->fr_fix,
-				0x4840 | reg, 2);
+				fragP->tc_frag_data.displacement.extension, 2);
 	    fragP->fr_fix += 2;
 	    break;
 	  }
@@ -6689,14 +6715,21 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	    break;
 	  }
 	int budget = 32;
-	if (!adda && !movea && !base && !amiga_native_phx
-	    && amiga_fixed_arithmetic (target, &budget))
+	if (!adda && !movea && !amiga_native_phx
+	    && (base ? (symbol_get_frag (target) == symbol_get_frag (base)
+			&& amiga_distance_fits (target, base, 65535))
+		     : amiga_fixed_arithmetic (target, &budget)))
 	  {
-	    valueT v = resolve_symbol_value (target);
-	    if (v && v < 0x800000 && !(v & 0xffff))
+	    valueT v = (resolve_symbol_value (target) + fragP->fr_offset
+			- (base ? S_GET_VALUE (base) : 0));
+	    bool swap = v && v < 0x800000 && !(v & 0xffff);
+	    if (swap || (amiga_opt_speed && v >= 128 && v <= 254 && !(v & 1)))
 	      {
-		fragP->fr_opcode[0] = 0x70 | (fragP->fr_opcode[0] & 0x0e);
-		fragP->fr_opcode[1] = v >> 16;
+		unsigned reg = (fragP->fr_opcode[0] >> 1) & 7;
+		fragP->tc_frag_data.displacement.extension
+		  = swap ? 0x4840 | reg : 0xd040 | (reg << 9) | reg;
+		fragP->fr_opcode[0] = 0x70 | (reg << 1);
+		fragP->fr_opcode[1] = swap ? v >> 16 : v >> 1;
 		fragP->fr_subtype = TAB (AMIGA_IMM, SHORT);
 		break;
 	      }
@@ -7286,6 +7319,9 @@ amiga_offset (int width, bool frame)
   static valueT counters[2];
   valueT offset = counters[frame];
   symbolS *counter = frame ? amiga_fo_symbol : amiga_rs_symbol;
+  char stopc, *stop = NULL;
+  if (width)
+    stop = mri_comment_field (&stopc);
 
   if (width == 0)
     offset = 0;
@@ -7309,7 +7345,51 @@ amiga_offset (int width, bool frame)
   counters[frame] = offset;
   if (counter)
     S_SET_VALUE (counter, offset);
+  if (width)
+    {
+      demand_empty_rest_of_line ();
+      mri_comment_end (stop, stopc);
+    }
+  else
+    ignore_rest_of_line ();
+}
+
+/* DR references are relative to the start of each field in the list.  */
+static void
+amiga_dr (int width)
+{
+  char stopc, *stop = mri_comment_field (&stopc);
+  for (;;)
+    {
+      expressionS value;
+      expression (&value);
+      if (value.X_op == O_absent || value.X_op == O_illegal)
+	{
+	  as_bad (_("missing DR target"));
+	  break;
+	}
+      if (value.X_op != O_symbol)
+	{
+	  value.X_add_symbol = make_expr_symbol (&value);
+	  value.X_add_number = 0;
+	}
+      value.X_op = O_subtract;
+      value.X_op_symbol = symbol_temp_new_now ();
+      emit_expr (&value, width);
+      if (*input_line_pointer != ',')
+	break;
+      ++input_line_pointer;
+    }
   demand_empty_rest_of_line ();
+  mri_comment_end (stop, stopc);
+}
+
+static void
+amiga_rem (int unused ATTRIBUTE_UNUSED)
+{
+  while (!is_end_of_stmt (*input_line_pointer))
+    ++input_line_pointer;
+  do_repeat (0, "REM", "EREM", NULL);
 }
 
 static void
@@ -7322,6 +7402,34 @@ static void
 amiga_fo (int width)
 {
   amiga_offset (width, true);
+}
+
+static void
+amiga_basereg (int enable)
+{
+  char stopc, *stop = mri_comment_field (&stopc);
+  symbolS *base = NULL;
+  if (enable)
+    {
+      expressionS e;
+      expression (&e);
+      if (*input_line_pointer != ',' || e.X_op != O_symbol || e.X_add_number)
+	{
+	  as_bad (_("expected BASEREG label,An"));
+	  mri_comment_end (stop, stopc);
+	  return;
+	}
+      base = e.X_add_symbol;
+      ++input_line_pointer;
+    }
+  SKIP_WHITESPACE ();
+  if (TOLOWER (*input_line_pointer) == 'a'
+      && input_line_pointer[1] >= '0' && input_line_pointer[1] <= '7'
+      && !input_line_pointer[2])
+    amiga_bases[input_line_pointer[1] - '0'] = base;
+  else
+    as_bad (_("expected address register"));
+  mri_comment_end (stop, stopc);
 }
 
 static void
@@ -7585,8 +7693,17 @@ amiga_m68k_pop_insert (void)
       {"fo.b", amiga_fo, 1},
       {"fo.w", amiga_fo, 2},
       {"fo.l", amiga_fo, 4},
+      {"basereg", amiga_basereg, 1},
+      {"endb", amiga_basereg, 0},
+      {"printt", s_print, 0},
+      {"rem", amiga_rem, 0},
+      {"dr", amiga_dr, 2},
+      {"dr.b", amiga_dr, 1},
+      {"dr.w", amiga_dr, 2},
+      {"dr.l", amiga_dr, 4},
       {"rsreset", amiga_rs, 0},
       {"rsset", amiga_rs, -1},
+      {"rs", amiga_rs, 2},
       {"rs.b", amiga_rs, 1},
       {"rs.w", amiga_rs, 2},
       {"rs.l", amiga_rs, 4},
@@ -9413,6 +9530,8 @@ const struct option md_longopts[] = {
   {"amiga-mot", no_argument, NULL, OPTION_AMIGA_MOT},
 #define OPTION_AMIGA_SDREG (OPTION_MD_BASE + 9)
   {"amiga-sdreg", required_argument, NULL, OPTION_AMIGA_SDREG},
+#define OPTION_AMIGA_CASE_MACROS (OPTION_MD_BASE + 19)
+  {"amiga-case-macros", no_argument, NULL, OPTION_AMIGA_CASE_MACROS},
 #define OPTION_AMIGA_KICK1 (OPTION_MD_BASE + 18)
   {"amiga-kick1-hunks", no_argument, NULL, OPTION_AMIGA_KICK1},
 #define OPTION_AMIGA_NO_OPT (OPTION_MD_BASE + 17)
@@ -9450,6 +9569,9 @@ md_parse_option (int c, const char *arg)
       if (!arg || arg[0] < '0' || arg[0] > '7' || arg[1])
 	as_fatal (_("expected address register number 0 to 7"));
       amiga_near_reg = ADDR0 + arg[0] - '0';
+      break;
+    case OPTION_AMIGA_CASE_MACROS:
+      amiga_case_macros = true;
       break;
     case OPTION_AMIGA_KICK1:
       amiga_kick1_hunks = true;
@@ -9664,6 +9786,7 @@ md_show_usage (FILE *stream)
 #ifdef TE_AMIGA
   fprintf (stream, _("--amiga-mot\t\texperimental Amiga Motorola syntax (implies --mri)\n"));
   fprintf (stream, _("--amiga-sdreg=N\t\tset initial small data register A0 to A7\n"));
+  fprintf (stream, _("--amiga-case-macros\tmatch macro names case-sensitively\n"));
   fprintf (stream, _("--amiga-kick1-hunks\tlegacy external 8/16-bit Hunk references\n"));
   fprintf (stream, _("--amiga-no-opt\t\tdisable rewrites and retain explicit branch sizes\n"));
   fprintf (stream, _("--amiga-phxass[=default|all] native PhxAss encodings (all if omitted)\n"));

@@ -154,6 +154,52 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (r"""Push macro
+ dc.w 1
+ endm
+push macro
+ dc.w 2
+ endm
+ Push
+ push
+ rem *** skip
+ badword 5
+ erem
+ rsreset * offsets
+f1 rs 1 * word
+f2 rs.b 1
+ dc.w f1,f2
+ bra foo\.local
+foo: nop
+.local: nop
+bar: lea foo\.local(pc),a1
+.local: rts
+ mc68000
+ abcd.b d0,d6
+ sbcd.b d1,d3
+ move.l #'MTM',d0
+ move.l #'.GZ'<<8,d1""", ["--amiga-case-macros"],
+         ["00010002 00000002 60024e71 4e7143fa",
+          "fffc4e75 cd008701 203c004d 544d223c", "2e475a00"]),
+        (""" basereg base,a2
+ move.l base(a2),d0
+ move.w field(a2),d1
+ move.l 8(a2),d2
+ move.l field+4(a2),d3
+ move.l field-base(a2),d4
+ endb a2
+base: dc.l 0
+field: dc.l 0""", [],
+         ["2012322a 0004242a 0008262a 0008282a", "00040000 00000000 00004e71"]),
+        (""" nop
+ dr start,next,finish
+start: nop
+next: dr.w start,next,finish
+ dr.l start,finish
+finish: rts""", [],
+         ["4e710006 00060012 4e71fffe fffe000a", "fffffff8 00000004 4e754e71"]),
+        (" move.l #finish-start+120,d4\nstart: dc.b 'ab',0,0,0,0,0,0\nfinish: rts",
+         ["--amiga-opt-speed"], ["7840d844"]),
         (" mulu.l factor,d3\nfactor: dc.l 1", [], ["4c3a3003 00020000 00014e71"]),
         (" move.l #(units*2*$10000/360),d0\nunits equ 360\n rts",
          [], ["70024840 4e754e71"]),

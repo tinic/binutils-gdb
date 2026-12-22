@@ -373,6 +373,7 @@ static void obj_amiga_section(int push) {
 	      {
 		switch (kind[len - 1])
 		  {
+		  case 'P': case 'p': len -= 2; break;
 		  case 'C': case 'c': memory = MEMF_CHIP; break;
 		  case 'F': case 'f': memory = MEMF_FAST; break;
 		  }
