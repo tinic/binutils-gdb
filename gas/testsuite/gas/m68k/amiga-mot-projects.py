@@ -13,6 +13,7 @@ import struct
 import subprocess
 
 
+ADOOM_PHX = ("adoom-phx", "adoom-phx-xref")
 SHAPE = ("shapeshifter", "shapeshifter-compat")
 SHAPE_FIXED = ("src/MacEmulSERD.asm", "src/MacEmulVideo.asm")
 
@@ -766,7 +767,7 @@ def cases(project, root, cpu):
         for model in ("68020", "68030"):
             yield "doomsound.library.s", model, []
         return
-    if project == "adoom-phx":
+    if project in ADOOM_PHX:
         # Active stand-alone PhxAss NOEXE rules in smakefile.
         for line in (root / "smakefile").read_text(encoding="latin1").splitlines():
             if line.lstrip().startswith("$(PHXASS) $(PFLAGS) "):
@@ -959,17 +960,27 @@ def native_phxass(args, root, source, folder, mode, executable=False, *,
         cmd.append("work:" + source.parent.relative_to(root).as_posix())
         inputs = includes[1:]
     else:
-        cmd.append("work:" if args.project == "adoom-phx" else "work:src")
+        cmd.append("work:" if args.project in ADOOM_PHX else "work:src")
     paths = []
     for i, path in enumerate(inputs):
         volume = f"inc{i}"
         paths.append(volume + ":")
         cmd.extend(["-V", f"{volume}:{path}", "--read-only", volume])
-    if args.project in ("ahi", "adoom-phx"):
+    if args.project in ("ahi", *ADOOM_PHX):
         options = (["OPT", "NRQBPSMD"] if args.project == "ahi"
                    else ["OPT", "2", "SMALLDATA", "4,-2"])
+        guest_source = source.name
+        if args.project == "adoom-phx-xref":
+            # GAS infers these externals. PhxAss requires declarations.
+            missing = {"amiga_plane.s": "_W_CacheLumpNum,_R_GetColumn",
+                       "amiga_things.s": "_R_ProjectSprite"}
+            if source.name in missing:
+                (folder / "imports.s").write_text(
+                    f' xref {missing[source.name]}\n include "work:{source.name}"\n',
+                    encoding="ascii", newline="\n")
+                guest_source = "out:imports.s"
         cmd.extend(["-a", "include:" + "+".join(paths), args.reference,
-                    "FROM", source.name, "TO", "out:reference.o", "NOEXE",
+                    "FROM", guest_source, "TO", "out:reference.o", "NOEXE",
                     "MACHINE", cpu, *options, "I", "include:"])
         for define in defines:
             # VolamOS quotes arguments containing a space. Literal quote
@@ -1382,7 +1393,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-devpac" if name.startswith("original/") else "--amiga-opt-speed")
             if args.project in ("doomattack", "inflate", "ahi"):
                 cmd.append("--amiga-spaces")
-            if args.project == "adoom-phx":
+            if args.project in ADOOM_PHX:
                 cmd.extend(["--amiga-sdreg=4", "--amiga-phx-branches"])
             if args.volamos:
                 cmd.append("--amiga-phxass=" + ("nrqbpsmd" if args.project == "ahi" else mode))
@@ -1947,7 +1958,7 @@ def stage_haujobb(args, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    subdir = {**dict.fromkeys(SHAPE, "."), "vecto": ".", "visitor": ".", "swo": ".", "wtools": ".", "mon-compat": ".", "swaptro": "dec", "desire-fm": ".", "sakura": "ASM", "volamos-libs": "fixtures", "ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
+    subdir = {**dict.fromkeys(SHAPE, "."), "vecto": ".", "visitor": ".", "swo": ".", "wtools": ".", "mon-compat": ".", "swaptro": "dec", "desire-fm": ".", "sakura": "ASM", "volamos-libs": "fixtures", "ahi": ".", **dict.fromkeys(ADOOM_PHX, "adoom_src"), "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
               "sample": ".", "hagen": "Sources", "hagen-compat": "Sources", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
@@ -1995,7 +2006,7 @@ def main():
                    help="additional project include root (repeatable)")
     p.add_argument("--locale", type=Path, help="identify FlexCat output directory")
     args = p.parse_args()
-    if args.project in ("volamos-libs", "startup", "adoom-phx", "ahi", "devpac-phx") and not args.volamos:
+    if args.project in ("volamos-libs", "startup", *ADOOM_PHX, "ahi", "devpac-phx") and not args.volamos:
         p.error(f"{args.project} requires --volamos")
     # Vecto uses a host reference assembler. Only the test runs on AmigaOS.
     parser_runner = None
@@ -2004,8 +2015,8 @@ def main():
             p.error("vecto with --volamos requires --project-ld")
         parser_runner = args.volamos.resolve(strict=True)
         args.volamos = None
-    if args.volamos and (args.project not in ("volamos-libs", "agaos", "startup", "adoom-phx", "ahi", "devpac-phx") or not args.reference):
-        p.error("--volamos requires volamos-libs, agaos, ahi, adoom-phx, devpac-phx or startup and --reference pointing at native PhxAss")
+    if args.volamos and (args.project not in ("volamos-libs", "agaos", "startup", *ADOOM_PHX, "ahi", "devpac-phx") or not args.reference):
+        p.error("--volamos requires volamos-libs, agaos, ahi, adoom-phx, adoom-phx-xref, devpac-phx or startup and --reference pointing at native PhxAss")
     if args.project == "devpac-context" and not args.extra_include:
         p.error("devpac-context requires --extra-include with devices/ahi.i")
     if args.project not in ("c0man-flat", "visitor", "mental-flat", "cpm-flat", "swaptro", "desire-fm", "volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",

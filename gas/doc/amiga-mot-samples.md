@@ -231,6 +231,16 @@ and _R_GetColumn in amiga_plane.s and _R_ProjectSprite in amiga_things.s.
 All six checks agree for the other 15. The disabled Macro68 rule,
 sound server executable and C compilation are outside this profile.
 
+The separate `adoom-phx-xref` profile uses the same command options
+as `adoom-phx`. It adds a small wrapper only for the two native
+PhxAss inputs that need explicit imports. The wrappers declare
+_W_CacheLumpNum and _R_GetColumn for amiga_plane.s and _R_ProjectSprite
+for amiga_things.s, then include the original source. GAS receives
+the original sources directly and infers these imports. All 17 object
+pairs agree on sections, exported names and values, relocation targets
+and offsets, and bytes. The original 15/17 result is still measured
+without the wrappers.
+
 ### ADoom sound library
 
     python amiga-mot-projects.py adoom-sound AS ADOOM OUT --ndk DEVPAC/Include --reference VASM --project-ld LD

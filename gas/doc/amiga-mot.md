@@ -155,6 +155,7 @@ native PhxAss rows, the Ambermoon 1.9 row and Planet Rocklobster (bundled vasm 1
 | ADoom (vasm sweep) | 23 | 19 | 19 | 19 |
 | AHI (native PhxAss 4.40, staged headers) | 8 | 8 | 8 | 8 |
 | ADoom (native PhxAss 4.40 smakefile rules) | 17 | 15 | 17 | 15 |
+| ADoom (PhxAss with three explicit imports) | 17 | 17 | 17 | 17 |
 | DoomAttack | 38 | 38 | 38 | 38 |
 | Ten generic project checkouts | 70 | 49 | 49 | 48 |
 | Same checkouts with --opt-speed | 70 | 49 | 49 | 49 |
