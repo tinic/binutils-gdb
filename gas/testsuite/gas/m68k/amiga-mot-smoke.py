@@ -204,6 +204,7 @@ limit
          ["--amiga-genam"], ["3080343c 000c0003 41fa0006 00000010", "0000000c RELOC32"]),
         ("offset1 equ 8\n move.l (d3*4,offset1,a3),d0\n move.l d0,(d3*4,offset1,a4)\n"
          " move.l (d3.l*4,-4,a3),d0\n rts", [], ["20333408 29803408 20333cfc 4e754e71"]),
+        (" nop\n cnop 8,4\n rts", [], ["4e714e71 4e714e71 4e714e71 4e754e71"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"
@@ -658,7 +659,7 @@ field equ 16
         forward.write_text(" opt p+\n" + bad + "\n opt p-\ndest: rts\n")
         run(args.assembler, "--amiga-mot", "--amiga-genam", "-m68000", "-o", obj,
             forward, expected=1)
-    for bad in (" iif missing nop", " iif 1,dc.w 42", " endqr", " qrept 2\n nop", " qrept 2\n dc.l ext\n endqr",
+    for bad in (" cnop -1,4", " cnop 0,0", " iif missing nop", " iif 1,dc.w 42", " endqr", " qrept 2\n nop", " qrept 2\n dc.l ext\n endqr",
                 " qrept -2\n nop\n endqr", " qrept 3\n cnop 0,8\n endqr"):
         forward.write_text(bad + "\n")
         run(args.assembler, "--amiga-mot", "-o", obj, forward, expected=1)

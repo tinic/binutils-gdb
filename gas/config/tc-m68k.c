@@ -9170,7 +9170,10 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
   boundary = get_absolute_expression ();
   demand_empty_rest_of_line ();
   mri_comment_end (stop, stopc);
-  if (boundary < 2 || boundary > 65536 || offset < 0 || offset >= boundary)
+  /* The offset is additional padding, not a residue modulo boundary.
+     Keep the fill count representable in a 32-bit Hunk.  */
+  if (boundary < 2 || boundary > 65536 || offset < 0
+      || offset > INT_MAX - boundary)
     {
       as_bad (_("invalid CNOP offset or boundary"));
       return;

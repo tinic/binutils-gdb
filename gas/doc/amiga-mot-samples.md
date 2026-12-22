@@ -400,6 +400,17 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### femu
+
+At nonarkitten/femu `57ed60a4a357529d39a8684459a189e82858ae21`, run
+`amiga-mot-projects.py femu AS CHECKOUT OUT --reference VASM`.
+All six 68020 Hunk objects match vasm 2.0f on all six comparison fields.
+The emulator builds use the CPU020 and CPU040 feature sets with and
+without NOMATHLIB. GAS selects `--amiga-opt-speed` to convert local
+jumps and calls into branches. The scratch buffer uses `cnop 64,4`,
+which adds 64 bytes after alignment. The other inputs are genccc and
+gentruth with the 68881 enabled. This check excludes the 68080 ftest.
+
 ### Menace, Monochrome and ptplayer
 
 Run `amiga-mot-projects.py PROFILE AS CHECKOUT OUT --reference VASM`

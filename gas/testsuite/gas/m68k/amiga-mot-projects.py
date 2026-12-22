@@ -277,6 +277,16 @@ def leonardo_reference(data):
 
 
 def cases(project, root, cpu):
+    if project == "femu":
+        for model in ("020", "040"):
+            flags = ["CPU" + model + "=1", "STACK" + model + "=1"]
+            if model == "040":
+                flags.append("STACKEA=1")
+            for extra in ([], ["NOMATHLIB=1"]):
+                yield "femu.asm", "68020", flags + extra
+        for name in ("genccc.asm", "gentruth.asm"):
+            yield name, "68020", []
+        return
     if project == "ptplayer":
         # SDATA uses IFD, so its off state must be undefined.
         switches = ["SDATA=1", "MINIMAL=1", "ENABLE_SAWRECT=0",
@@ -893,6 +903,8 @@ def probe(args, root, case):
                 cmd.append("-I" + str(source.parent))
             if args.project in ("haujobb-c2p", "rocklobster", "diagrom"):
                 cmd.append("--amiga-no-opt")
+            if args.project == "femu":
+                cmd.append("--amiga-opt-speed" if name == "femu.asm" else "-m68881")
             if args.project == "haujobb":
                 cmd.append("-m68881")
             if args.project == "symphonie":
@@ -1045,6 +1057,9 @@ def probe(args, root, case):
                 cmd.append("-opt-allbra")
             elif args.project in ("t7d-examples", "t7d-demos"):
                 cmd.append("-opt-speed")
+            elif args.project == "femu":
+                if name != "femu.asm":
+                    cmd.append("-m68881")
             elif args.project not in ("ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
                                       "playground-compat", "utils", "utils-compat", "sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
                                      "lessons", "lessons-compat"):
@@ -1337,7 +1352,7 @@ def main():
               "playground-flat": ".", "playground-compat": ".",
               "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
-              "ptplayer": ".", "menace": ".", "monochrome": ".",
+              "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
               "knightmare": ".", "boing": ".", "darko": ".", "darko-kick1": ".",
               "pt4-compat": ".",
               "lessons": "DISKS", "lessons-compat": "DISKS",
@@ -1377,7 +1392,7 @@ def main():
         p.error(f"{args.project} requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
-    if args.project not in ("ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
