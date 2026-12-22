@@ -799,6 +799,10 @@ yylex (void)
   switch (*str)
     {
     case '@':
+#ifdef TE_AMIGA
+      if (amiga_mot && is_name_beginner (str[1]))
+	break;
+#endif
       /* In MRI mode, this can be the start of an octal number.  */
       if (flag_mri)
 	{

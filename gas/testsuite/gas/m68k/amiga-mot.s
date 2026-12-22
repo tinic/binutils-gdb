@@ -62,6 +62,7 @@ message	macro
 	dc.b	\1
 	endm
 	message	"A B!"
+	opt	o+
 	near	a3
 	pea	slot
 	move.l	slot.w(a3,d0.w*4),d1

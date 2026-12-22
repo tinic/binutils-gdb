@@ -1363,6 +1363,10 @@ operand (expressionS *expressionP, enum expr_mode mode)
       break;
 
     case '@':
+#ifdef TE_AMIGA
+      if (amiga_mot && is_name_beginner (*input_line_pointer))
+	goto de_fault;
+#endif
       if (! flag_m68k_mri)
 	goto de_fault;
       integer_constant (8, expressionP);

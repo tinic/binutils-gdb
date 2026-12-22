@@ -45,6 +45,7 @@ static bool amiga_relax_branches;
 static bool amiga_optimize = true;
 static bool amiga_opt_zero;
 static bool amiga_no_opt;
+static bool amiga_no_moveq;
 static bool amiga_kick1_hunks;
 bool amiga_spaces;
 bool amiga_phx_opt, amiga_native_phx;
@@ -1712,7 +1713,7 @@ amiga_phx_encoding (unsigned op)
 
   if (amiga_phx_default && (op & 0xff38) != 0xe300)
     return;
-  if (((amiga_phx_opt && !amiga_native_phx) || amiga_opt_speed)
+  if (!amiga_no_moveq && ((amiga_phx_opt && !amiga_native_phx) || amiga_opt_speed)
       && (op & 0xf1ff) == 0x203c && the_ins.numo == 3 && !the_ins.opcode[1]
       && the_ins.opcode[2] >= 128 && the_ins.opcode[2] <= 254
       && !(the_ins.opcode[2] & 1))
@@ -1881,6 +1882,10 @@ amiga_select_encoding (const char *mnemonic)
       the_ins.opcode[0] = 0x41e8 | (reg << 9) | reg;
       return;
     }
+  if (amiga_no_moveq && ((op & 0xf1ff) == 0x203c
+			 || ((op & 0xfff8) == 0x4280
+			     && !strncasecmp (mnemonic, "move", 4))))
+    return;
   if (((op & 0xf1ff) == 0x207c || (op & 0xf1ff) == 0x203c
        || (op & 0xf1ff) == 0xd1fc)
       && the_ins.nrel == 1
@@ -2820,7 +2825,11 @@ m68k_ip (char *instring)
 		  else if (opP->disp.exp.X_op != O_constant
 			   || ! issbyte (opP->disp.exp.X_add_number))
 		    losing++;
-		  else if (! m68k_quick
+		  else if ((!m68k_quick
+#ifdef TE_AMIGA
+			    || amiga_no_moveq
+#endif
+			    )
 			   && instring[3] != 'q'
 			   && instring[4] != 'q')
 		    losing++;
@@ -4950,8 +4959,17 @@ crack_operand (char *str, struct m68k_op *opP)
       && opP->reg >= ADDR0 && opP->reg <= ADDR7
       && amiga_bases[opP->reg - ADDR0] && op (&opP->disp) == O_symbol)
     {
-      op (&opP->disp) = O_subtract;
-      subs (&opP->disp) = amiga_bases[opP->reg - ADDR0];
+      symbolS *base = amiga_bases[opP->reg - ADDR0];
+      if (adds (&opP->disp) == base)
+	{
+	  op (&opP->disp) = O_constant;
+	  adds (&opP->disp) = NULL;
+	}
+      else
+	{
+	  op (&opP->disp) = O_subtract;
+	  subs (&opP->disp) = base;
+	}
     }
 #endif
   *str = c;
@@ -7809,6 +7827,7 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
     {
       ++input_line_pointer;
       SKIP_WHITESPACE ();
+      amiga_no_opt = false;
       amiga_opt_zero = true;
       amiga_optimize = amiga_relax_branches = false;
       m68k_quick = 0;
@@ -7841,14 +7860,28 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
       c = get_symbol_name (&s);
 
 #ifdef TE_AMIGA
+      if (amiga_mot && !strcasecmp (s, "o4") && (c == '+' || c == '-'))
+	{
+	  restore_line_pointer (c);
+	  ++input_line_pointer;
+	  amiga_no_moveq = c == '-';
+	  continue;
+	}
       if (amiga_mot && strcasecmp (s, "o") == 0 && (c == '+' || c == '-'))
 	{
 	  restore_line_pointer (c);
 	  ++input_line_pointer;
 	  amiga_relax_branches = c == '+';
+	  amiga_no_moveq = false;
+	  if (c == '-' && !amiga_phx_opt && !amiga_native_phx)
+	    {
+	      /* OPT O- preserves explicitly sized branches, unlike OPT 0.  */
+	      amiga_no_opt = amiga_opt_zero = true;
+	      m68k_quick = 0;
+	    }
 	  if (amiga_opt_zero && c == '+')
 	    {
-	      amiga_opt_zero = false;
+	      amiga_no_opt = amiga_opt_zero = false;
 	      m68k_quick = 1;
 	    }
 	  amiga_optimize = amiga_phx_opt || c == '+';

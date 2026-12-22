@@ -278,6 +278,11 @@ read_begin (void)
 
   if (flag_mri)
     lex_type['?'] = LEX_BEGIN_NAME | LEX_NAME;
+#ifdef TE_AMIGA
+  /* Allow @Open without swallowing the @ in GNU a0@ addressing.  */
+  if (amiga_mot)
+    lex_type['@'] |= LEX_BEGIN_NAME;
+#endif
 
   stabs_begin ();
 

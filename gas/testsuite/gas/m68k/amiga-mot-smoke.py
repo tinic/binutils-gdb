@@ -154,6 +154,22 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" dc.l @Open\n@Open: moveq #@17,d0\n bsr @Close\n nop\n@Close: rts",
+         [], ["00000004 700f6102 4e714e75", "00000000 RELOC32"]),
+        (""" opt o4-
+ move.l #1,d1
+ move.l #$20000,d2
+ move.l #142,d3
+ move.l #0,d4
+ add.l #1,d0
+ clr.l d2
+ moveq #5,d5
+ opt o4+
+ move.l #3,d6""", ["--amiga-opt-speed"],
+         ["223c0000 0001243c 00020000 263c0000", "008e4284 52807400 7a057c03"]),
+        (" opt o-\n near a3\n pea slot\n move.l #1,d0\n far\n opt o+\n"
+         " move.l #1,d0\n section __MERGED,bss\nslot: ds.l 1",
+         [], ["48790000 0000203c 00000001 70014e71", "00000002 RELOC32"]),
         (r"""Push macro
  dc.w 1
  endm

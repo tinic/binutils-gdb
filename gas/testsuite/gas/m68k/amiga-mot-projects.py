@@ -108,6 +108,9 @@ def cases(project, root, cpu):
         for name in re.findall(r"\$\(SRCDIR\)/([\w-]+\.s)", rules):
             yield "chunky/" + name, "68020", []
         return
+    if project == "playsid":
+        yield "playsid.asm", "68060", []
+        return
     if project in ("hippo", "hippo-compat"):
         for flags in (["DEBUG=0"], ["DEBUG=1"], ["DEBUG=1", "SERIALDEBUG=1"]):
             yield "puu016.s", "68000", flags
@@ -245,6 +248,14 @@ def probe(args, root, case):
             includes.append(args.ndk)
         if args.project in ("agaos", "symphonie"):
             includes.extend(args.extra_include)
+    if args.project == "playsid":
+        revision = subprocess.check_output(
+            ["git", "describe", "--always"], cwd=root, text=True).strip()
+        if not re.fullmatch(r"[a-zA-Z0-9._-]+", revision):
+            raise ValueError("unexpected PlaySID revision")
+        (folder / "git.gen.i").write_text(
+            f'GIT MACRO\n dc.b "{revision}"\n ENDM\n')
+        includes = [folder, args.ndk, *args.extra_include, root / "resid-68k"]
     hippo = args.project in ("hippo", "hippo-compat")
     if hippo:
         includes = [*args.extra_include, args.ndk, root, root / "Include"]
@@ -259,6 +270,8 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project == "playsid":
+                cmd.extend(["--amiga-kick1-hunks", "--defsym", "__VASM=1"])
             if hippo:
                 # Select the CLI build and the MC68020 guard around xxhash32.
                 cmd.extend(["--amiga-case-macros", "--amiga-kick1-hunks",
@@ -316,6 +329,8 @@ def probe(args, root, case):
                 cmd.extend(["-esc", "-sc"])
             elif args.project == "alpine":
                 cmd.append("-esc")
+            elif args.project == "playsid":
+                cmd.extend(["-kick1hunks", "-nosym", "-showcrit"])
             elif hippo:
                 cmd.extend(["-kick1hunks", "-nosym"])
             elif args.project == "haujobb-c2p":
@@ -416,7 +431,8 @@ def main():
               "sample": ".", "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
               "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
-              "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": "."}
+              "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
+              "playsid": "."}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
     p.add_argument("--objdump", type=Path, help="stage Haujobb with --objcopy")
