@@ -43,6 +43,7 @@ static enum m68k_register amiga_near_reg;
 static bool amiga_relax_branches;
 static bool amiga_optimize = true;
 static bool amiga_opt_zero;
+static bool amiga_no_opt;
 bool amiga_spaces;
 bool amiga_phx_opt, amiga_native_phx;
 bool amiga_esc;
@@ -3825,7 +3826,8 @@ m68k_ip (char *instring)
 	    case 'B':
 #ifdef TE_AMIGA
 	      /* PhxAss OPT 0 uses word displacements even for .S/.B.  */
-	      if (amiga_opt_zero && (the_ins.opcode[0] & 0xf000) == 0x6000)
+	      if (amiga_opt_zero && !amiga_no_opt
+		  && (the_ins.opcode[0] & 0xf000) == 0x6000)
 		goto amiga_word_branch;
 	      if (amiga_relax_branches && adds (&opP->disp)
 		  && !subs (&opP->disp))
@@ -5460,6 +5462,16 @@ md_begin (void)
   int i;
 
 #ifdef TE_AMIGA
+  if (amiga_no_opt)
+    {
+      if (!amiga_mot)
+	as_fatal (_("--amiga-no-opt requires --amiga-mot"));
+      if (amiga_phx_opt || amiga_opt_speed || amiga_relax_branches)
+	as_fatal (_("--amiga-no-opt conflicts with optimization options"));
+      amiga_opt_zero = true;
+      amiga_optimize = false;
+      m68k_quick = 0;
+    }
   if ((amiga_small_code || amiga_opt_speed) && !amiga_mot)
     as_fatal (_("Amiga optimization options require --amiga-mot"));
   if (amiga_esc && !amiga_mot)
@@ -9029,6 +9041,8 @@ const struct option md_longopts[] = {
   {"amiga-mot", no_argument, NULL, OPTION_AMIGA_MOT},
 #define OPTION_AMIGA_SDREG (OPTION_MD_BASE + 9)
   {"amiga-sdreg", required_argument, NULL, OPTION_AMIGA_SDREG},
+#define OPTION_AMIGA_NO_OPT (OPTION_MD_BASE + 17)
+  {"amiga-no-opt", no_argument, NULL, OPTION_AMIGA_NO_OPT},
 #define OPTION_AMIGA_PHXASS (OPTION_MD_BASE + 16)
   {"amiga-phxass", no_argument, NULL, OPTION_AMIGA_PHXASS},
 #define OPTION_AMIGA_PHX_OPT (OPTION_MD_BASE + 10)
@@ -9062,6 +9076,9 @@ md_parse_option (int c, const char *arg)
       if (!arg || arg[0] < '0' || arg[0] > '7' || arg[1])
 	as_fatal (_("expected address register number 0 to 7"));
       amiga_near_reg = ADDR0 + arg[0] - '0';
+      break;
+    case OPTION_AMIGA_NO_OPT:
+      amiga_no_opt = true;
       break;
     case OPTION_AMIGA_PHXASS:
       amiga_native_phx = true;
@@ -9267,6 +9284,7 @@ md_show_usage (FILE *stream)
 #ifdef TE_AMIGA
   fprintf (stream, _("--amiga-mot\t\texperimental Amiga Motorola syntax (implies --mri)\n"));
   fprintf (stream, _("--amiga-sdreg=N\t\tset initial small data register A0 to A7\n"));
+  fprintf (stream, _("--amiga-no-opt\t\tdisable rewrites and retain explicit branch sizes\n"));
   fprintf (stream, _("--amiga-phxass\t\tnative PhxAss encodings and optimizations\n"));
   fprintf (stream, _("--amiga-phx-opt\t\tlegacy optimizations that may change flags\n"));
   fprintf (stream, _("--amiga-phx-branches\trelax explicit byte and word branches\n"));

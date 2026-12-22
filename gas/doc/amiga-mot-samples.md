@@ -128,7 +128,7 @@ generic 68040 probes. The two C2P routines also appear in the examples.
 
 [Parcade](https://github.com/jonathanbennett73/amiga-parcade/tree/37a71824eb70a45a235cd0ad8fed10cac03c0747)
 uses Source/IntroWrapper_1.2.s as a single translation unit with the
-DevPac headers and vasm -devpac. Both assemblers reported missing
+DevPac headers, vasm -devpac and GAS --amiga-no-opt. Both reported missing
 FUNCDEF with the tested NDK alone. The checkout needs case-insensitive
 filename lookup for the supplied include spelling. Neither the wrapper
 nor any included graphics or player data should be copied into tests.

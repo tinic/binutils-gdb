@@ -28,7 +28,7 @@ that produced a Hunk object under the tested vasm 2.0f options, except for the n
 | itslauri startup probes (68040, --opt-speed) | 4 | 4 | 4 | 4 |
 | fat95 subset (--opt-speed) | 9 | 8 | 8 | 8 |
 | agaos (native PhxAss 4.40) | 40 | 38 | 38 | 38 |
-| Parcade DevPac wrapper | 1 | 1 | 1 | 0 |
+| Parcade DevPac wrapper | 1 | 1 | 1 | 1 |
 
 Luett and the generic probes overlap. The header wrappers exercise
 inclusion and a sentinel, not all macro expansions. Shared failures
@@ -795,7 +795,7 @@ constants independently of PhxAss optimizations.
 Same-name BSS and data hunks can be reopened independently. Nonbinary
 CNOP boundaries and nonzero offsets currently require a fixed section
 prefix. Deferred FAIL checks now include relational IF directives.
-Parcade assembles but eight code sections differ from vasm -devpac.
+Before --amiga-no-opt, eight Parcade code sections differed from vasm -devpac.
 The identify profile uses -sc on the reference side. GAS still needs
 the corresponding small-code relocation behavior and an independent
 opt-in for constant rewrites. Keep these choices explicit because
@@ -854,3 +854,14 @@ The agaos profile compares individual objects only. BuildDisplay.s
 and WriteCopperPtrs.s require hardware/bplbits.i in both assemblers.
 See [the external sample instructions](amiga-mot-samples.md) for
 the include setup and invocation.
+
+### Preserving instruction widths
+
+Use `--amiga-mot --amiga-no-opt` for the Parcade and DevPac probes.
+This starts with rewrites disabled, retains zero displacements and
+uses word branches by default. Explicit .S and .B stay short, unlike
+PhxAss OPT 0. An in-source OPT O+ can re-enable optimizations.
+The option conflicts with --amiga-phx-opt, --amiga-phxass,
+--amiga-phx-branches and --amiga-opt-speed. Parcade now matches
+across all eight previously differing sections, including relocation
+offsets. All 274 accepted DevPac wrappers still agree.

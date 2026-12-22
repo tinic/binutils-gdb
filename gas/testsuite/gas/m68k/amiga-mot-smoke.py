@@ -152,6 +152,25 @@ limit
             if "60020001 " + expected not in dump:
                 raise ValueError(dump)
     print("Fixed-width conditional data and invalid alternatives passed")
+    unoptimized = d / "no-opt.s"
+    unoptimized.write_text(""" bra.s nearby
+ nop
+nearby:
+ bra done
+ clr.l d0
+ move.w d0,0(a1)
+done:
+ rts
+""")
+    run(args.assembler, "--amiga-mot", "--amiga-no-opt", "-m68000",
+        "-o", obj, unoptimized)
+    dump = run(args.objdump, "-s", obj)
+    if "60024e71 60000008 42803340 00004e75" not in dump:
+        raise ValueError(dump)
+    for flags in [[], ["--amiga-mot", "--amiga-opt-speed"]]:
+        run(args.assembler, "--amiga-no-opt", *flags, "-o", obj,
+            unoptimized, expected=1)
+    print("DevPac explicit short and implicit word branches passed")
     fp = d / "fp.s"
     fp.write_text(""" machine 68020
  fpu
