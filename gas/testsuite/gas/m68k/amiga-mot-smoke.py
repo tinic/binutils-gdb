@@ -152,6 +152,64 @@ limit
             if "60020001 " + expected not in dump:
                 raise ValueError(dump)
     print("Fixed-width conditional data and invalid alternatives passed")
+    forward = d / "forward.s"
+    for source, flags, chunks in [
+        (" mulu.l factor,d3\nfactor: dc.l 1", [], ["4c3a3003 00020000 00014e71"]),
+        (" move.l #(units*2*$10000/360),d0\nunits equ 360\n rts",
+         [], ["70024840 4e754e71"]),
+        (" beq.w target\n ds.b 126\n cnop 0,4\ntarget: rts",
+         ["--amiga-phx-branches", "--amiga-opt-speed"], ["67000082", "00004e71 4e754e71"]),
+        (" beq.w target\n ds.b 124\n cnop 0,4\ntarget: rts",
+         ["--amiga-phx-branches", "--amiga-opt-speed"], ["677e0000"]),
+        (""" move.l zero(a0),zero(a1)
+ move.w one(a1),zero(a2)
+ move.l zero(a3),one(a4)
+ move.l one(a5),one(a6)
+ move.l #finish-start-4,d1
+ move.l #finish-start+125,d3
+start: nop
+finish: rts
+zero equ 0
+one equ 1""", [],
+         ["229034a9 00012953 00012d6d 00010001", "72fe767f 4e714e75"]),
+        ("b1: dc.l 0\nE8: dc.l b1\n machine 68080\n move.l e8,b1",
+         [], ["00000000 00000000 71092240", "00000004 RELOC32"]),
+        (" nop\n bra first\n cnop 0,4\nfirst:\n bra second\n cnop 0,4\n"
+         "second:\n bra third\nthird:\n rts",
+         ["--amiga-opt-speed"], ["4e716000 00044e71 60024e71 4e754e71"]),
+        (" move #0,$dff106\n cmpi.w #zero,d1\n cmpi.l #zero,d2\n"
+         " cmpi.w #one,d3\n cmpi.l #external,d4\nzero equ 0\none equ 1\n"
+         " xref external\n rts", [],
+         ["427900df f1064a41 4a820c43 00010c84", "00000000 4e754e71", "RELOC32"]),
+        (" cmp.b table+offset,d6\n cmpi.w #-4,offset2(a5)\n eor.w #$ffff,d1\n"
+         " andi.w #$ffff,d6\ntable: dc.l 0\noffset equ 2\noffset2 equ 0",
+         [], ["bc3a000c 0c55fffc 46414a46 00000000"]),
+        (""" move.w #zero,zero(a0)
+ move.w #zero,field(a1)
+ move.w #one,zero(a2)
+ move.w #one,field(a3)
+ cmpi.w #zero,zero(a4)
+ cmpi.w #zero,field(a5)
+ cmpi.w #one,zero(a6)
+ cmpi.w #one,field(a0)
+ move.w #ext,field(a1)
+ cmpi.w #ext,zero(a2)
+zero equ 0
+one equ 1
+field equ 16
+ xref ext
+ rts""", [],
+         ["42504269 001034bc 0001377c 00010010",
+          "4a544a6d 00100c56 00010c68 00010010",
+          "337c0000 00100c52 00004e75", "00000022 RELOC16", "00000028 RELOC16"]),
+    ]:
+        forward.write_text(" machine 68020\n" + source + "\n")
+        run(args.assembler, "--amiga-mot", "-l", "-m68020", *flags, "-o", obj, forward)
+        dump = run(args.objdump, "-sr", obj)
+        assert all(chunk in dump for chunk in chunks), (source, dump)
+    forward.write_text(" bsr.s nxt\nnxt: rts\n")
+    run(args.assembler, "--amiga-mot", "-o", obj, forward, expected=1)
+
     control = d / "control.s"
     control.write_text(""" machine 68040
  movec TC,d0

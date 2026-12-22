@@ -2624,7 +2624,14 @@ relax_frag (segT segment, fragS *fragP, long stretch)
 	     far that omitting STRETCH would make the branch
 	     negative.  Don't allow this in case the negative reach is
 	     large enough to require a larger branch instruction.  */
-	  else if (target < address)
+	  else if (target < address
+#ifdef TE_AMIGA
+		   /* Alignment can also make a forward target temporarily
+		      appear adjacent. Wait for the next pass before forcing
+		      a zero-distance byte branch to word width.  */
+		   || (amiga_mot && target == address)
+#endif
+		   )
 	    return 0;
 	}
     }

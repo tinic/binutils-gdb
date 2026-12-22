@@ -118,11 +118,18 @@ extern struct relax_type md_relax_table[];
 #ifndef M68K_CAN_NOP_BRANCH
 #define M68K_CAN_NOP_BRANCH(F) 0
 #endif
+#ifdef TE_AMIGA
+#define M68K_KEEP_WORD_BRANCH(F, A) \
+  ((A) >= 126 && (A) <= 127 && amiga_keep_word_branch (F))
+#else
+#define M68K_KEEP_WORD_BRANCH(F, A) 0
+#endif
 #define md_prepare_relax_scan(fragP, address, aim, this_state, this_type) \
   do                                                                       \
     {                                                                      \
-      if (aim == 0 && this_type->rlx_forward == 127                        \
-	  && !M68K_CAN_NOP_BRANCH (fragP))                                \
+      if (this_type->rlx_forward == 127                                   \
+	  && ((aim == 0 && !M68K_CAN_NOP_BRANCH (fragP))                 \
+	      || M68K_KEEP_WORD_BRANCH (fragP, aim)))                                \
 	aim = 128;                                                         \
     }                                                                      \
   while (0)

@@ -716,6 +716,25 @@ m68k_reg_parse (char **ccp)
   *p = 0;
   symbolp = symbol_find (start);
 #ifdef TE_AMIGA
+  /* The Apollo banks must not reserve labels on classic CPUs.
+     Test at use time since MACHINE can change within a file.  */
+  if (amiga_mot && amiga_apollo_registers ()
+      && p - start >= 2 && p - start <= 3
+      && (TOLOWER (*start) == 'b' || TOLOWER (*start) == 'e')
+      && ISDIGIT (start[1])
+      && (p - start == 2 || (start[1] != '0' && ISDIGIT (start[2]))))
+    {
+      bool data = TOLOWER (*start) == 'e';
+      int n = start[1] - '0';
+      if (p - start == 3)
+	n = n * 10 + start[2] - '0';
+      if (n < (data ? 24 : 8))
+	{
+	  *p = c;
+	  *ccp = p;
+	  return (data ? DATA8 : ADDR8) + n;
+	}
+    }
   if (amiga_mot && !symbolp && p - start < 32)
     {
       /* Register names are case-insensitive. Never fold an ordinary

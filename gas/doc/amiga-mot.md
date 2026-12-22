@@ -34,6 +34,9 @@ that produced a Hunk object under the tested vasm 2.0f options, except for the n
 | AmigaAudioMixer object rules | 45 | 45 | 45 | 45 |
 | agaos (native PhxAss 4.40) | 40 | 38 | 38 | 38 |
 | Parcade DevPac wrapper | 1 | 1 | 1 | 1 |
+| Symphonie (68020, -phxass) | 1 | 1 | 1 | 1 |
+| Haujobb chunky-to-planar routines | 25 | 25 | 25 | 25 |
+| Haujobb wrappers and WTEST | 3 | 3 | 3 | 3 |
 
 Luett and the generic probes overlap. The header wrappers exercise
 inclusion and a sentinel, not all macro expansions. Shared failures

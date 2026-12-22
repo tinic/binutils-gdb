@@ -16,6 +16,7 @@ union amiga_frag_data
   struct
   {
     struct symbol *subtract;
+    struct symbol *word_immediate;
     bool baserel;
     bool source;
   } displacement;
@@ -34,10 +35,17 @@ extern void amiga_mot_finish_sections (void);
 /* Only the opt-in Amiga Motorola dialect accepts quoted MRI filenames.  */
 extern int amiga_mot;
 extern bool amiga_spaces;
+extern bool amiga_apollo_registers (void);
 extern bool amiga_phx_opt, amiga_native_phx;
 extern bool amiga_esc;
 extern int amiga_escape_char (int);
+extern bool amiga_opt_speed;
+extern bool amiga_keep_word_branch (struct frag *);
+/* An adjacent label permits removal. Across alignment the speed
+   profile keeps a branch and widens a final zero displacement.  */
 #define M68K_CAN_NOP_BRANCH(F) \
+  (M68K_CAN_REMOVE_BRANCH (F) && !amiga_opt_speed)
+#define M68K_CAN_REMOVE_BRANCH(F) \
   ((F)->fr_opcode && ((F)->fr_opcode[0] & 0xf0) == 0x60 \
    && (F)->fr_opcode[0] != 0x61 && (F)->tc_frag_data.absolute.relax_branches)
 extern char *amiga_scope_label (char *, int);

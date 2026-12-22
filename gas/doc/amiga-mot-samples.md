@@ -58,8 +58,8 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [jotd666/jst](https://github.com/jotd666/jst/tree/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685) | 25 | 32 | [build](https://github.com/jotd666/jst/blob/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685/src/Makefile) | -no-opt and local include roots | 6/6 match with WHDLoad headers |
 | [keirf/amiga-stuff](https://github.com/keirf/amiga-stuff/tree/fdf7f28e6eb8e6084581df083d37d363052527fd) | 22 | 2 | [build](https://github.com/keirf/amiga-stuff/blob/fdf7f28e6eb8e6084581df083d37d363052527fd/Makefile) | GNU as control, mixed toolchains | pending |
 | [koobo/HippoPlayer](https://github.com/koobo/HippoPlayer/tree/00200975c036ff908c3b0d8658f6df5e85e95cb1) | 87 | 27 | [build](https://github.com/koobo/HippoPlayer/blob/00200975c036ff908c3b0d8658f6df5e85e95cb1/Makefile) | -kick1hunks -Fhunkexe with DEBUG variants | pending |
-| [leifo/haujobb-amiga](https://github.com/leifo/haujobb-amiga/tree/4ecc4f6e7a125dd7e0193422f8b7970aa8b9eda3) | 50 | 43 | [build](https://github.com/leifo/haujobb-amiga/blob/4ecc4f6e7a125dd7e0193422f8b7970aa8b9eda3/makefile) | -m68020 -m68882 floating point | pending |
-| [MastaTabs/Symphonie](https://github.com/MastaTabs/Symphonie/tree/c7d8854f9c9dafa9f74cb339838009072a20a404) | 9 | 47 | [build](https://github.com/MastaTabs/Symphonie/blob/c7d8854f9c9dafa9f74cb339838009072a20a404/build.sh) | -phxass -m68020 with NDK 3.9 | pending |
+| [leifo/haujobb-amiga](https://github.com/leifo/haujobb-amiga/tree/4ecc4f6e7a125dd7e0193422f8b7970aa8b9eda3) | 50 | 43 | [build](https://github.com/leifo/haujobb-amiga/blob/4ecc4f6e7a125dd7e0193422f8b7970aa8b9eda3/makefile) | -m68020 -m68882 floating point | 25/25 converters and 3/3 top-level objects match |
+| [MastaTabs/Symphonie](https://github.com/MastaTabs/Symphonie/tree/c7d8854f9c9dafa9f74cb339838009072a20a404) | 9 | 47 | [build](https://github.com/MastaTabs/Symphonie/blob/c7d8854f9c9dafa9f74cb339838009072a20a404/build.sh) | -phxass -m68020 with NDK 3.9 | 1/1 object matches |
 | [miniupnp/Amiga](https://github.com/miniupnp/Amiga/tree/6684404fc4fb255c6d93a141a0ccb07396e77a94) | 3 | 0 | [build](https://github.com/miniupnp/Amiga/blob/6684404fc4fb255c6d93a141a0ccb07396e77a94/PlayVOC/Makefile) | -kick1hunks -no-fpu and CODE | 3 / 3 / 3 |
 | [nicodex/amiga-font-luett](https://github.com/nicodex/amiga-font-luett/tree/b6671ae50c502d2f7d1ee744ac3b2cb278d6732e) | 14 | 2 | [build](https://github.com/nicodex/amiga-font-luett/blob/b6671ae50c502d2f7d1ee744ac3b2cb278d6732e/Makefile) | Font data, library and executable targets | 0 / 0 / 14 |
 | [nicodex/HelloAmi](https://github.com/nicodex/HelloAmi/tree/6dae73b6968cc2caaea356b7a35b0ae1dd78fe09) | 25 | 1 | pending | Boot blocks and conditional examples, recipe unresolved | 25 / 25 / 25 |
@@ -213,6 +213,40 @@ and libimagequant 2.18.0. The remaining 13 probes require additional
 assets including resized images and generated tile maps. The runner
 does not invoke host build scripts. Reference options include -esc.
 GAS uses --amiga-esc and --amiga-opt-speed.
+
+### Symphonie and Haujobb
+
+Use the pinned checkouts in the table above. HippoPlayer supplies extra
+library headers for Symphonie. Set OBJCOPY to the Amiga toolchain's objcopy.
+
+```sh
+python "$probe" symphonie "$AS" "$SYMPHONIE" "$OUT/symphonie" \
+  --reference "$VASM" --ndk "$NDK" --extra-include "$HIPPO/Include"
+python "$probe" haujobb-c2p "$AS" "$HAUJOBB" "$OUT/haujobb-c2p" \
+  --reference "$VASM" --ndk "$NDK"
+python "$probe" haujobb "$AS" "$HAUJOBB" "$OUT/haujobb" \
+  --reference "$VASM" --ndk "$NDK" --objdump "$OBJDUMP" --objcopy "$OBJCOPY"
+for project in symphonie haujobb-c2p haujobb; do
+  python gas/testsuite/gas/m68k/amiga-mot-compare.py "$OBJDUMP" \
+    "$OUT/$project" "$OUT/$project/cmp.json" --project reference
+done
+```
+
+Symphonie exercises forward equates, two variable address fields in one
+MOVE, aligned branches and cross-section references. The 135,592 bytes
+of Hunkstart match with the speed and PhxAss branch options. Speed
+optimizations can change condition codes. Native PhxAss is a separate
+profile with different instruction choices.
+
+The Haujobb staging step copies wos into the output directory. It reads
+25 literal rules from sub/makefile and assembles with optimization off.
+A second source file defines a symbol just after each payload to measure
+its length before Hunk padding. All 25 payloads at origin zero match
+vasm -Fbin. Both assemblers then use the checked GAS binaries in
+wickedlink.s, wickedquicklink.s and the WTEST build of wos_v1.63.s.
+The wrappers use the 68881 instruction set for the 68882 target.
+These checks cover assembly and embedded bytes. Running the programs
+on a real Amiga remains open.
 
 ### Native startup profile
 

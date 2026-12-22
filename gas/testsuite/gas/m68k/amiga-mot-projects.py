@@ -103,6 +103,19 @@ def alpine_cases(root):
 
 
 def cases(project, root, cpu):
+    if project == "haujobb-c2p":
+        rules = (root / "makefile").read_text()
+        for name in re.findall(r"\$\(SRCDIR\)/([\w-]+\.s)", rules):
+            yield "chunky/" + name, "68020", []
+        return
+    if project == "symphonie":
+        yield "Symphonie Source.Assembler", "68020", []
+        return
+    if project == "haujobb":
+        yield "wickedlink.s", "68020", []
+        yield "wickedquicklink.s", "68020", []
+        yield "wos_v1.63.s", "68020", ["WTEST=1"]
+        return
     if project == "startup":
         for mode in ("default", "all"):
             for source in ("test8bpl.s", "testham.s"):
@@ -226,7 +239,7 @@ def probe(args, root, case):
         source = root / name
         if args.ndk and args.ndk not in includes:
             includes.append(args.ndk)
-        if args.project == "agaos":
+        if args.project in ("agaos", "symphonie"):
             includes.extend(args.extra_include)
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
@@ -239,6 +252,12 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project == "haujobb-c2p":
+                cmd.append("--amiga-no-opt")
+            if args.project == "haujobb":
+                cmd.append("-m68881")
+            if args.project == "symphonie":
+                cmd.append("--amiga-phx-branches")
             if args.project == "alpine":
                 cmd.append("--amiga-esc")
             if args.project == "jst":
@@ -252,7 +271,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-no-opt")
             if args.project in ("identify", "xsysinfo"):
                 cmd.extend(["--amiga-esc", "--amiga-small-code", "--amiga-opt-speed"])
-            elif (args.opt_speed or args.project == "alpine"
+            elif (args.opt_speed or args.project in ("alpine", "haujobb", "symphonie")
                   or (args.project == "mixer" and cpu != "68010")):
                 cmd.append("--amiga-opt-speed")
             if args.project == "identify":
@@ -286,6 +305,10 @@ def probe(args, root, case):
                 cmd.extend(["-esc", "-sc"])
             elif args.project == "alpine":
                 cmd.append("-esc")
+            elif args.project == "haujobb-c2p":
+                cmd.append("-no-opt")
+            elif args.project == "haujobb":
+                cmd.append("-m68882")
             elif args.project == "ldos":
                 cmd.append("-opt-allbra")
             elif args.project != "sample":
@@ -321,14 +344,61 @@ def probe(args, root, case):
     return key, result
 
 
+def stage_haujobb(args, root):
+    """Build the INCBIN payloads in a private copy of wos."""
+    if args.out.is_relative_to(root):
+        raise ValueError("stage outside the source tree")
+    stage = args.out / "wos"
+    shutil.copytree(root, stage)
+    sub = stage / "sub"
+    marker = args.out / "end.s"
+    marker.write_text(" xdef __c2p_end\n__c2p_end:\n")
+    for name, cpu, _ in cases("haujobb-c2p", sub, None):
+        base = args.out / Path(name).stem
+        obj, raw, ref = (base.with_suffix(ext) for ext in (".o", ".raw", ".ref"))
+        subprocess.run([args.assembler, "--amiga-mot", "--amiga-no-opt",
+                        "-m" + cpu, "-l", "-o", obj, name, marker],
+                       cwd=sub, check=True, timeout=30)
+        listing = subprocess.check_output([args.objdump, "-tr", obj],
+                                          text=True, timeout=30)
+        end = re.search(r"^([0-9a-fA-F]+)\s+g\s+CODE\s+.* __c2p_end$",
+                        listing, re.MULTILINE)
+        # At origin zero the only supported fixups are absolute references
+        # to the same code section. Their addends are already in the bytes.
+        relocations = listing.split("RELOCATION RECORDS")[1:]
+        if not end or any(not re.fullmatch(r"FOR \[CODE\]:\s+OFFSET\s+TYPE\s+VALUE"
+                                            r"(?:\s+[0-9a-fA-F]+\s+RELOC32\s+CODE)*",
+                                            block.strip()) for block in relocations):
+            raise ValueError(f"{name} needs one flat code payload")
+        subprocess.run([args.objcopy, "-O", "binary", obj, raw],
+                       check=True, timeout=30)
+        # Hunk sizes include longword padding. Never strip actual trailing
+        # NOPs or zeros, or use the reference length to truncate GAS output.
+        data = raw.read_bytes()
+        size = int(end[1], 16)
+        if not 0 <= len(data) - size < 4:
+            raise ValueError(f"{name} has unexpected section padding")
+        if args.reference:
+            subprocess.run([args.reference, "-quiet", "-Fbin", "-no-opt",
+                            "-m" + cpu, "-o", ref, name],
+                           cwd=sub, check=True, timeout=30)
+            if data[:size] != ref.read_bytes():
+                raise ValueError(f"{name} raw bytes differ")
+        (sub / name).with_suffix(".bin").write_bytes(data[:size])
+    return stage
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     subdir = {"adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
-              "alpine": ".", "startup": "."}
+              "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
+              "haujobb-c2p": "wos/sub"}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
+    p.add_argument("--objdump", type=Path, help="stage Haujobb with --objcopy")
+    p.add_argument("--objcopy", type=Path, help="stage Haujobb with --objdump")
     p.add_argument("--opt-speed", action="store_true",
                    help="enable MOVEQ/ADD constant synthesis (changes flags)")
     p.add_argument("--phx-opt", action="store_true",
@@ -341,7 +411,7 @@ def main():
     p.add_argument("--volamos", type=Path, help="run agaos or startup reference via VolamOS")
     p.add_argument("--ndk", type=Path)
     p.add_argument("--extra-include", type=Path, action="append", default=[],
-                   help="additional identify, jst or agaos include root (repeatable)")
+                   help="additional project include root (repeatable)")
     p.add_argument("--locale", type=Path, help="identify FlexCat output directory")
     args = p.parse_args()
     if args.project == "startup" and not args.volamos:
@@ -351,13 +421,17 @@ def main():
     if args.project not in ("devpac", "startup") and not args.ndk:
         p.error("--ndk is required for application probes")
     args.extra_include = [p.resolve(strict=True) for p in args.extra_include]
-    for key in ("assembler", "reference", "ndk", "locale", "volamos"):
+    for key in ("assembler", "reference", "ndk", "locale", "volamos", "objdump", "objcopy"):
         path = getattr(args, key)
         if path:
             setattr(args, key, path.resolve(strict=True))
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()
+    if args.objdump or args.objcopy:
+        if args.project != "haujobb" or not (args.objdump and args.objcopy):
+            p.error("--objdump and --objcopy must be used together for haujobb")
+        root = stage_haujobb(args, root)
     with ThreadPoolExecutor(max_workers=4) as pool:
         inputs = cases(args.project, root, args.sample_cpu)
         results = dict(pool.map(lambda c: probe(args, root, c), inputs))
