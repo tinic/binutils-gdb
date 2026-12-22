@@ -400,6 +400,24 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Amiga Assembly
+
+The [book snapshot](https://github.com/codeEbooks/Amiga_Assembly/tree/90acadede461a90c98150d8799a30189432d68b4)
+contains 284 .asm files. The ebooks profile selects the 282 with a
+neighboring .bin and compares against both that file and fresh vasm
+-Fbin output. All 282 match, totaling 283,826 bytes.
+
+```sh
+python "$probe" ebooks "$AS" "$BOOK" "$OUT/ebooks" --reference "$VASM" \
+  --objdump "$OBJDUMP" --objcopy "$OBJCOPY"
+```
+
+The runner supplies an ORG 0 prelude for flat addressing and a trailing
+symbol to measure the payload before Hunk padding. It rejects unexpected
+relocations. In this mode MOVE.L can use MOVEQ for an address in the
+initial fixed fragment. Without the explicit origin the address retains
+its relocation. The comparison ends before disk construction.
+
 ### vAmigaTS
 
 Use the [vAmigaTS snapshot](https://github.com/dirkwhoffmann/vAmigaTS/tree/119af0adc097a93ce5b6d3bfd30f72efd44f0fa8)

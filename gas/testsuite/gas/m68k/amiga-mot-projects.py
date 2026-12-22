@@ -763,14 +763,15 @@ def probe(args, root, case):
     return key, result
 
 
-def flat_binary(args, cwd, name, cpu, gas_flags, ref_flags):
+def flat_binary(args, cwd, name, cpu, gas_flags, ref_flags, folder=None):
+    folder = folder or args.out
     stream = "--amiga-org-stream" in gas_flags
     markers = []
     if not stream:
-        marker = args.out / "end.s"
+        marker = folder / "end.s"
         marker.write_text(" xdef __amiga_flat_end\n__amiga_flat_end:\n")
         markers.append(marker)
-    base = args.out / Path(name).stem
+    base = folder / Path(name).stem
     obj, raw, ref = (base.with_suffix(ext) for ext in (".o", ".raw", ".ref"))
     subprocess.run([args.assembler, "--amiga-mot", *gas_flags,
                     "-m" + cpu, "-l", "-o", obj, name, *markers],
@@ -825,7 +826,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "storm": ".", "fa18": "original", "fa18-flat": "original",
-              "mediapoint": ".", "alkis": ".", "vamigats": ".",
+              "mediapoint": ".", "alkis": ".", "vamigats": ".", "ebooks": ".",
               "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
               "uade": "amigasrc", "ambermoon": "AmbermoonSource/src", "ambermoon-19": "AmbermoonSource/src",
@@ -860,7 +861,7 @@ def main():
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
     if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
-                            "storm", "fa18", "fa18-flat") and not args.ndk:
+                            "storm", "fa18", "fa18-flat", "ebooks") and not args.ndk:
         p.error("--ndk is required for application probes")
     args.extra_include = [p.resolve(strict=True) for p in args.extra_include]
     for key in ("assembler", "reference", "ndk", "locale", "volamos", "objdump", "objcopy"):
@@ -944,6 +945,25 @@ def main():
             if not dst.is_symlink() and dst.read_bytes() == target.encode("ascii"):
                 shutil.copyfile(dst.parent / target, dst)
         root = stage
+    if args.project == "ebooks":
+        if not (args.objdump and args.objcopy):
+            p.error("ebooks requires --objdump and --objcopy")
+        origin = args.out / "origin.s"
+        origin.write_text(" org 0\n")
+        sources = sorted(s for s in root.rglob("*.asm") if s.with_suffix(".bin").is_file())
+        if not sources:
+            p.error("no paired .asm and .bin files")
+        total = 0
+        for source in sources:
+            folder = args.out / source.relative_to(root)
+            folder.mkdir(parents=True)
+            data = flat_binary(args, source.parent, source.name, "68000",
+                               ["--amiga-opt-speed", "--amiga-org", origin], [], folder)
+            if data != source.with_suffix(".bin").read_bytes():
+                raise ValueError(f"{source} differs from stored binary")
+            total += len(data)
+        print(len(sources), "stored binaries matched,", total, "bytes")
+        return 0
     if args.project == "fa18-flat":
         if not (args.objdump and args.objcopy):
             p.error("fa18-flat requires --objdump and --objcopy")

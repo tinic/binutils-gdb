@@ -48,6 +48,7 @@ extern bool amiga_apollo_registers (void);
 extern bool amiga_phx_opt, amiga_native_phx;
 extern bool amiga_esc, amiga_auto_align, amiga_org;
 extern bool amiga_fixed_origin (void);
+extern symbolS *amiga_zero_origin;
 extern void amiga_mot_finish (void);
 #define md_finish amiga_mot_finish
 extern void amiga_macro_end (void);

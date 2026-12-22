@@ -647,6 +647,7 @@ struct m68k_it
   bool raw_fp_immediate;
   bool storm_fp_immediate;
   bool control_operand;
+  bool fp_control_operand;
   bool movem_operand;
   symbolS *immediate_base;
   symbolS *word_immediate;
@@ -1984,11 +1985,13 @@ amiga_select_encoding (const char *mnemonic)
 	case 0x0c00: base = 0xb000; break;
 	default: return;
 	}
-      if (amiga_optimize && base == 0xb000 && !the_ins.nrel
+      if (amiga_optimize && (base == 0xb000
+			     || (base == 0x8000 && !amiga_native_phx))
+	  && !the_ins.nrel
 	  && the_ins.operands[0].disp.exp.X_op == O_constant
 	  && the_ins.operands[0].disp.exp.X_add_number == 0)
 	{
-	  /* TST produces the same flags as subtracting zero.  */
+	  /* TST produces the same flags as comparing or ORing with zero.  */
 	  the_ins.opcode[0] = 0x4a00 | (op & 0xc7);
 	  the_ins.numo = 1;
 	  return;
@@ -1996,6 +1999,21 @@ amiga_select_encoding (const char *mnemonic)
       if (!(amiga_native_phx && base == 0xb000)
 	  && TOLOWER (mnemonic[base == 0x8000 ? 2 : 3]) != 'i')
 	the_ins.opcode[0] = base | ((op & 7) << 9) | (op & 0xc0) | 0x3c;
+      /* A forward equate may fit ADDQ/SUBQ.  Retain both the spelling
+	 and the field width until we know it is an absolute constant.  */
+      if (amiga_optimize && !amiga_native_phx && !amiga_no_addq
+	  && m68k_quick && (base == 0x9000 || base == 0xd000)
+	  && (op & 0xc0) && the_ins.nrel == 1 && the_ins.reloc[0].n == 2
+	  && !the_ins.reloc[0].baserel && !the_ins.reloc[0].pcrel
+	  && the_ins.reloc[0].exp.X_op == O_symbol
+	  && !S_IS_DEFINED (the_ins.reloc[0].exp.X_add_symbol))
+	{
+	  the_ins.immediate_base = NULL;
+	  the_ins.nrel = 0;
+	  the_ins.numo = 1;
+	  add_frag (the_ins.reloc[0].exp.X_add_symbol,
+		    the_ins.reloc[0].exp.X_add_number, TAB (AMIGA_IMM, SZ_UNDEF));
+	}
       return;
     }
   /* A selected LEA rewrite does not require general optimization.  */
@@ -2054,6 +2072,24 @@ amiga_select_encoding (const char *mnemonic)
 	  if (!amiga_phx_default && (op & 0xf1ff) == 0x207c)
 	    the_ins.opcode[0] = 0x41f9 | (reg << 9);
 	  return;
+	}
+      /* With explicit ORG 0 a label in the initial fixed fragment has
+	 a known absolute address.  Never fold ordinary Hunk addresses.  */
+      if (amiga_zero_origin && amiga_optimize && !amiga_native_phx
+	  && (op & 0xf1ff) == 0x203c && value->X_op == O_symbol
+	  && value->X_add_symbol && relaxable_symbol (value->X_add_symbol)
+	  && S_GET_SEGMENT (value->X_add_symbol) == S_GET_SEGMENT (amiga_zero_origin)
+	  && symbol_get_frag (value->X_add_symbol) == symbol_get_frag (amiga_zero_origin))
+	{
+	  valueT v = S_GET_VALUE (value->X_add_symbol) + value->X_add_number
+	    - S_GET_VALUE (amiga_zero_origin);
+	  if (v + 128 < 256)
+	    {
+	      the_ins.opcode[0] = 0x7000 | (reg << 9) | (v & 255);
+	      the_ins.nrel = 0;
+	      the_ins.numo = 1;
+	      return;
+	    }
 	}
       if ((op & 0xf1ff) == 0x203c && !amiga_native_phx
 	  && (value->X_op == O_multiply || value->X_op == O_divide))
@@ -2162,6 +2198,12 @@ amiga_select_encoding (const char *mnemonic)
       /* ADDA/SUBA of a signed displacement can use LEA without
 	 changing condition codes.  Negate in wide arithmetic.  */
       int64_t displacement = the_ins.opcode[1];
+      /* A positive word literal above 32767 is not a signed LEA
+	 displacement, even though the encoded extension is identical.  */
+      if (!(op & 0x100) && !amiga_native_phx
+	  && the_ins.operands[0].disp.exp.X_op == O_constant
+	  && the_ins.operands[0].disp.exp.X_add_number > 32767)
+	return;
       if (op & 0x100)
 	{
 	  if (the_ins.numo != 3)
@@ -2408,6 +2450,7 @@ m68k_ip (char *instring)
   the_ins.control_operand = (amiga_mot
 			     && (!strncasecmp (instring, "movec", 5)
 				 || !strncasecmp (instring, "pmove", 5)));
+  the_ins.fp_control_operand = amiga_mot && !strncasecmp (instring, "fmove", 5);
   if (amiga_mot && *p == '#' && p[1] && strchr ("$%@", p[1]))
     the_ins.raw_fp_immediate = true;
   the_ins.storm_fp_immediate = (amiga_mot && TOLOWER (*instring) == 'f'
@@ -5393,6 +5436,17 @@ crack_operand (char *str, struct m68k_op *opP)
       opP->mode = CONTROL;
       opP->reg = TC;
     }
+  else if (the_ins.control_operand && !strncasecmp (beg_str, "bad", 3)
+	   && beg_str[3] >= '0' && beg_str[3] <= '7' && !beg_str[4])
+    {
+      opP->mode = CONTROL;
+      opP->reg = BAD0 + (beg_str[3] - '0');
+    }
+  else if (the_ins.fp_control_operand && !strcasecmp (beg_str, "control"))
+    {
+      opP->mode = CONTROL;
+      opP->reg = FPC;
+    }
   else
 #endif
   if (m68k_ip_op (beg_str, opP) != 0)
@@ -5784,6 +5838,8 @@ init_regtable (void)
       /* Keep the CCR spelling, leaving CC available as a label.
 	 MASK belongs to ColdFire.  Parse TC in control operands.  */
       if (amiga_mot && (strcmp (init_table[i].name, "tc") == 0
+			|| strcmp (init_table[i].name, "control") == 0
+			|| (init_table[i].number >= BAD0 && init_table[i].number <= BAD7)
 			|| strcmp (init_table[i].name, "cc") == 0
 			|| (init_table[i].number == MASK
 			    && !arch_coldfire_p (current_architecture))
@@ -7348,6 +7404,27 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	symbolS *base = fragP->tc_frag_data.displacement.subtract;
 	symbolS *target = fragP->fr_symbol;
 	bool cmp = (fragP->fr_opcode[0] & 0xf0) == 0xb0;
+	unsigned first = (unsigned char) fragP->fr_opcode[0];
+	unsigned size = fragP->fr_opcode[1] & 0xc0;
+	if ((adda && size != 0xc0) || first == 4 || first == 6)
+	  {
+	    if (S_GET_SEGMENT (target) == absolute_section && !S_IS_WEAK (target))
+	      {
+		valueT v = S_GET_VALUE (target) + fragP->fr_offset;
+		if (v >= 1 && v <= 8)
+		  {
+		    unsigned reg = adda ? (first >> 1) & 7 : fragP->fr_opcode[1] & 7;
+		    fragP->fr_opcode[0] = ((suba || first == 4 ? 0x51 : 0x50)
+					    | ((v & 7) << 1));
+		    fragP->fr_opcode[1] = size | reg;
+		    frag_wane (fragP);
+		    return 0;
+		  }
+	      }
+	    fragP->fr_subtype = size == 0x80 ? TAB (AMIGA_IMM, LONG)
+					     : TAB (AMIGA_IMM, SHORT);
+	    break;
+	  }
 	if (cmp || (unsigned char) fragP->fr_opcode[0] == 0x0c)
 	  {
 	    if (S_GET_SEGMENT (target) == absolute_section

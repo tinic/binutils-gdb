@@ -3322,6 +3322,7 @@ static symbolS *amiga_equ_regs[32];
    Subsections sort the blocks before relaxation, including data declared
    ahead of lower-addressed code.  Keep Hunk tail padding out of the span.  */
 static segT amiga_org_code;
+symbolS *amiga_zero_origin;
 static fragS *amiga_stream_first;
 static subsegT amiga_org_min, amiga_org_max;
 
@@ -3441,6 +3442,8 @@ s_org (int ignore ATTRIBUTE_UNUSED)
 	  exp.X_op = O_constant;
 	  exp.X_add_number = addr;
 	  do_org (absolute_section, &exp, 0);
+	  if (!addr && !amiga_zero_origin)
+	    amiga_zero_origin = symbol_temp_new_now ();
 	}
       return;
     }

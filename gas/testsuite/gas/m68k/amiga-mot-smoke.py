@@ -154,6 +154,14 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" add.w #step,d1\n sub.l #step,d3\n addi.w #step,d4\n subi.l #step,d5\n"
+         " or.w #0,d1\n ori.w #0,d1\nstep equ 6", [], ["5c415d83 5c445d85 4a414a41"]),
+        (" add.w #step,d1\n sub.l #step,d3\nstep equ 9", [], ["d27c0009 96bc0000 0009"]),
+        (" add.w #step,d1\n or.w #0,d1\nstep equ 6", ["--amiga-no-opt"],
+         ["d27c0006 827c0000"]),
+        (" adda.w #$8000,a2\n adda.w #-32768,a2", [], ["d4fc8000 45ea8000"]),
+        ("Control: nop\nBad1: lea Control(pc),a0\n bra.s Bad1\n"
+         " mc68851\n pmove bad1,(a0)", [], ["4e7141fa fffc60fa f0107204"]),
         (" ds.b 4,1\n ds.w 2,$4e71\n ds.l 1,$12345678\n dcb.w 2,$4e71",
          [], ["00000000 00000000 00000000 4e714e71"]),
         (" mc68030\n pmove mmusr,(a2)\n pmove (a2),mmusr", [], ["f0126200 f0126000"]),
@@ -1278,6 +1286,16 @@ second ds.w 2
     fixed = d / "fixed.s"
     org_args = [args.assembler, "--amiga-mot", "--amiga-org", "-l", "-m68000",
                 "-o", obj, fixed]
+    fixed.write_text(" org 0\n dc.l 0\nhere: move.l #here,d3\n")
+    run(*org_args)
+    dump = run(args.objdump, "-sr", obj)
+    if "00000000 7604" not in dump or "RELOC" in dump:
+        raise ValueError(dump)
+    fixed.write_text(" dc.l 0\nhere: move.l #here,d3\n")
+    run(*org_args)
+    dump = run(args.objdump, "-sr", obj)
+    if "00000000 263c0000 0004" not in dump or "RELOC32" not in dump:
+        raise ValueError(dump)
     fixed.write_text(" org $20\nhi: dc.b $ac\n org $10\nlo: dc.l hi\n rts\n")
     run(*org_args)
     dump = run(args.objdump, "-srt", obj)
