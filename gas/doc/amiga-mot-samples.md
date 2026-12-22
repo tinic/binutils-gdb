@@ -400,6 +400,57 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### DevPac header consumers and native GenAm
+
+Use [WDrijver/DevPac](https://github.com/WDrijver/DevPac/tree/979237caa1a6adf78a4a62df80012503b04a38c9)
+and a case-insensitive filesystem. AS, LD and OBJDUMP refer to this
+toolchain. VASM is vasmm68k_mot 2.0f. SDK_INCLUDE contains devices/ahi.i.
+GENAM is c/genim2 from [AMOS Professional](https://github.com/AOZ-Studio/AMOS-Professional-Official/tree/533b4b1f5acd604814513f78e02c7b4796cb0531).
+Supply VolamOS 0.27.0 and GenAm 2.14 locally. Use new output directories.
+
+```sh
+t=gas/testsuite/gas/m68k
+python "$t/amiga-mot-genam-headers.py" "$AS" "$LD" "$VOLAMOS" "$GENAM" "$DEVPAC" "$OUT/native"
+python "$t/amiga-mot-projects.py" devpac-context "$AS" "$DEVPAC" "$OUT/context" \
+  --reference "$VASM" --extra-include "$SDK_INCLUDE"
+python "$t/amiga-mot-projects.py" devpac-adjusted "$AS" "$DEVPAC" "$OUT/adjusted" --reference "$VASM"
+for group in context adjusted; do
+  python "$t/amiga-mot-compare.py" "$OBJDUMP" "$OUT/$group" "$OUT/$group/cmp.json" --project reference
+done
+```
+
+The native runner assembles each include twice with OPT C+ and compares
+the GenAm executable against the stripped GNU ld image. Each marker is
+a NOP and RTS pair. Programs are never launched. A byte match verifies
+emitted data, allocations and relocations. Most headers only define
+symbols or macros, so the marker tests mainly measure acceptance.
+
+| Native GenAm comparison | Equal images | Different images | GAS only | Both rejected |
+| --- | ---: | ---: | ---: | ---: |
+| Include before section and marker | 267 | 4 | 3 | 13 |
+| Section and markers around include | 271 | 0 | 3 | 13 |
+
+In the first layout, libraries/mui_asm.asmone.i emits its table before
+the marker section. GNU ld places .text first. Three lvo headers
+(cybergraphics, iconobject and newicon) create empty sections retained
+by GenAm. The three native rejections accepted by GAS are hw_examples.i,
+gadgetclass.i and Scalos/palette.i. See each wrapper's logs and the
+paired status codes in summary.json.
+
+The regular `devpac` profile still compares 274 of 287 unmodified
+wrappers with vasm -devpac. Two separate probes cover the 13 shared
+failures. Keep these results separate from the original acceptance rate.
+
+* `devpac-context` supplies prerequisites to five unmodified headers and
+  emits actual field offsets, flags and a MUI test class. All five match,
+  including the MUI relocations at offsets 0 and 22.
+* `devpac-adjusted` stages headers under OUT for both assemblers. It
+  changes four long string equates into data-emitting macros, converts
+  C-style comments, spells IF 0 as IFNE 0 and replaces pp_Reserved[4]
+  with the NDK's STRUCT pp_Reserved,4*4. All eight consumers match.
+  This checks the remaining definitions and the emitted strings. The
+  original string equates and C array syntax remain unsupported.
+
 ### AmiMSX, AmiMasterGear and Defender
 
 Use `amiga-mot-projects.py PROFILE AS CHECKOUT OUT --reference VASM`

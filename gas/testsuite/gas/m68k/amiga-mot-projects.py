@@ -276,7 +276,63 @@ def leonardo_reference(data):
                   rb" pushsection\n bss\n\1: ds.b \2\n popsection", data)
 
 
+# Additional consumers for headers that expect a caller's definitions.
+# Keep these separate from the unmodified standalone DevPac probes.
+DEVPAC_CONTEXT = {
+    "dos/doshunks.i": ("exec/types.i", "HUNKB_CHIP,HUNKF_CHIP,HUNKF_FAST"),
+    "utility/utility.i": ("exec/libraries.i", "LIB_SIZE,ub_Language,ub_Reserved"),
+    "Scalos/preferences.i": ("exec/types.i", "ps_Size,ps_data,ps_SIZE,SCP_IconOffsets"),
+    "libraries/muiclasses.i": ("libraries/muiextend.i", "MUIC_Test,MUIC_Any"),
+    "ahi/ahi_sub.i": (None, "AHIAudioCtrlDrv_SIZEOF,AHIDB_UserBase,ID_AHIM"),
+}
+
+
+# Syntax adjustments for headers rejected by both assemblers. The
+# ordinary devpac and devpac-context profiles never use this directory.
+DEVPAC_ADJUSTED = {
+    "datatypes/datatypesclass.i": "DTA_Dummy",
+    "datatypes/pictureclass.i": "PDTA_ModeID,PDTA_BitMapHeader",
+    "datatypes/soundclass.i": "SDTA_Dummy,SDTA_Sample",
+    "datatypes/textclass.i": "ID_CHRS",
+    "Scalos/iconobject.i": "IDTA_Type,IDTA_Text",
+    "Scalos/scalos.i": "SCA_IconObject,SCA_Stacksize",
+    "Scalos/pattern.i": "ID_PATT,ScaPatternPrefsThumbnailColors_SIZEOF",
+    "prefs/pointer.i": "pp_Reserved,pp_Which,PointerPrefs_SIZEOF",
+}
+
+
+def stage_devpac(root, out):
+    for name in DEVPAC_ADJUSTED:
+        data = (root / name).read_bytes()
+        if name.startswith("datatypes/"):
+            data, count = re.subn(rb'''(?im)^(\w+CLASS)\s+equ\s+(['"][a-z.]+['"])[ \t]*\r?$''',
+                                  rb"\1 macro\n dc.b \2,0\n even\n endm", data)
+            if name == "datatypes/soundclass.i":
+                data = data.replace(b"/* Sound attributes */", b"; Sound attributes")
+        elif name == "Scalos/pattern.i":
+            data, count = re.subn(rb"(?m)^//", b";", data)
+        elif name == "prefs/pointer.i":
+            data, count = re.subn(rb"ULONG[ \t]+pp_Reserved\[4\]", b"STRUCT pp_Reserved,4*4", data)
+        elif name == "Scalos/scalos.i":
+            data, count = re.subn(rb"(?m)^([ \t]+)IF([ \t]+0\r?)$", rb"\1IFNE\2", data)
+        else:
+            continue
+        if count != (4 if name == "Scalos/pattern.i" else 1):
+            raise ValueError(f"unexpected DevPac syntax in {name}")
+        path = out / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+
 def cases(project, root, cpu):
+    if project == "devpac-adjusted":
+        for name in DEVPAC_ADJUSTED:
+            yield name, "68030", []
+        return
+    if project == "devpac-context":
+        for name in DEVPAC_CONTEXT:
+            yield name, "68030", []
+        return
     if project == "chunky3d":
         yield "Doom.s", "68000", []
         return
@@ -787,7 +843,29 @@ def probe(args, root, case):
         includes.append(args.locale or root / "build/locale")
     elif args.project == "xsysinfo":
         includes = [args.ndk]
-    if args.project == "devpac":
+    if args.project == "devpac-adjusted":
+        source = folder / "probe.s"
+        includes = [args.out / "headers", root]
+        lines = [" section .text,code", f' include "{name}"', " dc.l " + DEVPAC_ADJUSTED[name]]
+        if name.startswith("datatypes/") or name in ("Scalos/iconobject.i", "Scalos/scalos.i"):
+            lines.append(" DATATYPESCLASS")
+        if name.startswith("datatypes/") and not name.endswith("/datatypesclass.i"):
+            lines.append(" " + Path(name).stem.removesuffix("class").upper() + "DTCLASS")
+        source.write_text("\n".join(lines) + "\n")
+    elif args.project == "devpac-context":
+        source = folder / "probe.s"
+        includes = [root, *args.extra_include]
+        prerequisite, fields = DEVPAC_CONTEXT[name]
+        lines = [" section .text,code"]
+        if prerequisite:
+            lines.append(f' include "{prerequisite}"')
+        lines.append(f' include "{name}"')
+        if name == "libraries/muiclasses.i":
+            lines.extend(["MUIC_Test_T set 1", "MUIC_Test_S set 1",
+                          ' MUIClass Test,MUIC_Any,"Test.mui"'])
+        lines.append(" dc.l " + fields)
+        source.write_text("\n".join(lines) + "\n")
+    elif args.project == "devpac":
         source = folder / "probe.s"
         if any(c in name for c in '"\r\n'):
             raise ValueError(name)
@@ -821,6 +899,8 @@ def probe(args, root, case):
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
     cwd = source.parent if args.project in ("defender", "amigameboy", "ldos", "alpine", "t7d-examples", "t7d-demos") else root
+    if args.project == "devpac-adjusted":
+        cwd = args.out / "headers"
     if args.project == "tom":
         cwd, includes = source.parent, [root, args.ndk]
     if args.project == "code198x":
@@ -1004,7 +1084,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-kick1-hunks")
                 if cpu == "68010":
                     cmd.append("--amiga-no-opt")
-            if (args.project in ("parcade", "devpac", "coppi", "coppi-extra")
+            if (args.project in ("parcade", "devpac", "devpac-context", "devpac-adjusted", "coppi", "coppi-extra")
                     and not args.phx_opt and not args.opt_speed):
                 cmd.append("--amiga-no-opt")
             if args.project in ("identify", "xsysinfo"):
@@ -1045,7 +1125,7 @@ def probe(args, root, case):
                 cmd.append("-no-opt")
             elif args.project in ("coppi", "coppi-extra"):
                 cmd.extend(["-linedebug", "-devpac"])
-            elif kind == "devpac" or args.project == "parcade":
+            elif kind == "devpac" or args.project in ("parcade", "devpac-context", "devpac-adjusted"):
                 cmd.append("-devpac")
             elif args.project == "vamigats":
                 if not trace:
@@ -1463,7 +1543,7 @@ def stage_haujobb(args, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
+    subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
               "sample": ".", "hagen": "Sources", "hagen-compat": "Sources", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
@@ -1515,7 +1595,9 @@ def main():
         p.error(f"{args.project} requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
-    if args.project not in ("renestraub-boot", "defender", "amimsx", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project == "devpac-context" and not args.extra_include:
+        p.error("devpac-context requires --extra-include with devices/ahi.i")
+    if args.project not in ("devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -1534,6 +1616,8 @@ def main():
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()
+    if args.project == "devpac-adjusted":
+        stage_devpac(root, args.out / "headers")
     if args.project == "amimsx":
         # Generate a deterministic equivalent of tools/buildid.sh outside
         # the checkout. Both assemblers must see the same date and revision.

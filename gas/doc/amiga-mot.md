@@ -79,8 +79,9 @@ unresolved references still get a word relocation. Explicit sizes stay
 fixed. Both the alignment and the offset of CNOP use zero fill in this
 mode.
 See the [A500 and A1200 comparisons](amiga-mot-samples.md#a500-and-a1200-sources).
-This profile models selected vasm -devpac behavior. Native Devpac
-compatibility remains unverified.
+This profile models selected vasm -devpac behavior. For direct comparisons
+with native GenAm 2.14 see the [header tests](amiga-mot-samples.md#devpac-header-consumers-and-native-genam).
+Other native Devpac versions remain unverified.
 
 Amiga integer comparisons, division, remainder and arithmetic right
 shifts interpret the sign bit of a 32-bit operand. Parenthesize the
