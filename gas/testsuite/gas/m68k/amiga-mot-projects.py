@@ -13,6 +13,28 @@ import struct
 import subprocess
 
 
+def check_tdw(path, edition):
+    # Mirror rebuild.py's packaging step only after checking the complete
+    # single-hunk layout. Preserve every code byte and relocation offset.
+    data = path.read_bytes()
+    words = struct.unpack(f">{len(data) // 4}I", data)
+    end = 8 + 0x69c7
+    if (words[:8] != (1011, 0, 1, 0, 0, 0x69c7, 1001, 0x69c7)
+            or words[end:end + 3] != (1004, 196, 0)
+            or words[end + 199:] != (0, 1010)):
+        raise ValueError(f"{path} unexpected TDW executable layout")
+    result = [1011, 0, 2, 0, 1, words[5], 1, *words[6:end + 3],
+              *sorted(words[end + 3:end + 199]), 0, 1010, 1003, 1, 1010]
+    for program in (["TDWINTRO1", "TDWINTRO1-Chip"] if edition.name == "Recovery"
+                    else ["TDWINTRO1"]):
+        if program.endswith("-Chip") or edition.name == "Western-Australia":
+            result[5] |= 0x40000000
+        expected = edition / "Programs" / program
+        if struct.pack(f">{len(result)}I", *result) != expected.read_bytes():
+            raise ValueError(f"{path} differs from {expected}")
+        print(path.name, edition.name, program, "packaged bytes matched")
+
+
 def mixer_cases(root):
     # Mirror the object rules. Files normally copied by make are staged
     # under OUT so each example sees its own configuration headers.
@@ -452,6 +474,10 @@ def cases(project, root, cpu):
         return
     if project == "amimsx":
         yield "AmiMSX_Main_v3.1.asm", "68020", []
+        return
+    if project == "tdw":
+        for edition in ("Recovery", "Western-Australia"):
+            yield edition + "/Source/TDW1-vasm.asm", "68000", []
         return
     if project == "planartunnel":
         flags = ["TUNNEL_SCANLINES=64", "USE_BPL_SECTION=1", "USE_DBLBUF=1", "MATRIX_STACK_SIZE=0"]
@@ -978,7 +1004,7 @@ def probe(args, root, case):
         includes = [*args.extra_include, args.ndk, root, root / "Include"]
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
-    cwd = source.parent if args.project in ("defender", "planartunnel", "amipcengine", "amigameboy", "ldos", "alpine", "t7d-examples", "t7d-demos") else root
+    cwd = source.parent if args.project in ("tdw", "defender", "planartunnel", "amipcengine", "amigameboy", "ldos", "alpine", "t7d-examples", "t7d-demos") else root
     if args.project == "devpac-adjusted":
         cwd = args.out / "headers"
     if args.project == "tom":
@@ -1154,6 +1180,8 @@ def probe(args, root, case):
                 cmd.append("--amiga-esc")
             if args.project == "adoom-sound":
                 cmd.extend(["--amiga-devpac", "--amiga-assign=devpac=" + folder.as_posix()])
+            if args.project == "tdw":
+                cmd.extend(["--amiga-no-opt", "--amiga-kick1-hunks", args.out / "nocase.s"])
             if args.project == "planartunnel":
                 cmd.extend(["--amiga-devpac", "--amiga-kick1-hunks", "--amiga-esc"])
             if args.project in ("vernon", "menace", "amigameboy", "egregious", "amimsx", "amipcengine", "amimastergear"):
@@ -1295,6 +1323,8 @@ def probe(args, root, case):
                 data = source.read_bytes().replace(b"devpac:system.gs", b'"system.gs"')
                 source = folder / "reference.s"
                 source.write_bytes(data)
+            elif args.project == "tdw":
+                cmd.extend(["-no-opt", "-nocase", "-kick1hunks"])
             elif args.project == "planartunnel":
                 cmd.extend(["-devpac", "-kick1hunks", "-esc"])
             elif args.project in ("vernon", "menace", "egregious"):
@@ -1483,7 +1513,7 @@ def probe(args, root, case):
             cmd[cmd.index("-Fhunk")] = "-Fhunkexe"
             if args.project == "boing":
                 cmd[cmd.index("-linedebug")] = "-nosym"
-            elif args.project in ("adoom-sound", "zero", "menace", "amigameboy", "egregious", "amimsx", "amipcengine", "amimastergear"):
+            elif args.project in ("tdw", "adoom-sound", "zero", "menace", "amigameboy", "egregious", "amimsx", "amipcengine", "amimastergear"):
                 cmd.insert(1, "-nosym")
             cmd[cmd.index(obj)] = exe
             with (folder / "executable.log").open("wb") as log:
@@ -1492,7 +1522,10 @@ def probe(args, root, case):
                 target = folder / "gas.exe"
                 subprocess.run([args.project_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
                                timeout=15, check=True, stdout=log, stderr=subprocess.STDOUT)
-            if target.read_bytes() != exe.read_bytes():
+            if args.project == "tdw":
+                for image in (target, exe):
+                    check_tdw(image, cwd.parent)
+            elif target.read_bytes() != exe.read_bytes():
                 if (args.project not in ("adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
                         and name not in ("src/dd.s", "AMBERMOON.S", "Protracker.asm", "src/boing.s")):
                     raise ValueError(f"{key} stripped executable differs")
@@ -1699,7 +1732,7 @@ def main():
               "playground-flat": ".", "playground-compat": ".",
               "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
-              "renestraub-boot": ".", "defender": ".", "amimsx": ".", "amipcengine": ".", "planartunnel": ".", "amimastergear": "src", "amigameboy": "src", "egregious": ".", "prevue": ".",
+              "renestraub-boot": ".", "defender": ".", "amimsx": ".", "amipcengine": ".", "tdw": "tdw-intro-1", "planartunnel": ".", "amimastergear": "src", "amigameboy": "src", "egregious": ".", "prevue": ".",
               "circumvent": ".", "moon70": ".", "nova68": "rom", "chalamet": ".", "ramjam-compat": "src", "ramjam": "src", "chunky3d": ".", "realtime3d": ".", "zero": "code", "atari800": "amiga68k", "ap040-flat": "tb", "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
               "knightmare": ".", "boing": ".", "darko": ".", "darko-kick1": ".",
               "pt4-compat": ".",
@@ -1742,7 +1775,7 @@ def main():
         p.error("--volamos requires agaos, ahi, adoom-phx, devpac-phx or startup and --reference pointing at native PhxAss")
     if args.project == "devpac-context" and not args.extra_include:
         p.error("devpac-context requires --extra-include with devices/ahi.i")
-    if args.project not in ("adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -1753,14 +1786,16 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+        if (args.project not in ("tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
                 or not args.reference or args.volamos):
-            p.error("--project-ld requires adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+            p.error("--project-ld requires tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()
+    if args.project == "tdw":
+        (args.out / "nocase.s").write_text(" opt nocase\n")
     if args.project == "devpac-adjusted":
         stage_devpac(root, args.out / "headers")
     if args.project == "amipcengine":

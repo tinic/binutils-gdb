@@ -1914,3 +1914,20 @@ For standalone comparisons, vasm treats a Ctrl-Z in an evone68k.s
 comment as EOF. Replacing that byte by a space in the reference input
 alone matched all 4688 bytes and 19 relocations. The regular sample
 profile retains the original mismatch.
+
+## TDW Intro 1
+
+    python amiga-mot-projects.py tdw AS CHECKOUT OUT --reference VASM --project-ld LD
+
+SkiltonUSA/Amiga-Demo-Groups-Archival-Code at b021d5c6 has two
+TDW1-vasm.asm sources under tdw-intro-1. Build each from its own
+Source directory for 68000 with case folding, optimisation disabled
+and Kickstart 1 hunks. Both object comparisons matched.
+
+With --project-ld, check the stripped GNU ld and vasm outputs separately
+against Programs in each edition. Each single code hunk contains 108316
+bytes and 196 relocations. Follow rebuild.py to sort the offsets, append
+one longword of BSS and set the Chip flag for the two Chip variants.
+Both builds reproduced all 109168 bytes of Recovery TDWINTRO1,
+Recovery TDWINTRO1-Chip and Western-Australia TDWINTRO1 after packaging.
+This check covers the programs only. It does not generate or boot disks.
