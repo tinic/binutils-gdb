@@ -62,7 +62,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [MastaTabs/Symphonie](https://github.com/MastaTabs/Symphonie/tree/c7d8854f9c9dafa9f74cb339838009072a20a404) | 9 | 47 | [build](https://github.com/MastaTabs/Symphonie/blob/c7d8854f9c9dafa9f74cb339838009072a20a404/build.sh) | -phxass -m68020 with NDK 3.9 | 1/1 object matches |
 | [miniupnp/Amiga](https://github.com/miniupnp/Amiga/tree/6684404fc4fb255c6d93a141a0ccb07396e77a94) | 3 | 0 | [build](https://github.com/miniupnp/Amiga/blob/6684404fc4fb255c6d93a141a0ccb07396e77a94/PlayVOC/Makefile) | -kick1hunks -no-fpu and CODE | 3 / 3 / 3 |
 | [nicodex/amiga-font-luett](https://github.com/nicodex/amiga-font-luett/tree/b6671ae50c502d2f7d1ee744ac3b2cb278d6732e) | 14 | 2 | [build](https://github.com/nicodex/amiga-font-luett/blob/b6671ae50c502d2f7d1ee744ac3b2cb278d6732e/Makefile) | Font data, library and executable targets | 0 / 0 / 14 |
-| [nicodex/HelloAmi](https://github.com/nicodex/HelloAmi/tree/6dae73b6968cc2caaea356b7a35b0ae1dd78fe09) | 25 | 1 | pending | Boot blocks and conditional examples, recipe unresolved | 25 / 25 / 25 |
+| [nicodex/HelloAmi](https://github.com/nicodex/HelloAmi/tree/6dae73b6968cc2caaea356b7a35b0ae1dd78fe09) | 25 | 1 | [build](https://github.com/nicodex/HelloAmi/blob/6dae73b6968cc2caaea356b7a35b0ae1dd78fe09/HelloAmi.adf.py) | 15 packaged files match | 25 / 25 / 25 |
 | [pararaum/amigaexamples](https://github.com/pararaum/amigaexamples/tree/5afeb7aea54a5a9ca4f6f64f04d18d2208317528) | 80 | 15 | [build](https://github.com/pararaum/amigaexamples/blob/5afeb7aea54a5a9ca4f6f64f04d18d2208317528/tools/Makefile) | Scroller and demos with shared include paths | 12 framework, 39 example and 27 staged demo paths match |
 | [pulchart/fat95](https://github.com/pulchart/fat95/tree/45266f2df6fca99aac7700d9e813086cef762c7e) | 9 | 10 | [build](https://github.com/pulchart/fat95/blob/45266f2df6fca99aac7700d9e813086cef762c7e/Makefile) | -Fhunkexe with filesystem definitions | 8 / 8 / 9 |
 | [reinauer/xSysInfo](https://github.com/reinauer/xSysInfo/tree/92b65746b025294f0da2987d1ab51bea51ead4fe) | 2 | 0 | [build](https://github.com/reinauer/xSysInfo/blob/92b65746b025294f0da2987d1ab51bea51ead4fe/Makefile) | -esc -sc -m68020up and mixed C | 2/2 match |
@@ -250,6 +250,24 @@ All 19 assembly rules in the Makefile match at DEBUG=0 with -no-opt,
 including DOSearlystart.s. The data.s check includes seven absolute
 exports from double-colon EQU declarations. These results cover assembly
 only. The C objects, ROM packaging, checksums and hardware remain untested.
+
+### HelloAmi disk images and boot blocks
+
+```sh
+python gas/testsuite/gas/m68k/amiga-mot-helloami.py "$HELLOAMI" "$AS" "$LD" "$OBJDUMP" "$OBJCOPY" "$VASM" "$OUT/helloami"
+```
+
+Use the trusted revision above. This runs its three Python builders in
+private directories with the disk date fixed to 2021-01-01 UTC. Only
+the two tracked startup sequences are staged as optional files. The
+GAS side assembles flat payloads with an end marker before removing Hunk
+padding and links the program and libraries with GNU ld -s. The other
+side uses the original vasm commands. Both use the same packaging code.
+
+All 15 files match byte for byte after packaging. They include two
+901120-byte ADFs, the two icons, HelloAmi, icon.library, version.library
+and eight checksummed 1024-byte boot blocks (DOS versions 0 through 7).
+This checks file generation only. The disks have not been booted.
 
 ### amiga-stuff inflate
 
