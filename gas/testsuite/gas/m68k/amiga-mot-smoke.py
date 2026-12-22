@@ -154,6 +154,9 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" mc68040\n move.l #$20000,d0\n move.l #later,d1\n"
+         " and.w #0,d0\n and.l #0,d1\n mc68020\n move.l #later,d2\nlater equ $20000",
+         [], ["203c0002 0000223c 00020000 42404281", "0010 74024842"]),
         (""" machine 68000
  movem.l d2-d7/a2-a4,-(sp)
  dw _MOVEMREGS

@@ -20,6 +20,7 @@ union amiga_frag_data
     unsigned short extension;
     bool baserel;
     bool source;
+    bool no_swap;
   } displacement;
 };
 #define TC_FRAG_TYPE union amiga_frag_data

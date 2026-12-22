@@ -1718,11 +1718,11 @@ static htab_t op_hash;
    ADD, shifts, NOT and NEG can change flags and require an explicit
    optimization profile.  Use the same selection for deferred equates.  */
 static unsigned
-amiga_constant_pair (int32_t value, unsigned reg, unsigned *byte)
+amiga_constant_pair (int32_t value, unsigned reg, unsigned *byte, bool no_swap)
 {
   if (amiga_no_moveq || amiga_native_phx)
     return 0;
-  if (!amiga_vasm_16 && value > 0 && value < 0x800000 && !(value & 0xffff))
+  if (!no_swap && !amiga_vasm_16 && value > 0 && value < 0x800000 && !(value & 0xffff))
     {
       *byte = value >> 16;
       return 0x4840 | reg;
@@ -1773,7 +1773,8 @@ amiga_phx_encoding (unsigned op)
       unsigned byte;
       uint32_t value = ((uint32_t) the_ins.opcode[1] << 16
 			| (unsigned short) the_ins.opcode[2]);
-      unsigned second = amiga_constant_pair (value, reg, &byte);
+      unsigned second = amiga_constant_pair (value, reg, &byte,
+					     cpu_of_arch (current_architecture) == m68040);
       if (second)
 	{
 	  the_ins.opcode[0] = 0x7000 | (reg << 9) | byte;
@@ -1867,6 +1868,10 @@ amiga_select_encoding (const char *mnemonic)
       unsigned int replacement = 0;
       if ((op & 0xff00) == 0x0c00 && !imm && (op & 0x38) != 0)
 	replacement = 0x4a00 | (op & 0xff);
+      else if (!amiga_native_phx && !imm && (op & 0xff00) == 0x0200
+	       && (op & 0x3f) != 0x3c
+	       && (amiga_opt_clr || (current_architecture & (m68010 | m68020up))))
+	replacement = 0x4200 | (op & 0xff);
       else if (!amiga_native_phx && (op & 0x3f) != 0x3c
 	       && ((op & 0xff00) == 0x0a00
 		   || ((op & 0xff00) == 0x0200 && (op & 0x38) == 0))
@@ -5724,6 +5729,8 @@ md_assemble (char *str)
 	  frag_grow (FRAG_VAR_SIZE);
 	  frag_now->tc_frag_data.displacement.subtract
 	    = the_ins.immediate_base;
+	  frag_now->tc_frag_data.displacement.no_swap
+	    = cpu_of_arch (current_architecture) == m68040;
 	  frag_now->tc_frag_data.displacement.baserel = false;
 	}
       else if (the_ins.fragb[n].fragty == TAB (AMIGA_DISP, SHORT))
@@ -6869,7 +6876,9 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 			- (base ? S_GET_VALUE (base) : 0));
 	    unsigned reg = (fragP->fr_opcode[0] >> 1) & 7;
 	    unsigned byte;
-	    unsigned second = amiga_constant_pair (v, reg, &byte);
+	    unsigned second
+	      = amiga_constant_pair (v, reg, &byte,
+				     fragP->tc_frag_data.displacement.no_swap);
 	    if (second)
 	      {
 		fragP->tc_frag_data.displacement.extension = second;

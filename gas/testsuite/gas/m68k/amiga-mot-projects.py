@@ -103,6 +103,11 @@ def alpine_cases(root):
 
 
 def cases(project, root, cpu):
+    if project == "sonnet":
+        for directory in ("sonnetlib", "tools", "tools750fx"):
+            for path in sorted((root / directory).glob("*.s")):
+                yield path.relative_to(root).as_posix(), "68040" if directory == "sonnetlib" else "68020", []
+        return
     if project == "diagrom":
         for path in sorted(root.glob("srcs/*/*.s")):
             yield path.relative_to(root).as_posix(), "68000", ["DEBUG=0"]
@@ -309,6 +314,9 @@ def probe(args, root, case):
     if args.project == "rocklobster":
         cwd = root / "build"
         includes = [args.ndk, root / "includes"]
+    if args.project == "sonnet":
+        cwd = source.parent
+        includes = [root / "common", *args.extra_include, args.ndk]
     if args.project == "diagrom":
         includes = [root, root / "build/srcs", root / "srcs/asm/amiga"]
     if args.project == "hrtmon":
@@ -389,6 +397,8 @@ def probe(args, root, case):
                 cmd.extend(["-nowarn=62", "-kick1hunks", "-allmp"])
                 if cpu == "68010":
                     cmd.append("-no-opt")
+            elif args.project == "sonnet":
+                cmd.append("-allmp")
             elif args.project == "hrtmon":
                 cmd.extend(["-ignore-mult-inc", "-nosym", "-opt-allbra", "-opt-clr",
                             "-opt-lsl", "-opt-movem", "-opt-nmoveq", "-opt-pea",
@@ -427,7 +437,8 @@ def probe(args, root, case):
             elif args.project == "adoom":
                 cmd.append("-linedebug")
             if args.project != "identify":
-                up = args.project in ("doomattack", "xsysinfo") and cpu == "68020"
+                up = (args.project == "sonnet"
+                      or (args.project in ("doomattack", "xsysinfo") and cpu == "68020"))
                 cmd.append("-m68020up" if up else "-m" + cpu)
             cmd.extend("-D" + item for item in defines)
         if kind == "reference" and args.volamos:
@@ -520,7 +531,7 @@ def main():
               "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
               "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
               "playsid": ".", "t7d": "framework", "t7d-examples": ".",
-              "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo", "resource": ".", "hrtmon": ".", "diagrom": "."}
+              "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo", "resource": ".", "hrtmon": ".", "diagrom": ".", "sonnet": "."}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
     p.add_argument("--objdump", type=Path, help="extract flat binaries with --objcopy")

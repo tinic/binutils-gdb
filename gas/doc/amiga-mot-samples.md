@@ -66,7 +66,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [pararaum/amigaexamples](https://github.com/pararaum/amigaexamples/tree/5afeb7aea54a5a9ca4f6f64f04d18d2208317528) | 80 | 15 | [build](https://github.com/pararaum/amigaexamples/blob/5afeb7aea54a5a9ca4f6f64f04d18d2208317528/tools/Makefile) | Scroller and demos with shared include paths | 12 framework, 39 example and 27 staged demo paths match |
 | [pulchart/fat95](https://github.com/pulchart/fat95/tree/45266f2df6fca99aac7700d9e813086cef762c7e) | 9 | 10 | [build](https://github.com/pulchart/fat95/blob/45266f2df6fca99aac7700d9e813086cef762c7e/Makefile) | -Fhunkexe with filesystem definitions | 8 / 8 / 9 |
 | [reinauer/xSysInfo](https://github.com/reinauer/xSysInfo/tree/92b65746b025294f0da2987d1ab51bea51ead4fe) | 2 | 0 | [build](https://github.com/reinauer/xSysInfo/blob/92b65746b025294f0da2987d1ab51bea51ead4fe/Makefile) | -esc -sc -m68020up and mixed C | 2/2 match |
-| [Sakura-IT/SonnetAmiga](https://github.com/Sakura-IT/SonnetAmiga/tree/34077367f68847729bc079d67167da38dfdeee96) | 10 | 7 | [build](https://github.com/Sakura-IT/SonnetAmiga/blob/34077367f68847729bc079d67167da38dfdeee96/Makefile) | Separate PowerPC and m68k modules | pending |
+| [Sakura-IT/SonnetAmiga](https://github.com/Sakura-IT/SonnetAmiga/tree/34077367f68847729bc079d67167da38dfdeee96) | 10 | 7 | [build](https://github.com/Sakura-IT/SonnetAmiga/blob/34077367f68847729bc079d67167da38dfdeee96/Makefile) | Separate PowerPC and m68k modules | 7/7 68k objects match |
 | [shred/identify](https://github.com/shred/identify/tree/0034863b9caae30f65406762ab5d8cb47eea5331) | 17 | 23 | [build](https://github.com/shred/identify/blob/0034863b9caae30f65406762ab5d8cb47eea5331/makefile) | -esc -sc with _MAKE_68020 variant | 25/25 match with generated headers |
 | [uhef/amiga-assembly-crashcourse](https://github.com/uhef/amiga-assembly-crashcourse/tree/4493056a59bf6f3b240e27cd60ca783455abe562) | 1 | 0 | [build](https://github.com/uhef/amiga-assembly-crashcourse/blob/4493056a59bf6f3b240e27cd60ca783455abe562/build.sh) | Single-file -kick1hunks, DATA_C | 1 / 1 / 1 |
 | [vilcans/amiga-startup](https://github.com/vilcans/amiga-startup/tree/089f9502d46fb628ee24ce9820fa494cb28200f0) | 5 | 0 | [build](https://github.com/vilcans/amiga-startup/blob/089f9502d46fb628ee24ce9820fa494cb28200f0/Makefile) | Startup code with -showopt | 2 / 2 / 5 |
@@ -213,6 +213,25 @@ and libimagequant 2.18.0. The remaining 13 probes require additional
 assets including resized images and generated tile maps. The runner
 does not invoke host build scripts. Reference options include -esc.
 GAS uses --amiga-esc and --amiga-opt-speed.
+
+### SonnetAmiga
+
+Use DevPac Include plus the assembly headers from
+[WarpUP V40](https://aminet.net/package/misc/os/WarpUP_V40)
+(archive SHA256 671a96d7eeb9daa3215d513e121f6f0d6c93a58ccf17068a2b3c1c611c6b80d4).
+In a private extraction, make the library offsets available under the
+powerpc directory as expected by the sources.
+
+```sh
+cp "$WARP/lvo/powerpc_lib.i" "$WARP/include/powerpc/"
+python "$probe" sonnet "$AS" "$SONNET" "$OUT/sonnet" \
+  --reference "$VASM" --ndk "$DEVPAC/Include" --extra-include "$WARP/include"
+```
+
+The reference uses -m68020up -allmp for all seven files. GAS uses
+-m68020 on the six tools and -m68040 for sonnetlib/powerpc.s because
+it contains CPUSHL and CINVL. Verify the objects independently of the
+PowerPC code and vlink. The wosdb sources are outside these Makefile rules.
 
 ### DiagROMV2
 
