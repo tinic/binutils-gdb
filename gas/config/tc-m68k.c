@@ -2408,7 +2408,7 @@ m68k_ip (char *instring)
   the_ins.control_operand = (amiga_mot
 			     && (!strncasecmp (instring, "movec", 5)
 				 || !strncasecmp (instring, "pmove", 5)));
-  if (amiga_native_phx && *p == '#' && p[1] && strchr ("$%@", p[1]))
+  if (amiga_mot && *p == '#' && p[1] && strchr ("$%@", p[1]))
     the_ins.raw_fp_immediate = true;
   the_ins.storm_fp_immediate = (amiga_mot && TOLOWER (*instring) == 'f'
 			       && !strncmp (p, "#$.", 3));
@@ -2427,6 +2427,61 @@ m68k_ip (char *instring)
   opsfound = opP - &the_ins.operands[0];
 
 #ifdef TE_AMIGA
+  /* A missing packed-decimal k-factor is zero.  Motorola syntax also
+     permits a literal in braces without an immediate prefix.  */
+  if (amiga_mot && pdot && !strncasecmp (instring, "fmove.p", 7)
+      && opsfound >= 2 && the_ins.operands[0].mode == FPREG)
+    {
+      struct m68k_op *factor = &the_ins.operands[2];
+      if (opsfound == 2)
+	{
+	  memset (factor, 0, sizeof (*factor));
+	  factor->mode = IMMED;
+	  factor->disp.exp.X_op = O_constant;
+	  ++opsfound;
+	}
+      else if (factor->mode == ABSL && op (&factor->disp) == O_constant)
+	factor->mode = IMMED;
+    }
+  if (amiga_mot && !pdot && opsfound == 2
+      && !strncasecmp (instring, "fmovem", 6) && is_whitespace (instring[6])
+      && (the_ins.operands[0].mode == DREG || the_ins.operands[1].mode == DREG))
+    opcode = str_hash_find (op_hash, "fmovemx");
+  /* A formatless FPU operation with an integer immediate defaults to
+     word format.  Register arithmetic still uses extended precision.  */
+  if (amiga_mot && !amiga_native_phx && !pdot && opsfound == 2
+      && TOLOWER (*instring) == 'f' && the_ins.operands[0].mode == IMMED
+      && op (&the_ins.operands[0].disp) == O_constant
+      && the_ins.operands[1].mode == FPREG)
+    {
+      size_t len = strcspn (instring, " \t");
+      char word[32];
+      if (len + 2 <= sizeof (word))
+	{
+	  memcpy (word, instring, len);
+	  strcpy (word + len, "w");
+	  if (str_hash_find (op_hash, word))
+	    opcode = str_hash_find (op_hash, word);
+	}
+    }
+  /* The integrated 68030 MMU names the 68851 PSR register MMUSR.
+     MOVEC uses a distinct MMUSR on later processors.  */
+  if (amiga_mot && (current_architecture & m68030)
+      && !strncasecmp (instring, "pmove", 5))
+    for (int i = 0; i < opsfound; ++i)
+      if (the_ins.operands[i].mode == CONTROL && the_ins.operands[i].reg == MMUSR)
+	the_ins.operands[i].reg = PSR;
+  /* Unsized FMOVE uses the long form for FPCR, FPSR and FPIAR.
+     Keep the extended default for floating-point data registers.  */
+  if (amiga_mot && !pdot && opsfound == 2
+      && !strncasecmp (instring, "fmove", 5) && is_whitespace (instring[5]))
+    for (int i = 0; i < 2; ++i)
+      {
+	struct m68k_op *operand = &the_ins.operands[i];
+	if (operand->mode == CONTROL && (operand->reg == FPC
+					 || operand->reg == FPS || operand->reg == FPI))
+	  opcode = str_hash_find (op_hash, "fmovel");
+      }
   /* Some legacy assemblers accept AND.W on the byte-sized CCR.
      Keep the immediate range check of the actual byte instruction.  */
   if (amiga_mot && opsfound == 2 && pdot && pdot - instring == 3
@@ -3617,9 +3672,9 @@ m68k_ip (char *instring)
 
 	      /* We gotta put out some float.  */
 #ifdef TE_AMIGA
-	      /* PhxAss converts integer expressions to the requested FP
+	      /* Convert integer expressions to the requested FP
 		 format, while radix-prefixed literals specify raw bits.  */
-	      if (amiga_native_phx && !the_ins.raw_fp_immediate
+	      if (amiga_mot && !the_ins.raw_fp_immediate
 		  && op (&opP->disp) == O_constant && outro > 0)
 		{
 		  char number[32], bytes[16];
@@ -6230,7 +6285,13 @@ md_begin (void)
   if (flag_mri)
     {
       flag_reg_prefix_optional = 1;
+#ifdef TE_AMIGA
+      /* A literal d16(PC) is already a displacement.  MRI instead
+	 requests a PC-relative relocation against the absolute section.  */
+      m68k_abspcadd = !amiga_mot;
+#else
       m68k_abspcadd = 1;
+#endif
       if (! m68k_rel32_from_cmdline)
 	m68k_rel32 = 0;
     }
@@ -6352,6 +6413,10 @@ md_begin (void)
 	symbol_table_insert (symbol_new ("REPTN", absolute_section,
 					    &zero_address_frag, -1));
       S_SET_VOLATILE (symbol_find ("REPTN"));
+      if (!symbol_find ("CARG"))
+	symbol_table_insert (symbol_new ("CARG", absolute_section,
+					&zero_address_frag, 1));
+      S_SET_VOLATILE (symbol_find ("CARG"));
       str_hash_insert (op_hash, "shs", str_hash_find (op_hash, "scc"), 1);
       str_hash_insert (op_hash, "slo", str_hash_find (op_hash, "scs"), 1);
       str_hash_insert (op_hash, "bhs", str_hash_find (op_hash, "bcc"), 1);
@@ -10650,7 +10715,11 @@ md_parse_option (int c, const char *arg)
       else
 	return 0;
 
-      m68k_init_arch();
+      /* An extension may precede the CPU selection.  Preserve its bits
+	 until the CPU or architecture is known.  m68k_ensure_arch picks
+	 the default for an extension-only command line.  */
+      if (selected_cpu || selected_arch)
+	m68k_init_arch ();
       break;
 
     default:

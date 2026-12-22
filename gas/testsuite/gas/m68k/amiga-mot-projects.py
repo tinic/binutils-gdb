@@ -315,6 +315,20 @@ def cases(project, root, cpu):
         if project == "devpac":
             if path.suffix.lower() == ".i":
                 yield name, "68030", []
+        elif project == "vamigats":
+            if path.suffix.lower() != ".s":
+                continue
+            target = "68000"
+            if (name.startswith("CPU/68010/")
+                    or any(t in name for t in ("/MOVES/", "/BKPT/", "/MOVECCR/", "/stackframe3/"))):
+                target = "68010"
+            if name.startswith(("CPU/68020/", "FPU/", "CPU/CpuCol/", "CPU/Prefetch/")) or "/MOVEC/" in name:
+                target = "68020"
+            if name.startswith("CPU/MMU30/"):
+                target = "68030"
+            if "/stackframe1/" in name:
+                target = "68040"
+            yield name, target, []
         elif project == "mediapoint" and path.suffix.lower() in (".s", ".asm", ".a"):
             yield name, "68000", []
         elif path.suffix.lower() in (".s", ".asm"):
@@ -479,6 +493,14 @@ def probe(args, root, case):
         shutil.copyfile(root / source.name, source)
         (folder / ".date").write_bytes(b"(21.12.2026)")
         cwd, includes = folder, []
+    if args.project == "vamigats":
+        cwd = source.parent
+        # Some shared includes count from the test family directory.
+        includes = [args.ndk, root.joinpath(*Path(name).parts[:3]), args.out / "shared"]
+        spaces = name.startswith(("Misc/Init/Registers/", "Memory/Ram/memspeed/",
+                                  "Denise/Misc/Overscan/overscan2/"))
+        # The trace payload deliberately branches to the next instruction.
+        trace = bool(re.fullmatch(r"CPU/68020/Trace/trace020_2[0-3]/.*", name))
     result = {}
     kinds = ["gas", "reference"]
     if args.project == "devpac" and args.reference:
@@ -487,6 +509,14 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project == "vamigats":
+                cmd.append("--amiga-opt-speed" if trace else "--amiga-no-opt")
+                if spaces:
+                    cmd.append("--amiga-spaces")
+                if name.startswith("CPU/MMU30/"):
+                    cmd.remove("-l")
+                if name.startswith("FPU/"):
+                    cmd.append("-m68881")
             if args.project == "alkis":
                 cmd.append("--amiga-esc")
             if args.project in ("storm", "fa18"):
@@ -574,6 +604,13 @@ def probe(args, root, case):
             cmd = [args.reference, "-quiet", "-Fhunk"]
             if kind == "devpac" or args.project == "parcade":
                 cmd.append("-devpac")
+            elif args.project == "vamigats":
+                if not trace:
+                    cmd.append("-no-opt")
+                if spaces:
+                    cmd.append("-spaces")
+                if name.startswith("FPU/"):
+                    cmd.append("-m68881")
             elif args.project == "alkis":
                 cmd.append("-esc")
             elif args.project == "fa18":
@@ -788,7 +825,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "storm": ".", "fa18": "original", "fa18-flat": "original",
-              "mediapoint": ".", "alkis": ".",
+              "mediapoint": ".", "alkis": ".", "vamigats": ".",
               "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
               "uade": "amigasrc", "ambermoon": "AmbermoonSource/src", "ambermoon-19": "AmbermoonSource/src",
@@ -837,6 +874,14 @@ def main():
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()
+    if args.project == "vamigats":
+        # A few sources omit a local copy of the common startup. Only
+        # use the fallback when every checked-in copy agrees.
+        startup = {p.read_bytes() for p in root.rglob("ministartup.s")}
+        if len(startup) != 1:
+            p.error("expected one distinct ministartup.s payload")
+        (args.out / "shared").mkdir()
+        (args.out / "shared/ministartup.s").write_bytes(startup.pop())
     if args.project == "mediapoint":
         libs = root / "steve/WorkPage/inclibs"
         aliases = args.out / "aliases"

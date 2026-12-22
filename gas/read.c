@@ -255,6 +255,7 @@ static void pobegin (void);
 static void poend (void);
 static size_t get_macro_line_sb (sb *);
 static void generate_file_debug (void);
+static void s_reserve (int);
 static char *_find_end_of_line (char *, int, int, int);
 #if defined (TE_PE) && defined (O_secrel)
 static void s_cv_comp (int sign);
@@ -398,14 +399,14 @@ static const pseudo_typeS potable[] = {
   {"dcb.s", s_float_space, 'f'},
   {"dcb.w", s_space, 2},
   {"dcb.x", s_float_space, 'x'},
-  {"ds", s_space, 2},
-  {"ds.b", s_space, 1},
-  {"ds.d", s_space, 8},
-  {"ds.l", s_space, 4},
-  {"ds.p", s_space, 'p'},
-  {"ds.s", s_space, 4},
-  {"ds.w", s_space, 2},
-  {"ds.x", s_space, 'x'},
+  {"ds", s_reserve, 2},
+  {"ds.b", s_reserve, 1},
+  {"ds.d", s_reserve, 8},
+  {"ds.l", s_reserve, 4},
+  {"ds.p", s_reserve, 'p'},
+  {"ds.s", s_reserve, 4},
+  {"ds.w", s_reserve, 2},
+  {"ds.x", s_reserve, 'x'},
   {"debug", s_ignore, 0},
 #ifdef S_SET_DESC
   {"desc", s_desc, 0},
@@ -939,7 +940,17 @@ amiga_numeric_line (void)
   sb_new (&out);
   char *start = line;
   for (char *p = line; p + 1 < end; ++p)
-    if (*p == '\\' && p[1] == '<')
+    if (*p == '\\' && p[1] == '.')
+      {
+	const char *arg = amiga_current_argument ();
+	if (!arg)
+	  continue;
+	sb_add_buffer (&out, start, p - start);
+	sb_add_string (&out, arg);
+	start = p + 2;
+	++p;
+      }
+    else if (*p == '\\' && p[1] == '<')
       {
 	char *name = p + 2;
 	bool hex = *name == '$';
@@ -1435,6 +1446,7 @@ read_a_source_file (const char *name)
 		      /* Even a zero-length DS.W aligns the attached label.  */
 		      if (amiga_auto_align && pop && pop->poc_val > 1
 			  && (pop->poc_handler == cons || pop->poc_handler == s_space
+			      || pop->poc_handler == s_reserve
 			      || pop->poc_handler == s_float_space
 			      || pop->poc_handler == float_cons))
 			mri_pending_align = 1;
@@ -1443,7 +1455,8 @@ read_a_source_file (const char *name)
 			  && (pop == NULL
 			      || !((pop->poc_handler == cons
 				    && pop->poc_val == 1)
-				   || (pop->poc_handler == s_space
+				   || ((pop->poc_handler == s_space
+					|| pop->poc_handler == s_reserve)
 				       && pop->poc_val == 1)
 #ifdef tc_conditional_pseudoop
 				   || tc_conditional_pseudoop (pop)
@@ -3896,8 +3909,8 @@ s_set (int equiv)
   free (name);
 }
 
-void
-s_space (int mult)
+static void
+space_worker (int mult, bool reserve ATTRIBUTE_UNUSED)
 {
   expressionS exp;
   expressionS val;
@@ -3997,6 +4010,13 @@ s_space (int mult)
     }
 
 #ifdef TE_AMIGA
+  /* DS reserves zeroed space even with a second operand.  Only DCB
+     and BLK repeat the supplied pattern in Motorola syntax.  */
+  if (amiga_mot && reserve && !amiga_native_phx)
+    {
+      val.X_op = O_constant;
+      val.X_add_number = 0;
+    }
   /* DCB.W/L with a literal pattern needs only one fill fragment.
      Keep the expansion limit below for per-element expressions.  */
   if (amiga_mot && (mult == 2 || mult == 4)
@@ -4162,6 +4182,18 @@ s_space (int mult)
 
   if (flag_mri)
     mri_comment_end (stop, stopc);
+}
+
+void
+s_space (int mult)
+{
+  space_worker (mult, false);
+}
+
+static void
+s_reserve (int mult)
+{
+  space_worker (mult, true);
 }
 
 void

@@ -154,6 +154,22 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" ds.b 4,1\n ds.w 2,$4e71\n ds.l 1,$12345678\n dcb.w 2,$4e71",
+         [], ["00000000 00000000 00000000 4e714e71"]),
+        (" mc68030\n pmove mmusr,(a2)\n pmove (a2),mmusr", [], ["f0126200 f0126000"]),
+        (" mc68881\n fmove.p fp0,(a2){3}\n fmove.p fp1,(a2)\n"
+         " fmove.p fp2,(a2){d1}\n fmovem d1,(a0)\n fmovem (a3)+,d2",
+         [], ["f2126c03 f2126c80 f2127d10 f210f810", "f21bd820"]),
+        (" mc68881\n fmove.x #1,fp0\n fmove.d #42,fp0\n fadd #1,fp0\n"
+         " fmove.x #$1,fp0", ["--amiga-no-opt"],
+         ["f23c4800 3fff0000 80000000 00000000", "f23c5400 40450000 00000000 f23c5022",
+          "0001f23c 48000000 00000000 00000000", "0030 0001"]),
+        ("inner macro\n dc.b CARG,\\.\nCARG set 2\n dc.b \\.\n endm\n"
+         "outer macro\nCARG set 4\n rept 4\n ifnb \\.\n dc.b \\.\n endc\n"
+         "CARG set CARG-1\n endr\nCARG set 2\n inner 5,6\n dc.b CARG,\\.\n endm\n"
+         " outer 12,34,56", [], ["38220c01 05060222"]),
+        (" mc68881\n fmove fpcr,(a2)+\n fmove fpsr,(a2)+\n fmove fpiar,(a2)+\n"
+         " fmove (a2)+,fpcr", [], ["f21ab000 f21aa800 f21aa400 f21a9000"]),
         (" move.l #count-3,d3\n move.l #count+107,d4\n sub.l d0,off(a1)\n"
          " add.l d0,off(a1)\ncount equ 21\noff equ 0",
          ["--amiga-opt-speed"], ["76127840 d8449191 d1914e71"]),
@@ -513,7 +529,15 @@ field equ 16
         run(args.assembler, "--amiga-mot", "-l", "-m68020", *flags, "-o", obj, forward)
         dump = run(args.objdump, "-sr", obj)
         assert all(chunk in dump for chunk in chunks), (source, dump)
+    forward.write_text(" lea 0(pc),a6\n lea -4(pc),a6\n")
+    run(args.assembler, "--amiga-mot", "-m68000", "-o", obj, forward)
+    dump = run(args.objdump, "-sr", obj)
+    assert "4dfa0000 4dfafffc" in dump and "RELOCATION RECORDS" not in dump, dump
     signature = bytes.fromhex("f9faf9fa")
+    forward.write_text(" fmove fpcr,(a2)+\n")
+    for options in (["-m68881", "-m68020"], ["-m68020", "-m68881"], ["-m68881"]):
+        run(args.assembler, "--amiga-mot", *options, "-o", obj, forward)
+        assert "f21ab000" in run(args.objdump, "-s", obj)
     forward.write_text(" mc68881\n fmove.s #unknown,fp2\n")
     run(args.assembler, "--amiga-mot", "-o", obj, forward, expected=1)
     for size in (0, 40):

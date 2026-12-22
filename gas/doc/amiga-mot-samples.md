@@ -400,6 +400,31 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### vAmigaTS
+
+Use the [vAmigaTS snapshot](https://github.com/dirkwhoffmann/vAmigaTS/tree/119af0adc097a93ce5b6d3bfd30f72efd44f0fa8)
+on a case-insensitive filesystem. The standalone sweep includes startup
+fragments. Each input uses its own directory, the NDK and the test
+family directory for includes. For missing ministartup.s includes the
+runner checks that all copies agree before staging a private fallback.
+
+```sh
+python "$probe" vamigats "$AS" "$VAMIGA_TS" "$OUT/vamigats" \
+  --reference "$VASM" --ndk "$NDK"
+```
+
+The profile selects CPUs by test family and enables the 68881 for FPU
+tests. Both assemblers run without optimization except for trace020_20
+through trace020_23. Their short branches target the next instruction,
+which vasm rejects with -no-opt. Those four use default vasm optimization
+and --amiga-opt-speed in GAS.
+
+Of 3,130 inputs, all 2,973 jointly accepted objects match on all six
+checks. GAS alone accepted overscan2.s.
+Both rejected 156, including missing copper lists, palettes and duplicate
+BLTSIZE definitions. This compares objects only. It does not exercise
+the emulator or verify disk images.
+
 ### MediaPoint
 
 The [MediaPoint snapshot](https://github.com/evaneykelen/mediapoint-amiga/tree/d81803d3d024151d73eb1ef1ccba1f0ff228a7a4)

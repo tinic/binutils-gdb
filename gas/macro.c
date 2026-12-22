@@ -811,6 +811,46 @@ sub_actual (size_t start, sb *in, sb *t, struct htab *formal_hash,
   return src;
 }
 
+#ifdef TE_AMIGA
+/* CARG is mutable inside REPT.  Unnamed formals are normally discarded
+   before GAS reads the expanded statements, so retain their text only
+   for invocations using the dynamic argument selector.  */
+struct amiga_call
+{
+  struct amiga_call *parent;
+  valueT saved;
+  char **args;
+  size_t count;
+};
+
+static struct amiga_call *amiga_calls;
+
+const char *
+amiga_current_argument (void)
+{
+  if (!amiga_calls || !amiga_calls->args)
+    return NULL;
+  valueT index = S_GET_VALUE (symbol_find ("CARG"));
+  if (!index || index > amiga_calls->count || !amiga_calls->args[index - 1])
+    return "";
+  return amiga_calls->args[index - 1];
+}
+
+void
+amiga_macro_end (void)
+{
+  if (!amiga_calls)
+    return;
+  struct amiga_call *call = amiga_calls;
+  amiga_calls = call->parent;
+  S_SET_VALUE (symbol_find ("CARG"), call->saved);
+  for (size_t i = 0; i < call->count; ++i)
+    free (call->args[i]);
+  free (call->args);
+  free (call);
+}
+#endif
+
 /* Expand the body of a macro.  */
 
 static const char *
@@ -902,6 +942,23 @@ macro_expand_body (sb *in, sb *out, formal_entry *formals,
 	      src++;
 	    }
 #ifdef TE_AMIGA
+	  else if (amiga_mot && macro && src < in->len && in->ptr[src] == '.')
+	    {
+	      struct amiga_call *call = amiga_calls;
+	      if (!call->args)
+		{
+		  for (formal_entry *f = formals; f; f = f->next)
+		    if (f->index >= 0 && (size_t) f->index >= call->count)
+		      call->count = f->index + 1;
+		  call->args = XCNEWVEC (char *, call->count + 1);
+		  for (formal_entry *f = formals; f; f = f->next)
+		    if (f->index >= 0)
+		      call->args[f->index] = xstrdup (sb_terminate
+			(f->actual.len ? &f->actual : &f->def));
+		}
+	      sb_add_string (out, "\\.");
+	      ++src;
+	    }
 	  else if (amiga_mot && src + 7 <= in->len
 		   && !memcmp (in->ptr + src, "<REPTN>", 7))
 	    {
@@ -1351,6 +1408,17 @@ check_macro (const char *line, sb *expand,
     sb_add_char (&line_sb, *s++);
 
   sb_new (expand);
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    {
+      struct amiga_call *call = XCNEW (struct amiga_call);
+      call->parent = amiga_calls;
+      amiga_calls = call;
+      symbolS *carg = symbol_find ("CARG");
+      call->saved = S_GET_VALUE (carg);
+      S_SET_VALUE (carg, 1);
+    }
+#endif
   *error = macro_expand (0, &line_sb, macro, expand);
 
   sb_kill (&line_sb);

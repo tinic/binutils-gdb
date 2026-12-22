@@ -50,6 +50,9 @@ extern bool amiga_esc, amiga_auto_align, amiga_org;
 extern bool amiga_fixed_origin (void);
 extern void amiga_mot_finish (void);
 #define md_finish amiga_mot_finish
+extern void amiga_macro_end (void);
+extern const char *amiga_current_argument (void);
+#define md_macro_end amiga_macro_end
 extern int amiga_escape_char (int);
 extern bool amiga_opt_speed, amiga_case_macros;
 extern bool amiga_keep_word_branch (struct frag *, offsetT);
