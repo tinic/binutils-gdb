@@ -250,6 +250,27 @@ relocations each. The stripped files differ in encoding but match as
 decoded Hunk load images. The 68000 cannot encode the scaled indexing
 and long division. This profile does not install or run the library.
 
+### ADoom conversion routines and instrument bank
+
+    python amiga-mot-projects.py adoom-c2p-compat AS ADOOM OUT1 --reference VASM
+    python amiga-mot-projects.py adoom-midi AS ADOOM OUT2 --objcopy OBJCOPY --reference VASM
+
+Keep these separate from the 19/23 generic run. Both tools assemble
+private copies of c2p_akiko.s and c2p_020_cmp.s without the four-line
+Macro68 MULTIPASS/debug preamble. The latter uses CNOP 0,4 in place
+of both QUAD lines, following the corresponding labels in c2p_020.s.
+For depths 6 and 8, all four 68020 objects match. This is a comparison
+of adapted code. No native Macro68 result is available.
+
+The MIDI_Instruments.s consumer generates 174 distinct sample files
+with the lengths declared by the source. GAS reads the original source
+with a devpac: assignment, a macro mapping ASEG to ORG 0 and an empty
+OBJFILE macro so the caller controls output. The hosted vasm copy
+uses ORG 0, DC.W and DC.L, redirects INCDIR and omits OBJFILE.
+Both 2520092-byte banks match an independent calculation of the 182
+offsets, sample headers, payloads and alignment bytes. These synthetic
+samples test layout only. They cannot substitute for the missing audio.
+
 ### JST, LDOS and the Alpine examples
 
 ```sh

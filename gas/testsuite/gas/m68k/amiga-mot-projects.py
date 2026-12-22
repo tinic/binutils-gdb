@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import runpy
 import shutil
+import struct
 import subprocess
 
 
@@ -631,6 +632,11 @@ def cases(project, root, cpu):
         yield "Drivers/Paula/paula_audio.a", "68020", []
         yield "Examples/Low-level/PT-AHIPlay/PT-AHIPlay.s", "68000", ["TEST=0"]
         return
+    if project == "adoom-c2p-compat":
+        for name in ("c2p_akiko.s", "c2p_020_cmp.s"):
+            for depth in (6, 8):
+                yield name, "68020", [f"depth={depth}"]
+        return
     if project == "adoom-sound":
         for model in ("68020", "68030"):
             yield "doomsound.library.s", model, []
@@ -926,6 +932,19 @@ def probe(args, root, case):
             includes.append(args.ndk)
         if args.project in ("agaos", "symphonie", "resid"):
             includes.extend(args.extra_include)
+    if args.project == "adoom-c2p-compat":
+        # Remove only the Macro68 pass/debug preamble. The sibling
+        # c2p_020.s uses CNOP 0,4 before mybltnode and chunky.
+        lines = source.read_bytes().splitlines(keepends=True)
+        if [line.strip() for line in lines[1:5]] != [
+                b"multipass", b"if (_eval(DEBUG)&$8000)", b"debug\ton,lattice4", b"endc"]:
+            raise ValueError(f"unexpected Macro68 preamble in {name}")
+        data, count = re.subn(rb"(?m)^[ \t]+quad[ \t]*\r?$", b" cnop 0,4",
+                              lines[0] + b"".join(lines[5:]))
+        if count != (2 if name == "c2p_020_cmp.s" else 0):
+            raise ValueError(f"unexpected alignment in {name}")
+        source = folder / name
+        source.write_bytes(data)
     if args.project == "adoom-sound":
         # The source lists the contents of the missing Devpac global
         # symbols file as a commented block, including its own CALLDOS.
@@ -1154,7 +1173,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-no-opt")
             if args.project in ("identify", "xsysinfo"):
                 cmd.extend(["--amiga-esc", "--amiga-small-code", "--amiga-opt-speed"])
-            elif (args.opt_speed or hippo or args.project in ("mediapoint", "rcman", "tom", "code198x", "ab3di")
+            elif (args.opt_speed or hippo or args.project in ("adoom-c2p-compat", "mediapoint", "rcman", "tom", "code198x", "ab3di")
                   or args.project in ("lessons", "lessons-compat", "boing")
                   or args.project in ("blockyskies", "alpine", "haujobb", "symphonie", "resid", "fat95",
                                       "t7d", "t7d-examples", "t7d-demos")
@@ -1553,6 +1572,59 @@ def fixed_image(args, root, name, cpu):
     print(name, len(image), "bytes", "matched" if args.reference else "assembled")
 
 
+def adoom_midi(args, root):
+    """Check the bank layout with deterministic stand-ins for missing audio."""
+    src = root / "MIDI_Instruments.s"
+    text = src.read_text(encoding="ascii")
+    records = re.findall(r"(?m)^(\w+)\s+INSTR\s+(\d+),(\d+),(\d+),(m[ip]_\d+)$", text)
+    if len(records) != 174 or len({r[4] for r in records}) != len(records):
+        raise ValueError("unexpected ADoom instrument list")
+    raw = args.out / "DAMNED" / "raw"
+    raw.mkdir(parents=True)
+    # 128 instruments, seven empty slots, and 47 percussion slots.
+    expected = bytearray(182 * 4)
+    expected.extend(b"\x4e\x71" * 4)
+    offsets = {}
+    for index, (label, loop, size, pitch, name) in enumerate(records, 1):
+        offsets[label] = len(expected)
+        expected.extend(struct.pack(">I5H", 11025, int(loop), 0, int(size), 0, int(pitch)))
+        sample = bytes([index]) * int(size)
+        (raw / name).write_bytes(sample)
+        expected.extend(sample)
+        if len(expected) % 2:
+            expected.append(0)
+        if len(expected) % 4:
+            expected.extend(b"\x4e\x71")
+    names = re.findall(r"(?m)^\s*dc\.l\s+(\w+)-InstrBase", text)
+    if len(names) != 175 or set(names) != set(offsets):
+        raise ValueError("unexpected ADoom offset table")
+    for i, name in enumerate(names):
+        slot = i if i < 128 else i + 7
+        struct.pack_into(">I", expected, slot * 4, offsets[name])
+
+    pre = args.out / "preamble.s"
+    pre.write_text("ASEG macro\n org 0\n endm\nOBJFILE macro\n endm\n")
+    obj = args.out / "bank.o"
+    bank = args.out / "bank.bin"
+    subprocess.run([args.assembler, "--amiga-mot", "--amiga-org-stream", "--amiga-no-opt",
+                    "--amiga-assign=devpac=" + args.out.as_posix(), "-m68000",
+                    "-o", obj, pre, src], cwd=args.out, check=True, timeout=30)
+    subprocess.run([args.objcopy, "-O", "binary", obj, bank], check=True, timeout=30)
+    if bank.read_bytes() != expected:
+        raise ValueError("GAS bank differs from calculated records")
+    if args.reference:
+        ref = args.out / "reference.s"
+        ref.write_text(text.replace("ASEG", "org 0").replace("OBJFILE", ";OBJFILE")
+                       .replace("DEVPAC:DAMNED/raw", "DAMNED/raw/")
+                       .replace("\tdl\t", "\tdc.l\t").replace("\tdw\t", "\tdc.w\t"))
+        binary = args.out / "reference.bin"
+        subprocess.run([args.reference, "-quiet", "-Fbin", "-m68000", "-o", binary, ref],
+                       cwd=args.out, check=True, timeout=30)
+        if binary.read_bytes() != expected:
+            raise ValueError("reference bank differs from calculated records")
+    print(len(records), "synthetic samples,", len(expected), "bank bytes verified")
+
+
 def flat_binary(args, cwd, name, cpu, gas_flags, ref_flags, folder=None, *, origin=None):
     folder = folder or args.out
     stream = "--amiga-org-stream" in gas_flags
@@ -1616,7 +1688,7 @@ def stage_haujobb(args, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
+    subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
               "sample": ".", "hagen": "Sources", "hagen-compat": "Sources", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
@@ -1670,7 +1742,7 @@ def main():
         p.error("--volamos requires agaos, ahi, adoom-phx, devpac-phx or startup and --reference pointing at native PhxAss")
     if args.project == "devpac-context" and not args.extra_include:
         p.error("devpac-context requires --extra-include with devices/ahi.i")
-    if args.project not in ("devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -1754,6 +1826,11 @@ def main():
         (args.out / "egregious.bin").write_bytes(data)
         (args.out / "loader.s").write_bytes((root / "loader.s").read_bytes())
         root = args.out
+    if args.project == "adoom-midi":
+        if not args.objcopy:
+            p.error("adoom-midi requires --objcopy")
+        adoom_midi(args, root)
+        return
     if args.project == "nova68":
         if not args.objcopy or not args.objdump:
             p.error("nova68 requires --objcopy and --objdump")
