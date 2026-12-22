@@ -298,6 +298,35 @@ limit
          [], ["f0104a00 f0114800 4e7a0807 4e7b1807", "227a0002 00000000"]),
         (" dc.w 17//5,17/5,-17//5,-17/5\n mulu #100003//1000,d1",
          [], ["00020003 fffefffd c2fc0003"]),
+        (""" move.l #bm_SIZE+ri_SIZE+rp_SIZE,d0
+ move.l #bm_SIZE+ri_SIZE,d1
+ move.l #rp_SIZE//ri_SIZE,d2
+ move.l #bm_SIZE+ri_SIZE+rp_SIZE+1000,d3
+bm_SIZE EQU 40
+ri_SIZE EQU 12
+rp_SIZE EQU 100""", ["--amiga-opt-speed"],
+         ["704cd040 72347404 263c0000 04804e71"]),
+        (" move.l #foo,a1\n move.l #foo+1,a3\nfoo equ 0", [], ["93c9367c 00014e71"]),
+        (" bra pixset+4\npixset: lea arr(pc),a3\n rts\narr: dc.w 1\n"
+         " bsr next+2\nnext: nop\n rts\n bra here-2\nhere: nop",
+         ["--amiga-opt-speed"], ["600447fa 00044e75 00016102 4e714e75", "60fe4e71"]),
+        (""" move.l #wend-wrap,d0
+wrap: nop
+ dbra d1,wrap
+ ds.b 200
+ even
+wend: rts""", ["--amiga-opt-speed"], ["7067d040 4e7151c9 fffc0000"]),
+        # GAS can expand a distant DBRA. The encoded length must include
+        # the extra eight bytes even when a MOVEQ pair precedes the loop.
+        (""" machine 68000
+ move.l #wend-wrap,d0
+wrap: nop
+ dbra d1,faraway
+ ds.b 200
+ even
+wend: rts
+ ds.b 34000
+faraway: rts""", ["--amiga-opt-speed"], ["706bd040 4e7151c9 00046006 4ef90000"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"

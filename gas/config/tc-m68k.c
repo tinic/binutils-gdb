@@ -2290,7 +2290,8 @@ amiga_select_encoding (const char *mnemonic)
 	    }
 	}
       if ((op & 0xf1ff) == 0x203c && !amiga_native_phx
-	  && (value->X_op == O_multiply || value->X_op == O_divide
+	  && (value->X_op == O_add || value->X_op == O_multiply
+	      || value->X_op == O_divide || value->X_op == O_modulus
 	      || value->X_op == O_left_shift || value->X_op == O_right_shift))
 	{
 	  symbolS *expr = make_expr_symbol (value);
@@ -7847,7 +7848,7 @@ amiga_fixed_arithmetic (symbolS *sym, int *budget)
   if (e->X_op == O_symbol)
     return amiga_fixed_arithmetic (e->X_add_symbol, budget);
   return ((e->X_op == O_multiply || e->X_op == O_divide
-	   || e->X_op == O_add || e->X_op == O_subtract)
+	   || e->X_op == O_modulus || e->X_op == O_add || e->X_op == O_subtract)
 	  && amiga_fixed_arithmetic (e->X_add_symbol, budget)
 	  && amiga_fixed_arithmetic (e->X_op_symbol, budget));
 }
@@ -7911,6 +7912,18 @@ amiga_word_span (symbolS *base, symbolS *target, offsetT *adjustment,
 	    }
 	  pos += pos & 1;
 	  known = true;
+	}
+      else if (inside && f->fr_type == rs_machine_dependent
+	       && (TABTYPE (f->fr_subtype) == DBCCLBR
+		   || TABTYPE (f->fr_subtype) == DBCCABSJ))
+	{
+	  /* The opcode is in fr_fix.  Allow either the displacement
+	     word or the expanded sequence and use the final distance
+	     only after branch relaxation.  */
+	  unsigned type = TABTYPE (f->fr_subtype);
+	  unsigned min_size = md_relax_table[TAB (type, SHORT)].rlx_length;
+	  pos += min_size;
+	  *extra += md_relax_table[TAB (type, LONG)].rlx_length - min_size;
 	}
       else if (inside)
 	return false;
@@ -8510,6 +8523,17 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	  {
 	    if (fragP->tc_frag_data.absolute.from_movea)
 	      {
+		/* Only a fixed zero may lose its immediate.  An expression
+		   involving a distance can still change during relaxation.  */
+		if (!amiga_native_phx && symbol_constant_p (fragP->fr_symbol)
+		    && S_GET_VALUE (fragP->fr_symbol) + fragP->fr_offset == 0)
+		  {
+		    unsigned reg = (fragP->fr_opcode[0] >> 1) & 7;
+		    fragP->fr_opcode[0] = 0x91 | (reg << 1);
+		    fragP->fr_opcode[1] = 0xc8 | reg;
+		    frag_wane (fragP);
+		    return 0;
+		  }
 		/* A forward absolute equate uses MOVEA.W #imm,An.  */
 		fragP->fr_opcode[0] = 0x30 | (fragP->fr_opcode[0] & 0x0e);
 		fragP->fr_opcode[1] = 0x7c;
@@ -8606,6 +8630,12 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	{
 	  fragS *sym_frag;
 
+#ifdef TE_AMIGA
+	  /* The next label is not a fall-through destination when the
+	     operand includes an offset.  Let relaxation measure it.  */
+	  if (amiga_mot && fragP->fr_offset)
+	    break;
+#endif
 	  sym_frag = symbol_get_frag (fragP->fr_symbol);
 	  if (S_GET_VALUE (fragP->fr_symbol) == sym_frag->fr_address)
 	    {

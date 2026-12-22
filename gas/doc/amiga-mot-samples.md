@@ -1822,7 +1822,18 @@ Thaolia/KickSlopStart at d4411dc420a5ceb2e960bed6bb916555b226a5bc
 uses // for the remainder in src/exec/timer.s and srp for a variable
 in tests/clipreg.s. Both objects match in the 68000 sample profile with
 --opt-speed. PMOVE and MOVEC still recognize SRP as a control register.
-This probes Hunk assembly only, outside the project's VOBJ ROM build.
+Of 195 sample inputs, 127 objects match all comparisons and 67 are
+rejected by both assemblers. The remaining src/rom/start.s uses ORG.
+Run it separately with --amiga-mot --amiga-org-stream --amiga-opt-speed
+-m68000 -l and extract with objcopy -O binary. This matches the 324
+bytes from vasm -m68000 -Fbin. Packaging each with src/rom/mkrom.py
+--size 256 yields identical 262144-byte hello images with checksum
+0x3B34AC90. No boot or full VOBJ ROM build is implied.
+
+The tests cover a forward sum of three EQU values in hamdpf_test,
+a forward zero in irender_probe, a branch to pixset+4 in layers_probe,
+and a length containing a DBRA in allocsnoop. The smoke suite also
+tests GAS expanding a distant DBRA, which vasm rejects.
 
 In Ozzyboshi/rc at 3038d29c1f29c0a7033b7b8d5ec37fdf1fbf5170,
 rc_ocs/src/inputroutines/parallelport.s differs with --opt-speed.
