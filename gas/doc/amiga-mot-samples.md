@@ -440,7 +440,8 @@ short directory names such as logowaver for Logo-Waver-Wobble and use
 the bundled Makros and Tunes directories. GAS receives explicit
 assigns for makros, game, duke_sources_4, duke_sources_5, df1, codes
 and data5. Sources defining lowercase packedsongformat use case-insensitive
-symbols in both tools for PRORunner. Run on a case-insensitive filesystem. The reference
+symbols in both tools for PRORunner. Zoom-Scroller2 also needs this for
+Hoehe and hoehe. Run on a case-insensitive filesystem. The reference
 tree strips editor position records and excludes binary source entries.
 
 The hagen-compat profile also adapts only the private reference tree.
@@ -452,13 +453,13 @@ cannot establish general equivalence of the two repeat directives.
 The GAS smoke test separately checks evaluation of SET inside QREPT.
 
 On 68000 with the unadapted reference syntax, both tools assembled 66
-of 457 inputs. All 66 match on all six checks. GAS alone assembled 192
-more. Neither assembler accepted the remaining 199 inputs.
+of 457 inputs. All 66 match on all six checks. GAS alone assembled 225
+more. Neither assembler accepted the remaining 166 inputs.
 
 Of the same 457 input paths, the reference-adjusted tests matched all six
-object checks for 248 pairs on 68000 and 289 pairs on 68020. GAS alone
-accepted another 10 and 12 files respectively. Both assemblers rejected
-199 and 156 inputs. Some inputs are include files, some lack data or
+object checks for 265 pairs on 68000 and 307 pairs on 68020. GAS alone
+accepted another 26 and 36 files respectively. Both assemblers rejected
+166 and 114 inputs. Some inputs are include files, some lack data or
 build-time constants and some contain unresolved local symbols. Object
 agreement does not imply that the corresponding demo links or runs.
 

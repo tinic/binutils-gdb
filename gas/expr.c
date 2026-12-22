@@ -1083,9 +1083,12 @@ operand (expressionS *expressionP, enum expr_mode mode)
       /* Fall through.  */
     case '"':
 #ifdef TE_AMIGA
+    case '`':
+      if (c == '`' && !amiga_mot)
+	goto de_fault;
       if (amiga_mot)
 	{
-	  /* Numeric literals pack bytes from the right for either quote.
+	  /* Numeric literals pack bytes from the right for each delimiter.
 	     MRI otherwise pads a three-byte constant on the right.  */
 	  unsigned char quote = input_line_pointer[-1];
 	  valueT value = 0;

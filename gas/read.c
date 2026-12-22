@@ -7536,8 +7536,10 @@ amiga_incdir (int unused ATTRIBUTE_UNUSED)
   /* An empty directory requests the current directory, already first
      in the search order.  Keep empty INCBIN filenames invalid.  */
   SKIP_WHITESPACE ();
-  if ((*input_line_pointer == '"' || *input_line_pointer == '\'')
-      && input_line_pointer[1] == *input_line_pointer)
+  if (is_it_end_of_statement ()
+      || ((*input_line_pointer == '"' || *input_line_pointer == '\''
+	   || *input_line_pointer == '`')
+	  && input_line_pointer[1] == *input_line_pointer))
     {
       ignore_rest_of_line ();
       return;

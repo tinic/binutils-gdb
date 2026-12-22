@@ -195,7 +195,10 @@ def hagen_reference(data):
 
     data = re.sub(rb"""(?im)^([^;\r\n\x60'"]*?[ \t]#)(\[[\w.+*/\[\]()-]+)(?=,)""",
                   convert, data)
-    data = re.sub(rb"(?im)^([\w.]*[ \t]+include[ \t]+)makros:", rb"\1Makros/", data)
+    data = re.sub(rb"(?im)^([\w.]*:?[ \t]+include[ \t]+)makros:", rb"\1Makros/", data)
+    data = re.sub(rb"(?im)^([\w.]*:?[ \t]+\w+(?:\.\w+)?[ \t]+#)\x60([^'\x60\r\n]{1,4})\x60",
+                  rb"\1'\2'", data)
+    data = re.sub(rb"(?im)^([ \t]+)incdir[ \t]*(?=;|\r?$)", rb'\1incdir ""', data)
     volumes = "|".join(HAGEN_VOLUMES).encode("ascii")
     data = re.sub(rb"(?im)^([^;\r\n]*?\binc(?:lude|bin)[ \t]+[\x60\x22']?)(?:" +
                   volumes + rb"):", rb"\1", data)
@@ -960,8 +963,9 @@ def probe(args, root, case):
                         raise ValueError(f"{path} assertion count changed")
                     path.write_bytes(data)
             if args.project in ("tom", "hagen", "hagen-compat"):
-                if args.project != "tom" and b"packedsongformat" in source.read_bytes():
-                    # These callers use lowercase names for PRORunner's uppercase options.
+                if args.project != "tom" and (b"packedsongformat" in source.read_bytes()
+                                              or name.startswith("Zoom-Scroller2/")):
+                    # PRORunner options and Hoehe/hoehe differ in case.
                     cmd.append("-nocase" if kind == "reference" else args.out / "nocase.s")
                 if args.project == "tom" and source.name in ("LightPaint.S", "LightPaint2.S"):
                     cmd.append("-nocase" if kind == "reference" else args.out / "nocase.s")

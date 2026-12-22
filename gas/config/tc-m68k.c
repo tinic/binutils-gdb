@@ -5593,7 +5593,7 @@ crack_operand (char *str, struct m68k_op *opP)
 	{
 	  if (*str == inquote)
 	    inquote = 0;
-	  else if (!inquote && (*str == '\'' || *str == '"'))
+	  else if (!inquote && (*str == '\'' || *str == '"' || *str == '`'))
 	    inquote = *str;
 	}
       else
@@ -6200,7 +6200,7 @@ md_assemble (char *str)
 		    --depth;
 		  if (*s == inquote)
 		    inquote = 0;
-		  else if (!inquote && (*s == '\'' || *s == '"'))
+		  else if (!inquote && (*s == '\'' || *s == '"' || *s == '`'))
 		    inquote = *s;
 		}
 	      else

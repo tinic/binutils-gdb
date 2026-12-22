@@ -190,6 +190,8 @@ limit
          ["RELRELOC16", ".missing", "scope .absent"]),
         (" dc.b 1\nbefore:\nmark: even\n dc.w before,mark", [],
          ["01000001 00024e71"]),
+        (" incdir\n move.l #`HAZE`,d0\n cmp.w #`XX`,d2\n move.l #`A, B`,d1",
+         [], ["203c4841 5a45b47c 5858223c 412c2042"]),
         ("demo1 macro\n nop\n.finish endm\n demo1\n auto j\\wb\\start\\end\\\n rts",
          [], ["4e714e75"]),
         (" printt\n printt 10\n printt `Hello world`\n dc.b `A  B;C`,0,0\n"
@@ -641,6 +643,14 @@ field equ 16
     run(args.assembler, "--amiga-mot", "-m68000", "-o", obj, forward)
     dump = run(args.objdump, "-sr", obj)
     assert "4dfa0000 4dfafffc" in dump and "RELOCATION RECORDS" not in dump, dump
+    forward.write_text(" section end_probe,data\n xdef kept\nkept: dc.b $11\n end\n"
+                       " invalid_after_end\n xdef dropped\ndropped: dc.b $22\n")
+    for flags in ([], ["--amiga-devpac"]):
+        run(args.assembler, "--amiga-mot", *flags, "-o", obj, forward)
+        dump = run(args.objdump, "-srt", obj)
+        assert re.search(r"^00000000\s+g\s+end_probe.* kept$", dump, re.M), dump
+        assert "11000000" in dump and "dropped" not in dump, dump
+        assert "RELOCATION RECORDS" not in dump, dump
     signature = bytes.fromhex("f9faf9fa")
     forward.write_text(" fmove fpcr,(a2)+\n")
     for options in (["-m68881", "-m68020"], ["-m68020", "-m68881"], ["-m68881"]):
