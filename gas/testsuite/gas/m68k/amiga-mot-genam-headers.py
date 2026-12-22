@@ -56,6 +56,14 @@ def probe(args, name):
                      "-o", linked, obj)
             case["ld"] = ld
             case["equal"] = not ld and load_image(native) == load_image(linked)
+            if not ld and not case["equal"]:
+                # Diagnose the default script's .text ordering independently
+                # of the assembler. Do not replace the primary comparison.
+                ordered = folder / (layout + ".ordered")
+                status = run(folder, layout + ".ordered", args.ld, "--unique",
+                             "-s", "-T", args.out / "input-order.ld",
+                             "-o", ordered, obj)
+                case["ordered_equal"] = not status and load_image(native) == load_image(ordered)
     return name, results
 
 
@@ -69,6 +77,7 @@ def main():
     if args.out.is_relative_to(args.root):
         parser.error("use an output directory outside Include")
     args.out.mkdir()
+    (args.out / "input-order.ld").write_text("SECTIONS {}\n")
     cases = runpy.run_path(str(HERE / "amiga-mot-projects.py"))["cases"]
     names = [name for name, _, _ in cases("devpac", args.root, "68030")]
     if not names:
@@ -87,7 +96,7 @@ def main():
                 label = "matched" if row["equal"] else "different"
             counts[label] += 1
             if label not in ("matched", "both rejected"):
-                print(layout, name, label)
+                print(layout, name, label, "(matches in input order)" if row.get("ordered_equal") else "")
         print(layout, dict(counts))
         if not counts["matched"]:
             raise ValueError(f"{layout}: no matching load images, check tool logs")

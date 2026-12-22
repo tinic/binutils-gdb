@@ -431,7 +431,10 @@ symbols or macros, so the marker tests mainly measure acceptance.
 | Section and markers around include | 271 | 0 | 3 | 13 |
 
 In the first layout, libraries/mui_asm.asmone.i emits its table before
-the marker section. GNU ld places .text first. Three lvo headers
+the marker section. GNU ld places .text first. The runner retries differing
+images with --unique and an empty SECTIONS script while retaining the
+original comparison. This matches GenAm for the MUI header, including all
+40 relocations. Three lvo headers
 (cybergraphics, iconobject and newicon) create empty sections retained
 by GenAm. The three native rejections accepted by GAS are hw_examples.i,
 gadgetclass.i and Scalos/palette.i. See each wrapper's logs and the
