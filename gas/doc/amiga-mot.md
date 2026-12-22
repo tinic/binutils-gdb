@@ -27,6 +27,9 @@ that produced a Hunk object under the tested vasm 2.0f options, except for the n
 | identify with FlexCat and MMU includes | 25 | 25 | 25 | 25 |
 | itslauri startup probes (68040, --opt-speed) | 4 | 4 | 4 | 4 |
 | fat95 subset (--opt-speed) | 9 | 8 | 8 | 8 |
+| JST with WHDLoad includes | 6 | 6 | 6 | 6 |
+| LDOS demos with branch relaxation | 2 | 2 | 2 | 2 |
+| Alpine examples with staged assets | 59 | 46 | 46 | 46 |
 | AmigaAudioMixer object rules | 45 | 45 | 45 | 45 |
 | agaos (native PhxAss 4.40) | 40 | 38 | 38 | 38 |
 | Parcade DevPac wrapper | 1 | 1 | 1 | 1 |
@@ -890,3 +893,18 @@ There is no longer a distinct record for the absolute case. External
 32-bit PC-relative references are rejected. Normal GAS output retains
 the distinct relocation types. Matching these legacy objects does
 not establish correct runtime addresses under a modern linker.
+
+### External differences and immediate arithmetic
+
+In Motorola mode a deferred expression such as `endCode-byteMap`
+stores the distance from byteMap to the relocation field. The linker
+then subtracts the field address. The two-object regression checks
+the object addends and the three linked longwords for two references
+relative to a fixed label and one relative to the current location.
+
+The optimizer can replace immediate addition or subtraction by one
+through eight with ADDQ or SUBQ and a comparison against zero with
+TST. Destination fixups move with their extension words. A forward
+ADDA.L label difference can use LEA when the existing distance bound
+proves it fits. TC is a register in MOVEC and PMOVE operands and can
+also name data elsewhere.

@@ -44,10 +44,10 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | Repository | Sources | Includes | Recipe | Coverage to check | Both / reference / total |
 |---|---:|---:|---|---|---:|
 | [alexalkis/library](https://github.com/alexalkis/library/tree/479c3bb6f32fc683cfe151622f8ac37a5e27e6d8) | 2 | 5 | [build](https://github.com/alexalkis/library/blob/479c3bb6f32fc683cfe151622f8ac37a5e27e6d8/Makefile) | vasm -esc and NDK angle brackets | 2 / 2 / 2 |
-| [alpine9000/amiga_examples](https://github.com/alpine9000/amiga_examples/tree/fd81af3cca204ba543dac8ef697aa41839b80155) | 147 | 50 | [build](https://github.com/alpine9000/amiga_examples/blob/fd81af3cca204ba543dac8ef697aa41839b80155/Makefile) | Trackdisk and music examples, VASM_EXTRA_ARGS | pending |
+| [alpine9000/amiga_examples](https://github.com/alpine9000/amiga_examples/tree/fd81af3cca204ba543dac8ef697aa41839b80155) | 147 | 50 | [build](https://github.com/alpine9000/amiga_examples/blob/fd81af3cca204ba543dac8ef697aa41839b80155/Makefile) | Trackdisk and music examples, VASM_EXTRA_ARGS | 46/59 match with staged assets |
 | [amigadev/agaos](https://github.com/amigadev/agaos/tree/0462dd88f0888e8437e4187d54bd4ea5284c5509) | 41 | 1 | [build](https://github.com/amigadev/agaos/blob/0462dd88f0888e8437e4187d54bd4ea5284c5509/Makefile) | Native PhxAss, separate preprocessed .S | 38/40 match native 4.40 |
 | [amigadev/trackloader](https://github.com/amigadev/trackloader/tree/53679d83aeb1e4f686849cae0ca87e271cdb115e) | 3 | 1 | [build](https://github.com/amigadev/trackloader/blob/53679d83aeb1e4f686849cae0ca87e271cdb115e/Makefile) | vasm -Fvobj -m68000 boot blocks | 2 / 2 / 3 |
-| [arnaud-carre/ldos](https://github.com/arnaud-carre/ldos/tree/9eb7d694e30856c66d1529fad9c73545ff2638ca) | 15 | 2 | [build](https://github.com/arnaud-carre/ldos/blob/9eb7d694e30856c66d1529fad9c73545ff2638ca/demo/build.sh) | Demo build delegation to inspect | pending |
+| [arnaud-carre/ldos](https://github.com/arnaud-carre/ldos/tree/9eb7d694e30856c66d1529fad9c73545ff2638ca) | 15 | 2 | [build](https://github.com/arnaud-carre/ldos/blob/9eb7d694e30856c66d1529fad9c73545ff2638ca/demo/build.sh) | Demo build delegation to inspect | 2/2 match with branch relaxation |
 | [AxisOxy/Planet-Rocklobster](https://github.com/AxisOxy/Planet-Rocklobster/tree/3eba7836b18aca13ddbf2c9b579ba926d0aa8b86) | 46 | 186 | [build](https://github.com/AxisOxy/Planet-Rocklobster/blob/3eba7836b18aca13ddbf2c9b579ba926d0aa8b86/demo/build/build.bat) | -phxass -Fbin -m68010 launcher | pending |
 | [ChuckyGang/DiagROMV2](https://github.com/ChuckyGang/DiagROMV2/tree/7d7b1658274c5e73a99819bd392accfb26de956c) | 19 | 6 | [build](https://github.com/ChuckyGang/DiagROMV2/blob/7d7b1658274c5e73a99819bd392accfb26de956c/Makefile) | Diagnostic ROM with multiple entry files | pending |
 | [cnvogelg/romdisk](https://github.com/cnvogelg/romdisk/tree/8c5b2fcb0e57424f8c73f27c0ad235df3c0fb879) | 6 | 0 | [build](https://github.com/cnvogelg/romdisk/blob/8c5b2fcb0e57424f8c73f27c0ad235df3c0fb879/Makefile) | -m68000 -Fhunk disk driver, EQUR | 6 / 6 / 6 |
@@ -55,7 +55,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [dverite/adebug-amiga](https://github.com/dverite/adebug-amiga/tree/4dc370c86b62273405b996f736ad8b7118a83a7e) | 20 | 0 | [build](https://github.com/dverite/adebug-amiga/blob/4dc370c86b62273405b996f736ad8b7118a83a7e/src/Makefile) | Native asm with debugging defines | pending |
 | [erique/playsid.library](https://github.com/erique/playsid.library/tree/76445fbbe2780f1d7d69c55727697ef565af635b) | 2 | 3 | [build](https://github.com/erique/playsid.library/blob/76445fbbe2780f1d7d69c55727697ef565af635b/Makefile) | -m68060 -kick1hunks and external includes | 0 / 0 / 2 |
 | [itslauri/amiga-startup](https://github.com/itslauri/amiga-startup/tree/349c4341e48b1c51b854a3ea73c7fb4eedb29bf0) | 4 | 6 | pending | Startup and C2P, recipe unresolved | 4/4 generic probes match |
-| [jotd666/jst](https://github.com/jotd666/jst/tree/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685) | 25 | 32 | [build](https://github.com/jotd666/jst/blob/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685/src/Makefile) | -no-opt and local include roots | pending |
+| [jotd666/jst](https://github.com/jotd666/jst/tree/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685) | 25 | 32 | [build](https://github.com/jotd666/jst/blob/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685/src/Makefile) | -no-opt and local include roots | 6/6 match with WHDLoad headers |
 | [keirf/amiga-stuff](https://github.com/keirf/amiga-stuff/tree/fdf7f28e6eb8e6084581df083d37d363052527fd) | 22 | 2 | [build](https://github.com/keirf/amiga-stuff/blob/fdf7f28e6eb8e6084581df083d37d363052527fd/Makefile) | GNU as control, mixed toolchains | pending |
 | [koobo/HippoPlayer](https://github.com/koobo/HippoPlayer/tree/00200975c036ff908c3b0d8658f6df5e85e95cb1) | 87 | 27 | [build](https://github.com/koobo/HippoPlayer/blob/00200975c036ff908c3b0d8658f6df5e85e95cb1/Makefile) | -kick1hunks -Fhunkexe with DEBUG variants | pending |
 | [leifo/haujobb-amiga](https://github.com/leifo/haujobb-amiga/tree/4ecc4f6e7a125dd7e0193422f8b7970aa8b9eda3) | 50 | 43 | [build](https://github.com/leifo/haujobb-amiga/blob/4ecc4f6e7a125dd7e0193422f8b7970aa8b9eda3/makefile) | -m68020 -m68882 floating point | pending |
@@ -175,3 +175,41 @@ The reference uses -allmp -kick1hunks -nowarn=62. GAS uses
 --amiga-kick1-hunks and either --amiga-opt-speed or --amiga-no-opt.
 The C sources, generated executables and audio playback are outside
 this object comparison.
+
+### JST, LDOS and the Alpine examples
+
+```sh
+python "$probe" jst "$AS" "$JST" "$OUT/jst" --reference "$VASM" \
+  --ndk "$NDK" --extra-include "$WHDLOAD/Include"
+python "$probe" ldos "$AS" "$LDOS" "$OUT/ldos" --reference "$VASM" --ndk "$NDK"
+python "$probe" alpine "$AS" "$ALPINE" "$OUT/alpine" --reference "$VASM" --ndk "$NDK"
+for project in jst ldos alpine; do
+  python gas/testsuite/gas/m68k/amiga-mot-compare.py "$OBJDUMP" \
+    "$OUT/$project" "$OUT/$project/cmp.json" --project reference
+done
+```
+
+JST uses the six assembly inputs from src/Makefile including
+jst_util_ro.asm. The runner substitutes the supplied NDK and the
+[WHDLoad developer package](https://www.whdload.de/) for the local
+include path. The tested archive has SHA-256
+`f43ca6e5abc228f37d561d3772aa0fa791e900a90a39a0e87b3f78711448d1f4`.
+Without whdload.i and whdmacros.i only three objects built. The
+reference uses -x -no-opt -nosym -kick1hunks. No version file is changed.
+
+LDOS uses the greetings and sprites_loader demo entry points. These
+are direct Hunk probes with -opt-allbra and --amiga-phx-branches.
+The upstream scripts invoke a compiler driver. Without relaxation both
+assemblers reject the greetings BEQ.S to .intError at displacement 182.
+
+Alpine reads the literal module and object lists of the 27 enabled
+examples. It excludes the bootblocks that need linked program binaries.
+Use the original checkout for 32 matching objects, or stage a copy
+including tools/external and generate the makefile inputs under each
+example's out directory. The 46-object run used the two copper
+generators for 004 and 005, and imagecon for 001, 003, 006 through
+010, 017, 024 and 025. The host build used zlib 1.3.1, libpng 1.6.58
+and libimagequant 2.18.0. The remaining 13 probes require additional
+assets including resized images and generated tile maps. The runner
+does not invoke host build scripts. Reference options include -esc.
+GAS uses --amiga-esc and --amiga-opt-speed.

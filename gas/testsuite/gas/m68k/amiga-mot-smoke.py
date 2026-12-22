@@ -152,6 +152,67 @@ limit
             if "60020001 " + expected not in dump:
                 raise ValueError(dump)
     print("Fixed-width conditional data and invalid alternatives passed")
+    control = d / "control.s"
+    control.write_text(""" machine 68040
+ movec TC,d0
+ movec d1,tc
+ move.l #tc,d2
+tc:
+ rts
+ machine 68030
+ pmove tc,(a0)
+ pmove (a1),tc
+""")
+    run(args.assembler, "--amiga-mot", "-o", obj, control)
+    dump = run(args.objdump, "-s", obj)
+    if ("4e7a0003 4e7b1003 243c0000 000e4e75" not in dump
+            or "f0104200 f0114000" not in dump):
+        raise ValueError(dump)
+    control.write_text(""" xref someword
+ cmpi.l #0,someword
+ add.l #limit-base,a1
+base:
+ ds.b 256
+limit:
+ rts
+""")
+    run(args.assembler, "--amiga-mot", "-m68000", "-o", obj, control)
+    dump = run(args.objdump, "-sr", obj)
+    if ("4ab90000 000043e9 0100" not in dump
+            or not re.search(r"00000002 +RELOC32 +someword", dump)):
+        raise ValueError(dump)
+    print("TC register and label, memory fixups and forward ADDA passed")
+    pc = d / "pc.s"
+    pc.write_text(""" section .text,code
+ xref there
+here: dc.l there-here
+ dc.l there-here
+ dc.l there-*
+""")
+    target = d / "target.o"
+    script = d / "pc.ld"
+    script.write_text("SECTIONS { .text 0 : { *(.text) } }\n")
+    run(args.assembler, "--amiga-mot", "-m68000", "-o", obj, pc)
+    dump = run(args.objdump, "-sr", obj)
+    if dump.count("RELRELOC32") != 3 or "00000000 00000004 00000000" not in dump:
+        raise ValueError(dump)
+    pc.write_text(" section .text,code\n xdef there\nthere: rts\n")
+    run(args.assembler, "--amiga-mot", "-m68000", "-o", target, pc)
+    run(args.ld, "-T", script, "-o", d / "pc", obj, target)
+    dump = run(args.objdump, "-s", d / "pc")
+    if "0000000c 0000000c 00000004 4e75" not in dump:
+        raise ValueError(dump)
+    pc.write_text(""" cmpi.l #0,(a1)+
+ addi.l #1,d1
+ subi.w #2,(a0)
+ addi.w #8,12(a1)
+ rts
+""")
+    run(args.assembler, "--amiga-mot", "-m68000", "-o", obj, pc)
+    dump = run(args.objdump, "-s", obj)
+    if "4a995281 55505069 000c4e75" not in dump:
+        raise ValueError(dump)
+    print("Linked external differences and immediate rewrites passed")
     repeat = d / "repeat.s"
     repeat.write_text(r""" xdef before,after
 before:

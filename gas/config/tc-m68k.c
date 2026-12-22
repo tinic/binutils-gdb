@@ -567,6 +567,7 @@ struct m68k_it
 #ifdef TE_AMIGA
   bool source_disp;
   bool raw_fp_immediate;
+  bool control_operand;
   symbolS *immediate_base;
 #endif
 
@@ -1750,6 +1751,37 @@ amiga_select_encoding (const char *mnemonic)
       && !(the_ins.opcode[1] & 0x400))
     the_ins.opcode[1] |= (the_ins.opcode[1] >> 12) & 7;
 
+  /* Keep the addressing mode and move any destination fixups along
+     with the extension words when removing the constant operand.  */
+  if (amiga_optimize && the_ins.numargs == 2
+      && the_ins.operands[0].mode == IMMED
+      && the_ins.operands[0].disp.exp.X_op == O_constant
+      && (op & 0xc0) != 0xc0)
+    {
+      offsetT imm = the_ins.operands[0].disp.exp.X_add_number;
+      int words = (op & 0xc0) == 0x80 ? 2 : 1;
+      unsigned int replacement = 0;
+      if ((op & 0xff00) == 0x0c00 && !imm && (op & 0x38) != 0)
+	replacement = 0x4a00 | (op & 0xff);
+      else if (((op & 0xff00) == 0x0600 || (op & 0xff00) == 0x0400)
+	       && imm >= 1 && imm <= 8 && m68k_quick)
+	replacement = 0x5000 | ((imm & 7) << 9) | (op & 0xff)
+		      | ((op & 0xff00) == 0x0400 ? 0x100 : 0);
+      if (replacement && the_ins.numo > words)
+	{
+	  for (int i = 0; i < the_ins.nrel; ++i)
+	    if (the_ins.reloc[i].n < 2 + 2 * words)
+	      return;
+	  for (int i = 0; i < the_ins.nrel; ++i)
+	    the_ins.reloc[i].n -= 2 * words;
+	  the_ins.opcode[0] = replacement;
+	  the_ins.numo -= words;
+	  memmove (the_ins.opcode + 1, the_ins.opcode + 1 + words,
+		   (the_ins.numo - 1) * sizeof (the_ins.opcode[0]));
+	  return;
+	}
+    }
+
   /* AND #n,Dn and ANDI #n,Dn have distinct, equal-sized encodings.
      Likewise for the other arithmetic and logical operations below.  */
   if (the_ins.numargs == 2 && the_ins.operands[0].mode == IMMED
@@ -1790,7 +1822,9 @@ amiga_select_encoding (const char *mnemonic)
       the_ins.opcode[0] = 0x41e8 | (reg << 9) | reg;
       return;
     }
-  if (((op & 0xf1ff) == 0x207c || (op & 0xf1ff) == 0x203c)
+  if (((op & 0xf1ff) == 0x207c || (op & 0xf1ff) == 0x203c
+       || ((op & 0xf1ff) == 0xd1fc && the_ins.reloc[0].exp.X_op == O_subtract
+	   && !the_ins.reloc[0].exp.X_add_number))
       && the_ins.nrel == 1
       && the_ins.reloc[0].n == 2 && !the_ins.reloc[0].pcrel
       && !the_ins.reloc[0].baserel)
@@ -2051,6 +2085,9 @@ m68k_ip (char *instring)
     }
 
 #ifdef TE_AMIGA
+  the_ins.control_operand = (amiga_mot
+			     && (!strncasecmp (instring, "movec", 5)
+				 || !strncasecmp (instring, "pmove", 5)));
   if (amiga_native_phx && *p == '#' && p[1] && strchr ("$%@", p[1]))
     the_ins.raw_fp_immediate = true;
 #endif
@@ -4771,6 +4808,14 @@ crack_operand (char *str, struct m68k_op *opP)
     }
   c = *str;
   *str = '\0';
+#ifdef TE_AMIGA
+  if (the_ins.control_operand && !strcasecmp (beg_str, "tc"))
+    {
+      opP->mode = CONTROL;
+      opP->reg = TC;
+    }
+  else
+#endif
   if (m68k_ip_op (beg_str, opP) != 0)
     {
       *str = c;
@@ -5127,7 +5172,15 @@ init_regtable (void)
 {
   int i;
   for (i = 0; init_table[i].name; i++)
-    insert_reg (init_table[i].name, init_table[i].number);
+    {
+#ifdef TE_AMIGA
+      /* TC is also used as a label. Recognize the register only
+	 in control-register instruction operands.  */
+      if (amiga_mot && strcmp (init_table[i].name, "tc") == 0)
+	continue;
+#endif
+      insert_reg (init_table[i].name, init_table[i].number);
+    }
 }
 
 static void
@@ -6452,6 +6505,7 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 #ifdef TE_AMIGA
     case TAB (AMIGA_IMM, SZ_UNDEF):
       {
+	bool adda = (fragP->fr_opcode[0] & 0xf0) == 0xd0;
 	bool movea = (fragP->fr_opcode[1] & 0x40) != 0;
 	symbolS *base = fragP->tc_frag_data.displacement.subtract;
 	symbolS *target = fragP->fr_symbol;
@@ -6464,6 +6518,13 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	     && (valueT) (S_GET_VALUE (target) + 128) < 256);
 	if (!fits)
 	  fragP->fr_subtype = TAB (AMIGA_IMM, LONG);
+	else if (adda)
+	  {
+	    unsigned reg = (fragP->fr_opcode[0] >> 1) & 7;
+	    fragP->fr_opcode[0] = 0x41 | (reg << 1);
+	    fragP->fr_opcode[1] = 0xe8 | reg;
+	    fragP->fr_subtype = TAB (AMIGA_IMM, SHORT);
+	  }
 	else if (movea)
 	  {
 	    fragP->fr_opcode[0] |= 0x10;
@@ -9557,6 +9618,12 @@ md_pcrel_from_m68k (fixS *fixP, segT current_section)
   /* Amiga Hunk adjusts to current address. */
   if (stdoutput->xvec == &amiga_vec)
     {
+      /* For an explicit difference, gas/write.c first adds the PC
+	 base with the subtrahend present and then subtracts it after
+	 clearing fx_subsy.  Include the field offset in the first step
+	 so the linker can subtract the field address exactly once.  */
+      if (amiga_mot && fixP->fx_subsy)
+	return fixP->fx_where + fixP->fx_frag->fr_address - adjust;
       /*
        * A PC-relative relocation against another section or an
        * undefined symbol is deferred to the Amiga linker, which

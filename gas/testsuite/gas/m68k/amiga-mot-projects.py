@@ -6,6 +6,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -74,7 +75,46 @@ def mixer_paths(root, ndk, source, folder):
     return source, paths
 
 
+def alpine_cases(root):
+    # Only read the literal module and object lists of the pinned examples.
+    # No make expansion or host commands are needed for these inputs.
+    flags = {10: "SCREEN_COLORS=2", 11: "SCREEN_COLORS=32", 14: "INTERLACE=1",
+             16: "FRAMERATE=10", 20: "INTERLACE=0 HAM_MODE=0",
+             22: "INTERLACE=1 HAM_MODE=1", 23: "SECONDS_WAIT=10 INTERLACE=1 HAM_MODE=1",
+             24: "NUM_COLORS=16", 25: "NUM_COLORS=4", 26: "NUM_COLORS=16",
+             27: "NUM_COLORS=8"}
+    for number in range(28):
+        if number == 21:  # excluded by the top-level Makefile
+            continue
+        directory, = root.glob(f"{number:03d}.*")
+        lines = (directory / "Makefile").read_text().splitlines()
+        fields = dict(line.strip().split("=", 1) for line in lines
+                      if line.startswith(("MODULE=", "EXAMPLE_NAME=", "OBJS=")))
+        main = fields.get("MODULE") or fields["EXAMPLE_NAME"] + ".s"
+        names = [main]
+        for obj in fields.get("OBJS", "").split():
+            if not re.fullmatch(r"out/\w+\.o", obj):
+                raise ValueError(obj)
+            names.append(Path(obj).stem + ".s")
+        for name in names:
+            if not re.fullmatch(r"\w+\.s", name):
+                raise ValueError(name)
+            yield directory.name + "/" + name, "68000", flags.get(number, "").split()
+
+
 def cases(project, root, cpu):
+    if project == "alpine":
+        yield from alpine_cases(root)
+        return
+    if project == "ldos":
+        yield "greetings/greetings.asm", "68000", []
+        yield "sprites_loader/sprite.asm", "68000", []
+        return
+    if project == "jst":
+        for name in ("jst_abs", "jst_rel", "jst_deg", "jst_msgs", "jst_util_ro",
+                     "lvo_dummy"):
+            yield name + ".asm", "68000", []
+        return
     if project == "mixer":
         yield from mixer_cases(root)
         return
@@ -153,7 +193,9 @@ def probe(args, root, case):
     folder = args.out / key
     folder.mkdir(parents=True)
     includes = [root, (root / name).parent]
-    if args.project == "doomattack":
+    if args.project == "jst":
+        includes = [root, args.ndk, root.parent / "include", *args.extra_include]
+    elif args.project == "doomattack":
         includes.append(root / "plugins/Include")
     elif args.project == "luett":
         includes = [root / "include", root / "src"]
@@ -176,6 +218,7 @@ def probe(args, root, case):
             includes.extend(args.extra_include)
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
+    cwd = source.parent if args.project in ("ldos", "alpine") else root
     result = {}
     kinds = ["gas", "reference"]
     if args.project == "devpac" and args.reference:
@@ -184,6 +227,10 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project == "alpine":
+                cmd.append("--amiga-esc")
+            if args.project == "jst":
+                cmd.extend(["--amiga-kick1-hunks", "--amiga-no-opt"])
             if args.project == "mixer":
                 cmd.append("--amiga-kick1-hunks")
                 if cpu == "68010":
@@ -193,12 +240,13 @@ def probe(args, root, case):
                 cmd.append("--amiga-no-opt")
             if args.project in ("identify", "xsysinfo"):
                 cmd.extend(["--amiga-esc", "--amiga-small-code", "--amiga-opt-speed"])
-            elif args.opt_speed or (args.project == "mixer" and cpu != "68010"):
+            elif (args.opt_speed or args.project == "alpine"
+                  or (args.project == "mixer" and cpu != "68010")):
                 cmd.append("--amiga-opt-speed")
             if args.project == "identify":
                 # vasm also searches the source file's directory.
                 cmd.append("-I" + str(source.parent))
-            if args.project in ("adoom", "doomattack"):
+            if args.project in ("adoom", "doomattack", "ldos"):
                 cmd.append("--amiga-phx-branches")
             if args.project == "doomattack":
                 cmd.append("--amiga-spaces")
@@ -218,10 +266,16 @@ def probe(args, root, case):
                 cmd.extend(["-nowarn=62", "-kick1hunks", "-allmp"])
                 if cpu == "68010":
                     cmd.append("-no-opt")
+            elif args.project == "jst":
+                cmd.extend(["-x", "-no-opt", "-nosym", "-kick1hunks"])
             elif args.project == "luett":
                 cmd.extend(["-wfail", "-x", "-kick1hunks"])
             elif args.project in ("xsysinfo", "identify"):
                 cmd.extend(["-esc", "-sc"])
+            elif args.project == "alpine":
+                cmd.append("-esc")
+            elif args.project == "ldos":
+                cmd.append("-opt-allbra")
             elif args.project != "sample":
                 cmd.append("-phxass")
             if args.project in ("adoom", "doomattack"):
@@ -241,7 +295,7 @@ def probe(args, root, case):
             cmd.extend(["-o", obj, source])
         with (folder / (kind + ".log")).open("wb") as log:
             try:
-                status = subprocess.run(cmd, cwd=root, timeout=10,
+                status = subprocess.run(cmd, cwd=cwd, timeout=10,
                                         stdout=log, stderr=subprocess.STDOUT).returncode
             except subprocess.TimeoutExpired:
                 status = "timeout"
@@ -254,7 +308,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     subdir = {"adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "luett": ".", "identify": ".", "xsysinfo": ".",
-              "parcade": "Source", "agaos": ".", "mixer": "."}
+              "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
+              "alpine": "."}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
     p.add_argument("--opt-speed", action="store_true",
@@ -269,7 +324,7 @@ def main():
     p.add_argument("--volamos", type=Path, help="run agaos reference via VolamOS")
     p.add_argument("--ndk", type=Path)
     p.add_argument("--extra-include", type=Path, action="append", default=[],
-                   help="additional identify or agaos include root (repeatable)")
+                   help="additional identify, jst or agaos include root (repeatable)")
     p.add_argument("--locale", type=Path, help="identify FlexCat output directory")
     args = p.parse_args()
     if args.volamos and (args.project != "agaos" or not args.reference):
