@@ -2173,6 +2173,24 @@ m68k_ip (char *instring)
       strcpy (extended + (p - instring), "x");
       opcode = str_hash_find (op_hash, extended);
     }
+  /* On Apollo, MOVS is a sign-extending load.  Keep MOVES for the
+     privileged transfer and leave the GNU MOVS alias alone elsewhere.  */
+  if (amiga_mot && (current_architecture & m68080))
+    {
+      if (!strcasecmp (instring, "movsb"))
+	opcode = str_hash_find (op_hash, "mvsb");
+      else if (!strcasecmp (instring, "movsw") || !strcasecmp (instring, "movs"))
+	opcode = str_hash_find (op_hash, "mvsw");
+      else if (!strcasecmp (instring, "movsl"))
+	opcode = NULL;
+      else if (!strcasecmp (instring, "movzb"))
+	opcode = str_hash_find (op_hash, "mvzb");
+      else if (!strcasecmp (instring, "movzw") || !strcasecmp (instring, "movz"))
+	opcode = str_hash_find (op_hash, "mvzw");
+      else if (pdot && pdot == instring + 4 && !strncasecmp (instring, "perm", 4)
+	       && instring[4] && !instring[5] && strchr ("bBwWlL", instring[4]))
+	opcode = str_hash_find (op_hash, "perm");
+    }
   if (amiga_mot && pdot && !strcasecmp (instring, "abcdb"))
     opcode = str_hash_find (op_hash, "abcd");
   if (amiga_mot && pdot && !strcasecmp (instring, "sbcdb"))
@@ -4079,6 +4097,20 @@ m68k_ip (char *instring)
 
 	case '#':
 	case '^':
+	  if (s[1] == 'K')
+	    {
+	      if (isvar (&opP->disp))
+		{
+		  add_fix ('K', &opP->disp, 0, 0, 0);
+		  the_ins.reloc[the_ins.nrel - 1].n = 2;
+		}
+	      else if (opP->disp.exp.X_op != O_constant
+		       || (valueT) opP->disp.exp.X_add_number > 0xfff)
+		opP->error = _("PERM selector must be a constant from 0 to 4095");
+	      else
+		the_ins.opcode[1] |= opP->disp.exp.X_add_number;
+	      break;
+	    }
 	  switch (s[1])
 	    {			/* JF: I hate floating point! */
 	    case 'j':
@@ -5531,6 +5563,7 @@ m68k_fix_width (int code)
     case 'b':
     case '3':
       return 1;
+    case 'K':
     case 'W':
     case 'w':
       return 2;
@@ -5694,6 +5727,8 @@ md_assemble (char *str)
 	  fixP->fx_pcrel_adjust = the_ins.reloc[m].pcrel_fix;
 	  if (the_ins.reloc[m].wid == 'B')
 	    fixP->fx_signed = 1;
+	  if (the_ins.reloc[m].wid == 'K')
+	    fixP->fx_tcbit2 = 1;
 	}
       return;
     }
@@ -6304,6 +6339,22 @@ md_apply_fix (fixS *fixP, valueT *valP, segT seg ATTRIBUTE_UNUSED)
   char *buf = fixP->fx_frag->fr_literal;
   buf += fixP->fx_where;
   /* End ibm compiler workaround.  */
+
+  /* PERM has no relocation for its 12-bit selector.  A resolved
+     forward expression must preserve the destination register.  */
+  if (fixP->fx_tcbit2)
+    {
+      if (fixP->fx_addsy || fixP->fx_subsy || *valP > 0xfff)
+	as_bad_where (fixP->fx_file, fixP->fx_line,
+		      _("PERM selector must be a constant from 0 to 4095"));
+      else
+	{
+	  buf[0] = (buf[0] & 0xf0) | (*valP >> 8);
+	  buf[1] = *valP & 0xff;
+	}
+      fixP->fx_done = 1;
+      return;
+    }
 
   val = SEXT (val);
 

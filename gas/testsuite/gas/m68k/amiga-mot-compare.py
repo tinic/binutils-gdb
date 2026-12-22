@@ -102,11 +102,11 @@ def compare_links(args, summary):
 
 
 def load_image(path):
-    """Read stripped startup hunks. Only relocation order is immaterial."""
+    """Read stripped hunks, normalizing relocation order and record width."""
     with path.open("rb") as stream:
-        def word():
-            data = stream.read(4)
-            if len(data) != 4:
+        def word(width=4):
+            data = stream.read(width)
+            if len(data) != width:
                 raise ValueError(f"Truncated Hunk in {path}")
             return int.from_bytes(data, "big")
 
@@ -124,14 +124,18 @@ def load_image(path):
             payload = b"" if kind == 1003 else stream.read(4 * length)
             relocations = []
             marker = word()
-            while marker == 1004:  # HUNK_RELOC32
-                while (n := word()):
-                    target = word()
+            # HUNK_RELOC32, load-file HUNK_DREL32, HUNK_RELOC32SHORT.
+            while marker in (1004, 1015, 1020):
+                width = 4 if marker == 1004 else 2
+                while (n := word(width)):
+                    target = word(width)
                     for _ in range(n):
-                        offset = word()
+                        offset = word(width)
                         if target >= count or offset + 4 > len(payload):
                             raise ValueError(f"Invalid relocation in {path}")
                         relocations.append((offset, target))
+                if stream.tell() % 4 and word(2):
+                    raise ValueError(f"Unexpected relocation padding in {path}")
                 marker = word()
             if marker != 1010:  # HUNK_END
                 raise ValueError(f"Unexpected Hunk record {marker} in {path}")

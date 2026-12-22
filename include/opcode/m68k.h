@@ -126,7 +126,8 @@ struct m68k_opcode_alias
    k  K-factor for fmove.p instruction.   Stored as a 7-bit constant or
       a three bit register offset, depending on the field type.
 
-   #  immediate data.  Stored in special places (b, w or l)
+   #  immediate data.  Stored in special places (b, w or l).
+      K selects the low 12 bits of the second word for 68080 PERM.
       which say how many bits to store.
    ^  immediate data for floating point instructions.   Special places
       are offset by 2 bytes from '#'...

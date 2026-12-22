@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 
@@ -165,6 +166,17 @@ def cases(project, root, cpu):
                 yield path.as_posix(), "68000", []
             elif not (root / path.with_suffix(".c")).is_file():
                 raise ValueError(f"missing source for {obj}")
+        return
+    if project == "fat95":
+        for name in ("boot95", "dd", "debug95", "install95", "lsfsres", "setfilesize"):
+            yield f"src/{name}.s", "68000", []
+        yield "tools/noreq.asm", "68000", []
+        yield "src/fat95.s", "68000", []
+        defs = ["__68020__=1"]
+        yield "src/fat95.s", "68020", defs
+        defs = [*defs, "__68080__=1"]
+        yield "src/fat95.s", "68020", defs
+        yield "src/fat95.s", "68020", [*defs, "APOLLOON=1"]
         return
     if project == "resid":
         for name in ("testAudio.s", "testCycles.s", "resid-68k.s"):
@@ -361,6 +373,8 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project == "fat95" and name == "src/fat95.s":
+                cmd.extend(["--amiga-phx-branches", "--amiga-kick1-hunks"])
             if args.project in ("adebug", "adebug-compat"):
                 cmd.extend(["--amiga-opt-speed", "--amiga-phx-branches"])
             if args.project == "winstalls":
@@ -403,7 +417,7 @@ def probe(args, root, case):
             if args.project in ("identify", "xsysinfo"):
                 cmd.extend(["--amiga-esc", "--amiga-small-code", "--amiga-opt-speed"])
             elif (args.opt_speed or hippo
-                  or args.project in ("alpine", "haujobb", "symphonie", "resid",
+                  or args.project in ("alpine", "haujobb", "symphonie", "resid", "fat95",
                                       "t7d", "t7d-examples", "t7d-demos")
                   or (args.project == "mixer" and cpu != "68010")):
                 cmd.append("--amiga-opt-speed")
@@ -426,6 +440,10 @@ def probe(args, root, case):
             cmd = [args.reference, "-quiet", "-Fhunk"]
             if kind == "devpac" or args.project == "parcade":
                 cmd.append("-devpac")
+            elif args.project == "fat95":
+                cmd.append("-nosym")
+                if name == "src/fat95.s":
+                    cmd.extend(["-kick1hunks", "-opt-allbra"])
             elif args.project == "inflate":
                 cmd.append("-spaces")
             elif args.project == "mixer":
@@ -509,7 +527,7 @@ def probe(args, root, case):
                 status = "timeout"
         result[kind] = dict(status=status, ok=status == 0 and obj.is_file()
                             and obj.stat().st_size > 0)
-        if kind == "reference" and args.resid_ld and name != "resid-68k.s":
+        if kind == "reference" and args.project_ld and name != "resid-68k.s":
             exe = folder / "reference.exe"
             cmd[cmd.index("-Fhunk")] = "-Fhunkexe"
             cmd[cmd.index(obj)] = exe
@@ -517,11 +535,18 @@ def probe(args, root, case):
                 subprocess.run(cmd, cwd=root, timeout=15, check=True,
                                stdout=log, stderr=subprocess.STDOUT)
                 target = folder / "gas.exe"
-                subprocess.run([args.resid_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
+                subprocess.run([args.project_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
                                timeout=15, check=True, stdout=log, stderr=subprocess.STDOUT)
             if target.read_bytes() != exe.read_bytes():
-                raise ValueError(f"{name} stripped executable differs")
-            print(name, target.stat().st_size, "executable bytes matched")
+                if name != "src/dd.s":
+                    raise ValueError(f"{key} stripped executable differs")
+                compare = Path(__file__).with_name("amiga-mot-compare.py")
+                load = runpy.run_path(str(compare))["load_image"]
+                if load(target) != load(exe):
+                    raise ValueError(f"{key} load image differs")
+                print(key, "load image matched with different relocation encoding")
+            else:
+                print(key, target.stat().st_size, "executable bytes matched")
     if args.project == "startup":
         cmd = native_phxass(args, root, source, folder, mode, executable=True)
         with (folder / "executable.log").open("wb") as log:
@@ -591,10 +616,10 @@ def main():
               "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
               "playsid": ".", "resid": "resid-68k", "t7d": "framework", "t7d-examples": ".",
               "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo", "resource": ".", "hrtmon": ".", "diagrom": ".", "sonnet": ".", "winstalls": ".",
-              "adebug": "src", "adebug-compat": "src", "inflate": "inflate"}
+              "adebug": "src", "adebug-compat": "src", "inflate": "inflate", "fat95": "."}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
-    p.add_argument("--resid-ld", type=Path, help="compare reSID test executables")
+    p.add_argument("--project-ld", "--resid-ld", type=Path, help="link reSID or fat95")
     p.add_argument("--objdump", type=Path, help="extract flat binaries with --objcopy")
     p.add_argument("--objcopy", type=Path, help="extract flat binaries with --objdump")
     p.add_argument("--opt-speed", action="store_true",
@@ -616,17 +641,17 @@ def main():
         p.error("startup requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup") or not args.reference):
         p.error("--volamos requires agaos or startup and --reference pointing at native PhxAss")
-    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom", "winstalls", "inflate") and not args.ndk:
+    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom", "winstalls", "inflate", "fat95") and not args.ndk:
         p.error("--ndk is required for application probes")
     args.extra_include = [p.resolve(strict=True) for p in args.extra_include]
     for key in ("assembler", "reference", "ndk", "locale", "volamos", "objdump", "objcopy"):
         path = getattr(args, key)
         if path:
             setattr(args, key, path.resolve(strict=True))
-    if args.resid_ld:
-        if args.project != "resid" or not args.reference or args.volamos:
-            p.error("--resid-ld requires resid with a vasm reference")
-        args.resid_ld = args.resid_ld.resolve(strict=True)
+    if args.project_ld:
+        if args.project not in ("resid", "fat95") or not args.reference or args.volamos:
+            p.error("--project-ld requires resid or fat95 with a vasm reference")
+        args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()

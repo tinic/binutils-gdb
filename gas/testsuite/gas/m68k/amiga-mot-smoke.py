@@ -154,6 +154,11 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" machine 68080\n perm #selector,a1,a3\nselector equ @3210", [], ["4cc9b688"]),
+        (" machine 68080\n perm #@3210,d0,d0\n perm #0,a1,d2\n perm #$fff,a3,a4\n"
+         " perm.l #1,d0,a0\n movs.b (a0)+,d0\n movs.w (a1),d2\n movz.b (a2),d3\n"
+         " movz d0,d1\n moves.b (a0)+,d0\n machine 68020\n movs.b (a0)+,d0", [],
+         ["4cc00688 4cc92000 4ccbcfff 4cc08001", "a118a551 a792a3c0 0e180000 0e180000"]),
         (" beq.s nxt\nnxt: rts", ["--amiga-vasm-16"], ["4e714e75"]),
         (" beq.s nxt\nnxt: rts", ["--amiga-phxass=default"], ["4e714e75"]),
         (" mc68000\n move.l table(pc,d0.w),field(a6)\ntable: dc.l $12345678\n"
@@ -1208,7 +1213,14 @@ other:
         raise ValueError(dump)
     print("Forward differences, fall-through branches and escapes passed")
     source = here / "amiga-mot-run.s"
-    for bad in ("base: dw target-base\n ds.b 65534\ntarget: rts",
+    for bad in (" machine 68080\n perm #-1,d0,d1",
+                " machine 68080\n perm #4096,d1,d2",
+                " machine 68080\n perm #unknown,d1,d2",
+                " machine 68080\n perm #too_big,d1,d2\ntoo_big equ 4096",
+                " machine 68080\n perm #1,(a1),d1",
+                " machine 68020\n perm #1,d0,d1",
+                " machine 68080\n movs.l (a1),d1",
+                "base: dw target-base\n ds.b 65534\ntarget: rts",
                 " MACRO<test\n ENDM", " section sprites,bss,unknown"):
         invalid = d / "invalid.s"
         invalid.write_text(bad + "\n")

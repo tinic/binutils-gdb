@@ -28,6 +28,7 @@ native PhxAss rows and Planet Rocklobster (bundled vasm 1.6a).
 | identify with FlexCat and MMU includes | 25 | 25 | 25 | 25 |
 | itslauri startup (native PhxAss 4.40, two modes) | 4 | 4 | 4 | 4 |
 | itslauri startup probes (68040, --opt-speed) | 4 | 4 | 4 | 4 |
+| fat95 Makefile (four handler configurations, seven tools) | 11 | 11 | 11 | 11 |
 | fat95 subset (--opt-speed) | 9 | 8 | 8 | 8 |
 | JST with WHDLoad includes | 6 | 6 | 6 | 6 |
 | LDOS demos with branch relaxation | 2 | 2 | 2 | 2 |

@@ -251,6 +251,30 @@ including DOSearlystart.s. The data.s check includes seven absolute
 exports from double-colon EQU declarations. These results cover assembly
 only. The C objects, ROM packaging, checksums and hardware remain untested.
 
+### fat95 Makefile builds
+
+```sh
+make -C "$FAT95" src/fat95_version.i src/install95_version.i src/dd_version.i \
+  src/debug95_version.i src/setfilesize_version.i src/boot95_version.i src/lsfsres_version.i
+python "$probe" fat95 "$AS" "$FAT95" "$OUT/fat95-build" --reference "$VASM" --project-ld "$LD"
+python gas/testsuite/gas/m68k/amiga-mot-compare.py "$OBJDUMP" \
+  "$OUT/fat95-build" "$OUT/fat95-build/cmp.json" --project reference
+```
+
+These eleven inputs all match on the six object checks. The four
+handler configurations are 68000, 68020, 68080 and 68080 with APOLLOON.
+The last two start in 68020 mode as in the Makefile. MACHINE 68080
+selects PERM and, with APOLLOON, MOVS.B and CLR.Q before switching back.
+In 68080 Motorola mode MOVS.B/W and MOVZ.B/W are extending loads.
+Use MOVES for the privileged instruction.
+
+Ten GNU ld --unique -s files match vasm -Fhunkexe byte for byte.
+For dd only, vasm emits compact relocation records (11044 bytes total)
+while GNU ld uses full-width records (11120 bytes). The runner checks
+the load image, including all 36 relocation offsets and targets, section
+sizes, memory flags and contents. This does not exercise the filesystem
+or tools on a mounted volume.
+
 ### HelloAmi disk images and boot blocks
 
 ```sh

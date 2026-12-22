@@ -1011,6 +1011,11 @@ print_insn_arg (const char *d,
 	FETCH_ARG (3, val);
       else if (place == '3')
 	FETCH_ARG (8, val);
+      else if (place == 'K')
+	{
+	  NEXTWORD (p1, val, PRINT_INSN_ARG_MEMORY_ERROR);
+	  val &= 0xfff;
+	}
       else if (place == 'b')
 	NEXTBYTE (p1, val);
       else if (place == 'w' || place == 'W')
