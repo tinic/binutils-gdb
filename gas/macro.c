@@ -945,6 +945,12 @@ macro_expand_body (sb *in, sb *out, formal_entry *formals,
 		      break;
 		    }
 		}
+#ifdef TE_AMIGA
+	      /* Unbound alphabetic escapes in a quoted Motorola macro
+		 string keep the letter.  Bound extended arguments still win.  */
+	      if (amiga_mot && !amiga_native_phx && inquote && !f && ind >= 10)
+		sb_add_char (out, in->ptr[src - 1]);
+#endif
 	    }
 	  else
 	    {

@@ -167,6 +167,11 @@ def cases(project, root, cpu):
             elif not (root / path.with_suffix(".c")).is_file():
                 raise ValueError(f"missing source for {obj}")
         return
+    if project == "alkis":
+        for name in ("alkislibrary.asm", "tester.asm"):
+            for defines in ([], ["NDEBUG=1"]):
+                yield name, "68000", defines
+        return
     if project == "fa18":
         yield "f18_main.s", "68000", ["HUNKEXE=1"]
         return
@@ -310,6 +315,8 @@ def cases(project, root, cpu):
         if project == "devpac":
             if path.suffix.lower() == ".i":
                 yield name, "68030", []
+        elif project == "mediapoint" and path.suffix.lower() in (".s", ".asm", ".a"):
+            yield name, "68000", []
         elif path.suffix.lower() in (".s", ".asm"):
             if project == "sample":
                 yield name, cpu, []
@@ -462,6 +469,11 @@ def probe(args, root, case):
         includes = [root, root / "build/srcs", root / "srcs/asm/amiga"]
     if args.project == "hrtmon":
         includes = [args.ndk]
+    if args.project == "mediapoint":
+        page = root / "steve/WorkPage"
+        includes = [source.parent, page / "inclibs", page / "asm",
+                    root / "steve/WorkAnim/asm", root / "pascal/include",
+                    args.out / "aliases", args.ndk, *args.extra_include]
     if args.project == "resource":
         source = folder / "ReSource.asm"
         shutil.copyfile(root / source.name, source)
@@ -475,6 +487,8 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project == "alkis":
+                cmd.append("--amiga-esc")
             if args.project in ("storm", "fa18"):
                 cmd.append("--amiga-no-opt")
             if args.project == "fa18":
@@ -532,7 +546,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-no-opt")
             if args.project in ("identify", "xsysinfo"):
                 cmd.extend(["--amiga-esc", "--amiga-small-code", "--amiga-opt-speed"])
-            elif (args.opt_speed or hippo
+            elif (args.opt_speed or hippo or args.project == "mediapoint"
                   or args.project in ("blockyskies", "alpine", "haujobb", "symphonie", "resid", "fat95",
                                       "t7d", "t7d-examples", "t7d-demos")
                   or (args.project == "mixer" and cpu != "68010")):
@@ -560,6 +574,8 @@ def probe(args, root, case):
             cmd = [args.reference, "-quiet", "-Fhunk"]
             if kind == "devpac" or args.project == "parcade":
                 cmd.append("-devpac")
+            elif args.project == "alkis":
+                cmd.append("-esc")
             elif args.project == "fa18":
                 cmd.extend(["-no-opt", "-kick1hunks", "-nosym"])
             elif args.project == "storm":
@@ -635,7 +651,7 @@ def probe(args, root, case):
                 cmd.append("-opt-allbra")
             elif args.project in ("t7d-examples", "t7d-demos"):
                 cmd.append("-opt-speed")
-            elif args.project not in ("sample", "t7d"):
+            elif args.project not in ("sample", "t7d", "mediapoint"):
                 cmd.append("-phxass")
             if args.project in ("adoom", "doomattack"):
                 cmd.extend(["-nosym", "-ldots"])
@@ -772,6 +788,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "storm": ".", "fa18": "original", "fa18-flat": "original",
+              "mediapoint": ".", "alkis": ".",
               "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
               "uade": "amigasrc", "ambermoon": "AmbermoonSource/src", "ambermoon-19": "AmbermoonSource/src",
@@ -820,6 +837,12 @@ def main():
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()
+    if args.project == "mediapoint":
+        libs = root / "steve/WorkPage/inclibs"
+        aliases = args.out / "aliases"
+        shutil.copytree(libs, aliases / "alibs")
+        (aliases / "graphics").mkdir()
+        shutil.copyfile(libs / "graphics_libv39.i", aliases / "graphics/graphics_libv39.i")
     if args.project == "uade":
         if not args.extra_include:
             p.error("uade requires the staged EaglePlayer include tree")

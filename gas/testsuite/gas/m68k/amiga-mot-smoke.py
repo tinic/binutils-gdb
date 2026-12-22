@@ -154,6 +154,18 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" move.l #count-3,d3\n move.l #count+107,d4\n sub.l d0,off(a1)\n"
+         " add.l d0,off(a1)\ncount equ 21\noff equ 0",
+         ["--amiga-opt-speed"], ["76127840 d8449191 d1914e71"]),
+        ("vstring macro\n dc.b 'Test)\\n\\r',13,10,0\n endm\n vstring",
+         [], ["54657374 296e720d 0a00"]),
+        ("cc: nop\n bne cc\n move.l mask(pc),d3\nmask: dc.l 0",
+         [], ["4e7166fc 263a0002 00000000"]),
+        (" mc68000\n bsr.l here\n bra.l here\n bne.l here\n nop\nhere: rts",
+         [], ["6100000c 60000008 66000004 4e714e75"]),
+        (" mc68020\n bsr.l here\n nop\nhere: rts", [], ["61ff0000 00064e71"]),
+        (" sub.l #sz,a5\n sub.w #sz,a6\n add.l #32,off(a1)\nsz equ 24\noff equ 0",
+         [], ["4bedffe8 4deeffe8 06910000 00204e71"]),
         (" mc68030\n mc68881\n fmove.x fp0,fp1\n mc68882\n fadd.x fp2,fp3\n"
          " mc68851\n pmove tc,(a0)", [], ["f2000080 f20009a2 f0104200"]),
         (" mc68881\n fmove.s #$.3B800000,fp2\n fmul.d #$.400921FB.544486DA,fp0\n"

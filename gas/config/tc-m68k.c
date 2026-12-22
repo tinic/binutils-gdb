@@ -2022,10 +2022,12 @@ amiga_select_encoding (const char *mnemonic)
     }
   if (!amiga_native_phx && !amiga_no_lea && (op & 0xf1ff) == 0x90fc
       && the_ins.numo == 2 && the_ins.nrel == 1 && the_ins.reloc[0].n == 2
-      && the_ins.reloc[0].exp.X_op == O_subtract && !the_ins.reloc[0].baserel)
+      && (the_ins.reloc[0].exp.X_op == O_subtract
+	  || the_ins.reloc[0].exp.X_op == O_symbol)
+      && !the_ins.reloc[0].baserel)
     {
       expressionS *value = &the_ins.reloc[0].exp;
-      the_ins.immediate_base = value->X_op_symbol;
+      the_ins.immediate_base = value->X_op == O_subtract ? value->X_op_symbol : NULL;
       the_ins.nrel = 0;
       the_ins.numo = 1;
       add_frag (value->X_add_symbol, value->X_add_number, TAB (AMIGA_IMM, SZ_UNDEF));
@@ -2037,8 +2039,7 @@ amiga_select_encoding (const char *mnemonic)
     return;
   if (((op & 0xf1ff) == 0x207c || (op & 0xf1ff) == 0x203c
        || (op & 0xf1ff) == 0xd1fc
-       || ((op & 0xf1ff) == 0x91fc && !amiga_native_phx && !amiga_no_lea
-	   && the_ins.nrel == 1 && the_ins.reloc[0].exp.X_op == O_subtract))
+       || ((op & 0xf1ff) == 0x91fc && !amiga_native_phx && !amiga_no_lea))
       && the_ins.nrel == 1
       && the_ins.reloc[0].n == 2 && !the_ins.reloc[0].pcrel
       && !the_ins.reloc[0].baserel)
@@ -2064,7 +2065,8 @@ amiga_select_encoding (const char *mnemonic)
 	}
       else if (value->X_add_symbol
 	  && ((value->X_op == O_subtract && value->X_op_symbol)
-	      || (!value->X_add_number && (op & 0xf1ff) != 0x207c && value->X_op == O_symbol
+	      || ((!value->X_add_number || (!amiga_native_phx && (op & 0xf1ff) == 0x203c))
+		  && (op & 0xf1ff) != 0x207c && value->X_op == O_symbol
 		  && (!S_IS_DEFINED (value->X_add_symbol)
 		      || (!amiga_native_phx && (op & 0xf1ff) == 0xd1fc
 			  && S_GET_SEGMENT (value->X_add_symbol) == expr_section)))))
@@ -2196,6 +2198,19 @@ amiga_select_encoding (const char *mnemonic)
 	}
     }
 }
+
+/* These destinations use the low effective-address bits, unlike MOVE.
+   Keep selection and the later displacement rewrite in sync.  */
+static bool
+amiga_low_ea_destination (unsigned op)
+{
+  return ((op & 0xffc0) == 0x0800  /* BTST */
+	  || (op & 0xff00) == 0x0200  /* ANDI */
+	  || (op & 0xff00) == 0x0600  /* ADDI */
+	  || (op & 0xb100) == 0x9100  /* ADD/SUB Dn,<ea> */
+	  || (op & 0xff00) == 0x0c00  /* CMPI */
+	  || (op & 0xf000) == 0x5000); /* ADDQ/SUBQ */
+}
 #endif
 
 /* Assemble an m68k instruction.  */
@@ -2253,6 +2268,19 @@ m68k_ip (char *instring)
   *p = '\0';
   opcode = str_hash_find (op_hash, instring);
 #ifdef TE_AMIGA
+  /* Older 68000 sources use .L to distinguish a word displacement
+     from a short branch.  Leave real long encodings on 68020+.  */
+  if (amiga_mot && opcode && pdot && *pdot == 'l'
+      && (current_architecture & (m68000 | m68010))
+      && !HAVE_LONG_BRANCH (current_architecture)
+      && opcode->m_opnum == 1 && !strcmp (opcode->m_operands, "BL"))
+    {
+      *pdot = 'w';
+      opcode = str_hash_find (op_hash, instring);
+      *pdot = 'l';
+      if (opcode)
+	as_warn (_("using word displacement for long branch on this processor"));
+    }
   /* Storm C uses .B for the shortest FBcc displacement.  The hardware
      supports only word and long forms.  GAS spells the word form FBcc.  */
   if (amiga_mot && !opcode && pdot && p == pdot + 1
@@ -3708,10 +3736,7 @@ m68k_ip (char *instring)
 		      || (the_ins.nfrag == 1 && the_ins.source_disp
 			  && s[1] == 'd' && opP == &the_ins.operands[1]))
 		  && (s[1] == 'd'
-		      || (((the_ins.opcode[0] & 0xffc0) == 0x0800
-			   || (the_ins.opcode[0] & 0xff00) == 0x0200
-			   || (the_ins.opcode[0] & 0xff00) == 0x0c00
-			   || (the_ins.opcode[0] & 0xf000) == 0x5000)
+		      || (amiga_low_ea_destination (the_ins.opcode[0])
 			  && opP == &the_ins.operands[1])
 		      || (opP == the_ins.operands
 			  && ((the_ins.opcode[0] >= 0x1000
@@ -5701,9 +5726,12 @@ init_regtable (void)
   for (i = 0; init_table[i].name; i++)
     {
 #ifdef TE_AMIGA
-      /* TC is also used as a label. Recognize the register only
-	 in control-register instruction operands.  */
+      /* Keep the CCR spelling, leaving CC available as a label.
+	 MASK belongs to ColdFire.  Parse TC in control operands.  */
       if (amiga_mot && (strcmp (init_table[i].name, "tc") == 0
+			|| strcmp (init_table[i].name, "cc") == 0
+			|| (init_table[i].number == MASK
+			    && !arch_coldfire_p (current_architecture))
 			|| (init_table[i].number >= DATA0L
 			    && init_table[i].number <= ADDR7U
 			    && !arch_coldfire_p (current_architecture))
@@ -6006,12 +6034,8 @@ md_assemble (char *str)
 	  struct m68k_exp *disp = &the_ins.operands[source ? 0 : 1].disp;
 	  frag_grow (FRAG_VAR_SIZE);
 	  frag_now->tc_frag_data.displacement.word_immediate = the_ins.word_immediate;
-	  /* Immediate operations encode the destination in the low EA.  */
 	  frag_now->tc_frag_data.displacement.source
-	    = source || (the_ins.opcode[0] & 0xffc0) == 0x0800
-	      || (the_ins.opcode[0] & 0xff00) == 0x0200
-	      || (the_ins.opcode[0] & 0xff00) == 0x0c00
-	      || (the_ins.opcode[0] & 0xf000) == 0x5000;
+	    = source || amiga_low_ea_destination (the_ins.opcode[0]);
 	  frag_now->tc_frag_data.displacement.subtract
 	    = op (disp) == O_subtract ? subs (disp) : NULL;
 	  frag_now->tc_frag_data.displacement.baserel = disp->baserel;
@@ -7344,7 +7368,7 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	  : (S_GET_SEGMENT (target) == absolute_section
 	     && !S_IS_WEAK (target)
 	     && (adda ? (valueT) (S_GET_VALUE (target) + 32768) < 65536
-		      : (valueT) (S_GET_VALUE (target) + 128) < 256));
+		      : (valueT) (S_GET_VALUE (target) + fragP->fr_offset + 128) < 256));
 	if (adda && !base && !fits && S_GET_SEGMENT (target) == expr_section)
 	  {
 	    expressionS *value = symbol_get_value_expression (target);

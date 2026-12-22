@@ -400,6 +400,39 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### MediaPoint
+
+The [MediaPoint snapshot](https://github.com/evaneykelen/mediapoint-amiga/tree/d81803d3d024151d73eb1ef1ccba1f0ff228a7a4)
+has 137 .s or .asm inputs plus 50 assembly files named .a. Use
+[DevPac Include](https://github.com/WDrijver/DevPac/tree/979237caa1a6adf78a4a62df80012503b04a38c9/Include)
+before the NDK, on a case-insensitive filesystem. The runner searches
+the project headers first and creates private alibs and graphics aliases
+from steve/WorkPage/inclibs. This is a standalone 68000 sweep with
+--amiga-opt-speed, including fragments and older file revisions.
+
+```sh
+python "$probe" mediapoint "$AS" "$MP" "$OUT/mp" --reference "$VASM" \
+  --ndk "$DEVPAC/Include" --extra-include "$NDK"
+```
+
+All 147 jointly accepted objects match. GAS alone accepted ten and both
+rejected 30. Missing includes, device paths and test.uit account for
+some of the remaining failures. GAS warns when interpreting Bcc.L as
+a word displacement on 68000 or 68010. The tests retain long encoding
+on 68020 and check CC and MASK labels, forward RS sizes and arithmetic
+on forward constants.
+
+### Alkis library
+
+The [library Makefile](https://github.com/alexalkis/library/blob/479c3bb6f32fc683cfe151622f8ac37a5e27e6d8/Makefile)
+uses -esc. Assemble alkislibrary.asm and tester.asm with and without
+NDEBUG. All four objects match, including the diagnostic strings passed
+as arguments to DBUG. The probes stop before linking the C components.
+
+```sh
+python "$probe" alkis "$AS" "$ALKIS" "$OUT/alkis" --reference "$VASM" --ndk "$NDK"
+```
+
 ### Storm C
 
 The [eXtropiaNG snapshot](https://github.com/0xABADCAFE/ancient-amigaos-exng/tree/ceb17ef81b0358ec6052ec999443ca15bdd8ebff)
