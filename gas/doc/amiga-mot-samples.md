@@ -52,7 +52,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [ChuckyGang/DiagROMV2](https://github.com/ChuckyGang/DiagROMV2/tree/7d7b1658274c5e73a99819bd392accfb26de956c) | 19 | 6 | [build](https://github.com/ChuckyGang/DiagROMV2/blob/7d7b1658274c5e73a99819bd392accfb26de956c/Makefile) | Diagnostic ROM with multiple entry files | 19/19 objects match |
 | [cnvogelg/romdisk](https://github.com/cnvogelg/romdisk/tree/8c5b2fcb0e57424f8c73f27c0ad235df3c0fb879) | 6 | 0 | [build](https://github.com/cnvogelg/romdisk/blob/8c5b2fcb0e57424f8c73f27c0ad235df3c0fb879/Makefile) | -m68000 -Fhunk disk driver, EQUR | 6 / 6 / 6 |
 | [DutchRetroGuy/AmigaAudioMixer](https://github.com/DutchRetroGuy/AmigaAudioMixer/tree/e132dc03bf19e761aa18c39fe477765770709fde) | 32 | 56 | [build](https://github.com/DutchRetroGuy/AmigaAudioMixer/blob/e132dc03bf19e761aa18c39fe477765770709fde/makefile) | Mixer and converter with shared headers | 45/45 object probes match |
-| [dverite/adebug-amiga](https://github.com/dverite/adebug-amiga/tree/4dc370c86b62273405b996f736ad8b7118a83a7e) | 20 | 0 | [build](https://github.com/dverite/adebug-amiga/blob/4dc370c86b62273405b996f736ad8b7118a83a7e/src/Makefile) | Native asm with debugging defines | pending |
+| [dverite/adebug-amiga](https://github.com/dverite/adebug-amiga/tree/4dc370c86b62273405b996f736ad8b7118a83a7e) | 20 | 0 | [build](https://github.com/dverite/adebug-amiga/blob/4dc370c86b62273405b996f736ad8b7118a83a7e/src/Makefile) | Native asm inputs, vasm with adjusted CCR suffixes | 3 / 3 / 3 |
 | [erique/playsid.library](https://github.com/erique/playsid.library/tree/76445fbbe2780f1d7d69c55727697ef565af635b) | 2 | 3 | [build](https://github.com/erique/playsid.library/blob/76445fbbe2780f1d7d69c55727697ef565af635b/Makefile) | -m68060 -kick1hunks and external includes | 0 / 0 / 2 generic, 1/1 with project rule |
 | [itslauri/amiga-startup](https://github.com/itslauri/amiga-startup/tree/349c4341e48b1c51b854a3ea73c7fb4eedb29bf0) | 4 | 6 | [README](https://github.com/itslauri/amiga-startup/blob/349c4341e48b1c51b854a3ea73c7fb4eedb29bf0/README) | Startup and C2P | 4/4 generic and 4/4 native probes match |
 | [jotd666/jst](https://github.com/jotd666/jst/tree/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685) | 25 | 32 | [build](https://github.com/jotd666/jst/blob/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685/src/Makefile) | -no-opt and local include roots | 6/6 match with WHDLoad headers |
@@ -250,6 +250,24 @@ All 19 assembly rules in the Makefile match at DEBUG=0 with -no-opt,
 including DOSearlystart.s. The data.s check includes seven absolute
 exports from double-colon EQU declarations. These results cover assembly
 only. The C objects, ROM packaging, checksums and hardware remain untested.
+
+### Adebug
+
+```sh
+python "$probe" adebug "$AS" "$ADEBUG" "$OUT/adebug" --reference "$VASM" --ndk "$DEVPAC/Include"
+python "$probe" adebug-compat "$AS" "$ADEBUG" "$OUT/adebug-compat" --reference "$VASM" --ndk "$DEVPAC/Include"
+```
+
+GAS accepts the original adebug.s in release and debug=1,C_EVAL=1
+configurations and the separate ldexp.s. Only ldexp.s assembles unchanged
+with vasm 2.0f. The other two hit error 2035 in eval_128.s.
+The second profile changes six occurrences of `and.w #0,ccr` to
+`and.b #0,ccr` in a private copy for vasm alone. All six object checks
+then agree, including 1506 relocations in the release build and 1523
+in the debug build. These comparisons use vasm in place of the Makefile's
+native asm. They do not verify the native executable or debugger metadata.
+GAS recognizes OPT M+, OW-, W- and X+ without implementing their
+listing, warning or debug controls.
 
 ### WHDLoad installs
 

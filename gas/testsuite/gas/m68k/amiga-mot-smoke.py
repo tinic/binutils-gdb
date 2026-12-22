@@ -154,6 +154,15 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" beq.s nxt\nnxt: rts", ["--amiga-vasm-16"], ["4e714e75"]),
+        (" beq.s nxt\nnxt: rts", ["--amiga-phxass=default"], ["4e714e75"]),
+        (" mc68000\n move.l table(pc,d0.w),field(a6)\ntable: dc.l $12345678\n"
+         "field equ 12\n move.l #len,d0\n offset 0\n ds.b 40000\nlen:", [],
+         ["2d7b0004 000c1234 5678203c 00009c40"]),
+        (" opt p=68030,p=68882\n moveq #$bb,d2\n asl.l #1,d6\n opt o10-\n"
+         " adda.w #16,a0\n suba.l #40,a0\n adda.l #later,a2\n opt o10+\n"
+         " adda.w #16,a0\nlater equ 28\n beq.s nxt\nnxt: and.w #0,ccr\n rts", [],
+         ["74bbdc86 d0fc0010 90fc0028 d4fc001c", "41e80010 4dd6023c 00004e75"]),
         ("""start: nop
 foo: cnop 0,8
 bar: dc.w foo-start,bar-start

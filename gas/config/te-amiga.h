@@ -21,6 +21,7 @@ union amiga_frag_data
     bool baserel;
     bool source;
     bool no_swap;
+    bool no_lea;
   } displacement;
 };
 #define TC_FRAG_TYPE union amiga_frag_data

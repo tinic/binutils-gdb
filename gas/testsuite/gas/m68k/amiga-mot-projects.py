@@ -103,6 +103,11 @@ def alpine_cases(root):
 
 
 def cases(project, root, cpu):
+    if project in ("adebug", "adebug-compat"):
+        yield "adebug.s", "68000", []
+        yield "adebug.s", "68000", ["debug=1", "C_EVAL=1"]
+        yield "ldexp.s", "68000", []
+        return
     if project == "winstalls":
         for path in sorted(root.rglob("*")):
             if path.is_file() and path.suffix.lower() in (".s", ".asm"):
@@ -319,6 +324,8 @@ def probe(args, root, case):
     if args.project == "rocklobster":
         cwd = root / "build"
         includes = [args.ndk, root / "includes"]
+    if args.project in ("adebug", "adebug-compat"):
+        includes = [args.ndk]
     if args.project == "winstalls":
         cwd = source.parent
         includes = [root / "include", root / "sources"]
@@ -342,6 +349,8 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project in ("adebug", "adebug-compat"):
+                cmd.extend(["--amiga-opt-speed", "--amiga-phx-branches"])
             if args.project == "winstalls":
                 cmd.extend(["--defsym", "__VASM=1", "--amiga-opt-st",
                             "--amiga-opt-size", "--amiga-opt-clr", "--amiga-phx-branches"])
@@ -408,6 +417,11 @@ def probe(args, root, case):
                 cmd.extend(["-nowarn=62", "-kick1hunks", "-allmp"])
                 if cpu == "68010":
                     cmd.append("-no-opt")
+            elif args.project in ("adebug", "adebug-compat"):
+                cmd.extend(["-ldots", "-allmp", "-opt-allbra"])
+                if args.project == "adebug-compat":
+                    cwd = args.out / "vasm-src"
+                    source = cwd / name
             elif args.project == "winstalls":
                 cmd.extend(["-ignore-mult-inc", "-nosym", "-opt-allbra", "-opt-clr",
                             "-opt-lsl", "-opt-nmoveq", "-opt-pea", "-opt-size",
@@ -546,7 +560,8 @@ def main():
               "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
               "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
               "playsid": ".", "t7d": "framework", "t7d-examples": ".",
-              "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo", "resource": ".", "hrtmon": ".", "diagrom": ".", "sonnet": ".", "winstalls": "."}
+              "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo", "resource": ".", "hrtmon": ".", "diagrom": ".", "sonnet": ".", "winstalls": ".",
+              "adebug": "src", "adebug-compat": "src"}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
     p.add_argument("--objdump", type=Path, help="extract flat binaries with --objcopy")
@@ -580,6 +595,16 @@ def main():
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()
+    if args.reference and args.project == "adebug-compat":
+        stage = args.out / "vasm-src"
+        if stage.is_relative_to(root):
+            p.error("stage outside the source tree")
+        shutil.copytree(root, stage)
+        path = stage / "eval_128.s"
+        data = path.read_bytes()
+        if data.count(b"and.w #0,ccr") != 6:
+            p.error("expected six word-sized CCR operations in eval_128.s")
+        path.write_bytes(data.replace(b"and.w #0,ccr", b"and.b #0,ccr"))
     if args.project in ("hrtmon", "winstalls"):
         stage = args.out / "stage"
         if stage.is_relative_to(root):

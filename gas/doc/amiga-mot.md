@@ -39,6 +39,8 @@ native PhxAss rows and Planet Rocklobster (bundled vasm 1.6a).
 | SonnetAmiga 68k Makefile inputs | 7 | 7 | 7 | 7 |
 | DiagROMV2 with generated globalvars.i | 19 | 19 | 19 | 19 |
 | winstalls file probes (warnings allowed) | 86 | 67 | 67 | 67 |
+| Adebug (original sources) | 3 | 1 | 3 | 1 |
+| Adebug (six CCR suffixes adjusted for vasm only) | 3 | 3 | 3 | 3 |
 | HRTmon (warnings allowed, object mode) | 3 | 3 | 3 | 3 |
 | ReSource (warnings allowed, object mode) | 1 | 1 | 1 | 1 |
 | Planet Rocklobster demo objects | 23 | 23 | 23 | 23 |

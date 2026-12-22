@@ -46,6 +46,7 @@ static bool amiga_optimize = true;
 static bool amiga_opt_zero;
 static bool amiga_no_opt;
 static bool amiga_no_moveq;
+static bool amiga_no_lea;
 static bool amiga_no_branch_opt;
 static symbolS *amiga_movem_regs;
 static symbolS *amiga_movem_bytes;
@@ -1786,7 +1787,7 @@ amiga_phx_encoding (unsigned op)
   else if (!amiga_phx_opt
 	   && !(amiga_opt_movem && (push || pop))
 	   && !(amiga_opt_size && op == 0x2f3c)
-	   && !(amiga_opt_speed && (op & 0xff38) == 0xe300)
+	   && (amiga_native_phx || (op & 0xff38) != 0xe300)
 	   && !(amiga_opt_size && (op & 0xff38) == 0xe308)
 	   && (op != 0x4cdf || the_ins.numo != 2 || (the_ins.opcode[1] & 0xff)))
     return;
@@ -1953,7 +1954,8 @@ amiga_select_encoding (const char *mnemonic)
     return;
   /* ADDA.W and LEA use the same signed displacement.  A forward
      difference can retain its original word fixup unchanged.  */
-  if ((op & 0xf1ff) == 0xd0fc && the_ins.numo == 2 && the_ins.nrel == 1
+  if (!amiga_no_lea && (op & 0xf1ff) == 0xd0fc
+      && the_ins.numo == 2 && the_ins.nrel == 1
       && the_ins.reloc[0].exp.X_op == O_subtract)
     {
       the_ins.opcode[0] = 0x41e8 | (reg << 9) | reg;
@@ -2085,6 +2087,16 @@ amiga_select_encoding (const char *mnemonic)
 			       | (the_ins.numo == 3 ? 0x80 : 0x40)
 			       | ((magnitude & 7) << 9) | reg);
 	  the_ins.numo = 1;
+	}
+      else if (amiga_no_lea)
+	{
+	  int64_t value = (op & 0x4000) ? displacement : -displacement;
+	  if (value >= -32768 && value <= 32767)
+	    {
+	      the_ins.opcode[0] &= ~0x100;
+	      the_ins.opcode[1] = value;
+	      the_ins.numo = 2;
+	    }
 	}
       else if (displacement >= -32768 && displacement <= 32767)
 	{
@@ -2262,6 +2274,25 @@ m68k_ip (char *instring)
   opsfound = opP - &the_ins.operands[0];
 
 #ifdef TE_AMIGA
+  /* Some legacy assemblers accept AND.W on the byte-sized CCR.
+     Keep the immediate range check of the actual byte instruction.  */
+  if (amiga_mot && opsfound == 2 && pdot && pdot - instring == 3
+      && !strncasecmp (instring, "and.w", 5)
+      && the_ins.operands[0].mode == IMMED
+      && the_ins.operands[1].mode == CONTROL && the_ins.operands[1].reg == CCR)
+    opcode = str_hash_find (op_hash, "andb");
+  /* An explicit MOVEQ can spell its signed byte as an unsigned bit
+     pattern.  Do not reinterpret a MOVE.L constant in the same range.  */
+  if (amiga_mot && opsfound == 2 && !strncasecmp (instring, "moveq", 5)
+      && the_ins.operands[0].mode == IMMED)
+    {
+      expressionS *v = &the_ins.operands[0].disp.exp;
+      if (v->X_op == O_constant && v->X_add_number >= 128 && v->X_add_number <= 255)
+	{
+	  as_warn (_("interpreting unsigned MOVEQ immediate as a signed byte"));
+	  v->X_add_number -= 256;
+	}
+    }
   /* An FP register source has no memory format field.  PhxAss
      accepts .S and .D here but emits the same operation as .X.  */
   if (amiga_native_phx && pdot && pdot - instring < 30
@@ -3725,6 +3756,15 @@ m68k_ip (char *instring)
 		tmpreg = 0x30 + opP->reg - ADDR;	/* 6.areg */
 
 	      siz1 = opP->disp.size;
+#ifdef TE_AMIGA
+	      /* With no base register a symbolic inner address needs a
+		 full absolute relocation.  The outer offset is independent.  */
+	      if (amiga_mot && !m68k_rel32_from_cmdline
+		  && (!opP->reg || (opP->reg >= ZADDR0 && opP->reg <= ZADDR7))
+		  && siz1 == SIZE_UNSPEC && op (&opP->disp) == O_symbol
+		  && (opP->mode == PRE || opP->mode == POST))
+		siz1 = SIZE_LONG;
+#endif
 	      if (opP->mode == POST || opP->mode == PRE)
 		siz2 = opP->odisp.size;
 	      else
@@ -5480,6 +5520,28 @@ m68k_ensure_arch (void)
     m68k_init_arch ();
 }
 
+/* Indexed byte fixups can also precede a variable-width destination.
+   Use the same width codes for fixed and relaxable instructions.  */
+static int
+m68k_fix_width (int code)
+{
+  switch (code)
+    {
+    case 'B':
+    case 'b':
+    case '3':
+      return 1;
+    case 'W':
+    case 'w':
+      return 2;
+    case 'l':
+      return 4;
+    default:
+      as_fatal (_("Don't know how to figure out width of %c in md_assemble()"),
+		code);
+    }
+}
+
 void
 md_assemble (char *str)
 {
@@ -5618,28 +5680,7 @@ md_assemble (char *str)
       /* Put out symbol-dependent info.  */
       for (m = 0; m < the_ins.nrel; m++)
 	{
-	  switch (the_ins.reloc[m].wid)
-	    {
-	    case 'B':
-	      n = 1;
-	      break;
-	    case 'b':
-	      n = 1;
-	      break;
-	    case '3':
-	      n = 1;
-	      break;
-	    case 'w':
-	    case 'W':
-	      n = 2;
-	      break;
-	    case 'l':
-	      n = 4;
-	      break;
-	    default:
-	      as_fatal (_("Don't know how to figure out width of %c in md_assemble()"),
-			the_ins.reloc[m].wid);
-	    }
+	  n = m68k_fix_width (the_ins.reloc[m].wid);
 
 	  fixP = fix_new_exp (frag_now,
 			      ((toP - frag_now->fr_literal)
@@ -5722,7 +5763,7 @@ md_assemble (char *str)
 	  if (wid == 0)
 	    continue;
 	  the_ins.reloc[m].wid = 0;
-	  wid = (wid == 'b') ? 1 : (wid == 'w') ? 2 : (wid == 'l') ? 4 : 4000;
+	  wid = m68k_fix_width (wid);
 
 	  fixP = fix_new_exp (frag_now,
 			      ((toP - frag_now->fr_literal)
@@ -5741,6 +5782,7 @@ md_assemble (char *str)
 	  frag_grow (FRAG_VAR_SIZE);
 	  frag_now->tc_frag_data.displacement.subtract
 	    = the_ins.immediate_base;
+	  frag_now->tc_frag_data.displacement.no_lea = amiga_no_lea;
 	  frag_now->tc_frag_data.displacement.no_swap
 	    = cpu_of_arch (current_architecture) == m68040;
 	  frag_now->tc_frag_data.displacement.baserel = false;
@@ -5795,7 +5837,7 @@ md_assemble (char *str)
       if (wid == 0)
 	continue;
       the_ins.reloc[m].wid = 0;
-      wid = (wid == 'b') ? 1 : (wid == 'w') ? 2 : (wid == 'l') ? 4 : 4000;
+      wid = m68k_fix_width (wid);
 
       fixP = fix_new_exp (frag_now,
 			  ((the_ins.reloc[m].n + toP - frag_now->fr_literal)
@@ -6273,8 +6315,10 @@ md_apply_fix (fixS *fixP, valueT *valP, segT seg ATTRIBUTE_UNUSED)
       && (fixP->fx_pcrel_adjust & 0xff) == 0xff
       && fixP->fx_where > 0 && (buf[-1] & 0xf0) == 0x60 && buf[-1] != 0x61)
     {
-      buf[-1] = 0x4e;
-      buf[0] = 0x71;
+      /* vasm 2 uses LEA (A6),A6 as a flag-preserving two-byte nop.  */
+      bool lea = !amiga_native_phx && !amiga_vasm_16;
+      buf[-1] = lea ? 0x4d : 0x4e;
+      buf[0] = lea ? 0xd6 : 0x71;
       fixP->fx_done = 1;
       return;
     }
@@ -6926,6 +6970,11 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	  }
 	if (!fits)
 	  fragP->fr_subtype = TAB (AMIGA_IMM, LONG);
+	else if (adda && fragP->tc_frag_data.displacement.no_lea)
+	  {
+	    fragP->fr_opcode[0] &= ~1;
+	    fragP->fr_subtype = TAB (AMIGA_IMM, SHORT);
+	  }
 	else if (adda)
 	  {
 	    unsigned reg = (fragP->fr_opcode[0] >> 1) & 7;
@@ -7419,6 +7468,16 @@ mri_chip (void)
   while (is_part_of_name (c = *input_line_pointer++))
     ;
   *--input_line_pointer = 0;
+#ifdef TE_AMIGA
+  /* OPT P=68030,P=68882 lists the coprocessor separately.  */
+  if (amiga_mot && (!strcmp (s, "68881") || !strcmp (s, "68882")
+		    || !strcmp (s, "68851")))
+    {
+      current_architecture |= !strcmp (s, "68851") ? m68851 : m68881;
+      *input_line_pointer = c;
+      return;
+    }
+#endif
   for (i = 0; m68k_cpus[i].name; i++)
     if (strcasecmp (s, m68k_cpus[i].name) == 0)
       break;
@@ -8166,6 +8225,22 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
       c = get_symbol_name (&s);
 
 #ifdef TE_AMIGA
+      if (amiga_mot && (c == '+' || c == '-')
+	  && (!strcasecmp (s, "m") || !strcasecmp (s, "w")
+	      || !strcasecmp (s, "ow") || !strcasecmp (s, "x")))
+	{
+	  as_warn (_("Amiga OPT %s%c has no effect yet"), s, c);
+	  restore_line_pointer (c);
+	  ++input_line_pointer;
+	  continue;
+	}
+      if (amiga_mot && !strcasecmp (s, "o10") && (c == '+' || c == '-'))
+	{
+	  restore_line_pointer (c);
+	  ++input_line_pointer;
+	  amiga_no_lea = c == '-';
+	  continue;
+	}
       if (amiga_mot && !strcasecmp (s, "o1") && (c == '+' || c == '-'))
 	{
 	  restore_line_pointer (c);
@@ -8186,7 +8261,7 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 	  restore_line_pointer (c);
 	  ++input_line_pointer;
 	  amiga_relax_branches = c == '+';
-	  amiga_no_moveq = amiga_no_branch_opt = false;
+	  amiga_no_moveq = amiga_no_branch_opt = amiga_no_lea = false;
 	  if (c == '-' && !amiga_phx_opt && !amiga_native_phx)
 	    {
 	      /* OPT O- preserves explicitly sized branches, unlike OPT 0.  */

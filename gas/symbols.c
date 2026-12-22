@@ -696,6 +696,12 @@ colon (/* Just seen "x:" - rattle symbols & frags.  */
       symbolP->flags.mri_common = 1;
     }
 
+#ifdef TE_AMIGA
+  /* OFFSET labels have a fixed value.  A forward reference to one
+     must not follow the layout of the current data fragment.  */
+  if (amiga_mot && S_GET_SEGMENT (symbolP) == absolute_section)
+    symbol_set_frag (symbolP, &zero_address_frag);
+#endif
 #ifdef tc_frob_label
   tc_frob_label (symbolP);
 #endif
