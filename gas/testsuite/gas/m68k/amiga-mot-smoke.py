@@ -1018,6 +1018,37 @@ here: dc.l there-here
     dump = run(args.objdump, "-s", d / "pc")
     if "0000000c 0000000c 00000004 4e75" not in dump:
         raise ValueError(dump)
+    # Check both the compact load-file record and the loader's use of
+    # the patch address, including a nonzero offset in each data hunk.
+    pc.write_text(""" section code,code
+ lea slot,a0
+ add.l (a0),a0
+ move.l (a0),d0
+ rts
+ section first,data
+ dc.l 0,0
+slot: dc.l answer-slot
+ section second,data
+ dc.l 0
+answer: dc.l 42
+""")
+    run(args.assembler, "--amiga-mot", "-m68000", "-o", obj, pc)
+    exe = d / "cross"
+    run(args.ld, "--unique", "-s", "-o", exe, obj)
+    record = bytes.fromhex("00000004 000003fd 0001 0002 0008 0000 000003f2")
+    if exe.read_bytes().count(record) != 1:
+        raise ValueError("incorrect HUNK_RELRELOC32 in load file")
+    run(args.volamos, exe, expected=42)
+    for offset, status in [(65534, 0), (65536, 1)]:
+        pc.write_text(f""" section first,data
+ ds.b {offset}
+slot: dc.l answer-slot
+ section second,data
+answer: dc.l 42
+""")
+        run(args.assembler, "--amiga-mot", "-m68000", "-o", obj, pc)
+        run(args.ld, "--unique", "-s", "-o", exe, obj, expected=status)
+    print("cross-hunk RELRELOC32, load-time displacement and offset limits passed")
     for operand, flags in [("$100008000", []), ("32768", ["--amiga-no-opt"])]:
         pc.write_text(f" lea {operand}(a0),a2\n")
         run(args.assembler, "--amiga-mot", "-m68000", *flags, "-o", obj, pc, expected=1)
