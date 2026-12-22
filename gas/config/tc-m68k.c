@@ -45,10 +45,13 @@ static bool amiga_optimize = true;
 static bool amiga_opt_zero;
 bool amiga_spaces;
 bool amiga_phx_opt;
+bool amiga_esc;
 static bool amiga_index_explicit;
 static bool amiga_tune_060;
 static symbolS *amiga_cpu_symbol;
+static bool amiga_explicit_fpu;
 static symbolS *amiga_rs_symbol;
+static symbolS *amiga_fo_symbol;
 
 /* Relaxation appends fixups after earlier passes.  Restore source
    address order, grouping external references by first use so the
@@ -159,7 +162,7 @@ amiga_mot_finish_sections (void)
 	bfd_rename_section (text_section, "CODE");
     }
   for (s = stdoutput->sections; s; s = s->next)
-    if ((s->flags & SEC_ALLOC) && s->size)
+    if ((s->flags & SEC_ALLOC) && !amiga_unused_section (s))
       break;
   if (!s)
     return;
@@ -1873,6 +1876,10 @@ m68k_ip (char *instring)
   *p = '\0';
   opcode = str_hash_find (op_hash, instring);
 #ifdef TE_AMIGA
+  /* PMOVE encodes the width in its MMU register, not the mnemonic.  */
+  if (amiga_mot && pdot && (!strcasecmp (instring, "pmovel")
+			    || !strcasecmp (instring, "pmoved")))
+    opcode = str_hash_find (op_hash, "pmove");
   if (amiga_mot && pdot && strcasecmp (instring, "exgl") == 0)
     opcode = str_hash_find (op_hash, "exg");
   if (amiga_mot && pdot && pdot == instring + 3
@@ -1919,6 +1926,14 @@ m68k_ip (char *instring)
       return;
     }
 
+#ifdef TE_AMIGA
+  /* The MRI shortcut below picks the first encoding unconditionally.
+     Let normal architecture matching choose between zero-operand
+     variants (notably PFLUSHA on 68851/68030 versus 68040).  */
+  if (amiga_mot && opcode->m_opnum == 0)
+    p += strlen (p);
+  else
+#endif
   if (flag_mri && opcode->m_opnum == 0)
     {
       /* In MRI mode, random garbage is allowed after an instruction
@@ -1945,6 +1960,19 @@ m68k_ip (char *instring)
   opsfound = opP - &the_ins.operands[0];
 
 #ifdef TE_AMIGA
+  /* A lone data register means an immediate count of one.  The
+     one-operand memory forms must still go through normal matching.  */
+  if (amiga_mot && opsfound == 1 && the_ins.operands[0].mode == DREG
+      && (getone (opcode) & 0xf000) == 0xe000
+      && !strcmp (opcode->m_operands, "QdDs"))
+    {
+      the_ins.operands[1] = the_ins.operands[0];
+      memset (&the_ins.operands[0], 0, sizeof (the_ins.operands[0]));
+      the_ins.operands[0].mode = IMMED;
+      the_ins.operands[0].disp.exp.X_op = O_constant;
+      the_ins.operands[0].disp.exp.X_add_number = 1;
+      opsfound = 2;
+    }
   /* CLR reads the destination before writing on early CPUs.  On
      020 and later use the usual CLR encoder so destination fixups
      are generated at the right offsets.  */
@@ -4926,6 +4954,21 @@ init_regtable (void)
     insert_reg (init_table[i].name, init_table[i].number);
 }
 
+static void
+m68k_ensure_arch (void)
+{
+  if (!selected_cpu && !selected_arch)
+    {
+      /* We've not selected an architecture yet.  Set the default
+	 now.  We do this lazily so that an initial .cpu or .arch directive
+	 can specify.  */
+      if (!m68k_set_cpu (TARGET_CPU, 1, 1))
+	as_bad (_("unrecognized default cpu `%s'"), TARGET_CPU);
+    }
+  if (!initialized)
+    m68k_init_arch ();
+}
+
 void
 md_assemble (char *str)
 {
@@ -4937,16 +4980,7 @@ md_assemble (char *str)
   int shorts_this_frag;
   fixS *fixP;
 
-  if (!selected_cpu && !selected_arch)
-    {
-      /* We've not selected an architecture yet.  Set the default
-	 now.  We do this lazily so that an initial .cpu or .arch directive
-	 can specify.  */
-      if (!m68k_set_cpu (TARGET_CPU, 1, 1))
-	as_bad (_("unrecognized default cpu `%s'"), TARGET_CPU);
-    }
-  if (!initialized)
-    m68k_init_arch ();
+  m68k_ensure_arch ();
 
   /* In MRI mode, the instruction and operands are separated by a
      space.  Anything following the operands is a comment.  The label
@@ -5286,6 +5320,8 @@ md_begin (void)
   int i;
 
 #ifdef TE_AMIGA
+  if (amiga_esc && !amiga_mot)
+    as_fatal (_("--amiga-esc requires --amiga-mot"));
   if (amiga_phx_opt && !amiga_mot)
     as_fatal (_("--amiga-phx-opt requires --amiga-mot"));
   if (amiga_relax_branches && !amiga_mot)
@@ -5297,6 +5333,12 @@ md_begin (void)
   amiga_tune_060 = cpu_of_arch (current_architecture) == m68060;
   if (amiga_near_reg && !amiga_mot)
     as_fatal (_("--amiga-sdreg requires --amiga-mot"));
+  if (amiga_mot && !symbol_find ("__FO"))
+    {
+      amiga_fo_symbol = symbol_create ("__FO", absolute_section,
+				       &zero_address_frag, 0);
+      symbol_table_insert (amiga_fo_symbol);
+    }
   if (amiga_mot && !symbol_find ("__RS"))
     {
       amiga_rs_symbol = symbol_create ("__RS", absolute_section,
@@ -5450,6 +5492,15 @@ md_begin (void)
 	  str_hash_insert (op_hash, alias, val, 1);
 	}
     }
+
+#ifdef TE_AMIGA
+  /* Unsized synonyms share the variable-length MRI branches.  */
+  if (amiga_mot)
+    {
+      str_hash_insert (op_hash, "bhs", str_hash_find (op_hash, "bcc"), 1);
+      str_hash_insert (op_hash, "blo", str_hash_find (op_hash, "bcs"), 1);
+    }
+#endif
 
   for (i = 0; i < (int) sizeof (notend_table); i++)
     {
@@ -6704,9 +6755,11 @@ s_fopt (int ignore ATTRIBUTE_UNUSED)
 /* RS assigns the previous structure offset to the field.  No bytes or
    padding are emitted, even for a word following an odd-sized field.  */
 static void
-amiga_rs (int width)
+amiga_offset (int width, bool frame)
 {
-  static valueT offset;
+  static valueT counters[2];
+  valueT offset = counters[frame];
+  symbolS *counter = frame ? amiga_fo_symbol : amiga_rs_symbol;
 
   if (width == 0)
     offset = 0;
@@ -6714,17 +6767,35 @@ amiga_rs (int width)
     offset = get_absolute_expression ();
   else
     {
+      /* FO pre-decrements the frame offset, RS post-increments.  */
+      valueT size = (valueT) get_absolute_expression () * width;
+      if (frame)
+	offset -= size;
       if (line_label != NULL)
 	{
 	  S_SET_SEGMENT (line_label, absolute_section);
 	  S_SET_VALUE (line_label, offset);
 	  symbol_set_frag (line_label, &zero_address_frag);
 	}
-      offset += (valueT) get_absolute_expression () * width;
+      if (!frame)
+	offset += size;
     }
-  if (amiga_rs_symbol)
-    S_SET_VALUE (amiga_rs_symbol, offset);
+  counters[frame] = offset;
+  if (counter)
+    S_SET_VALUE (counter, offset);
   demand_empty_rest_of_line ();
+}
+
+static void
+amiga_rs (int width)
+{
+  amiga_offset (width, false);
+}
+
+static void
+amiga_fo (int width)
+{
+  amiga_offset (width, true);
 }
 
 static void
@@ -6772,10 +6843,40 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
   ++input_line_pointer;
   boundary = get_absolute_expression ();
   demand_empty_rest_of_line ();
-  if (offset != 0 || boundary < 2 || boundary > 65536
-      || (boundary & (boundary - 1)) != 0)
+  if (boundary < 2 || boundary > 65536 || offset < 0 || offset >= boundary)
     {
-      as_bad (_("expected CNOP 0,power-of-two from 2 to 65536"));
+      as_bad (_("invalid CNOP offset or boundary"));
+      return;
+    }
+  if (offset || (boundary & (boundary - 1)))
+    {
+      /* For non-binary boundaries a fixed prefix is sufficient to
+	 compute the exact padding without a power-of-two alignment.  */
+      offsetT prefix;
+      if (now_seg == absolute_section || now_subseg != 0
+	  || !frag_offset_fixed_p (frchain_now->frch_root, frag_now, &prefix))
+	{
+	  as_bad (_("CNOP requires a known section offset"));
+	  return;
+	}
+      valueT pos = prefix + frag_now_fix ();
+      valueT count = (boundary - pos % boundary) % boundary + offset;
+      bool code = (bfd_section_flags (now_seg) & SEC_CODE) != 0;
+      if (code && (count & 1))
+	{
+	  FRAG_APPEND_1_CHAR (0);
+	  --count;
+	}
+      if (count)
+	{
+	  int width = code ? 2 : 1;
+	  char *fill = frag_var (rs_fill, width, width, 0, NULL,
+				 count / width, NULL);
+	  if (code)
+	    memcpy (fill, nop, 2);
+	  else
+	    *fill = 0;
+	}
       return;
     }
   while (boundary > 1)
@@ -6799,17 +6900,33 @@ amiga_machine (int cpu)
 {
   const struct m68k_cpu *arch;
 
+  m68k_ensure_arch ();
   if (!cpu)
     {
+      if (!strncasecmp (input_line_pointer, "mc", 2)
+	  && ISDIGIT (input_line_pointer[2]))
+	input_line_pointer += 2;
       offsetT n = get_absolute_expression ();
+      if (n == 68851 || n == 68881 || n == 68882)
+	{
+	  current_architecture |= n == 68851 ? m68851 : m68881;
+	  demand_empty_rest_of_line ();
+	  return;
+	}
       if (n >= 68000 && n <= 68080)
 	cpu = n;
     }
+  SKIP_WHITESPACE ();
+  bool pmmu = (!strncasecmp (input_line_pointer, "pmmu", 4)
+	       && !is_part_of_name (input_line_pointer[4]));
+  if (pmmu)
+    input_line_pointer += 4;
   demand_empty_rest_of_line ();
   for (arch = m68k_archs; arch->name; ++arch)
     if (cpu && atoi (arch->name) == cpu)
       {
-	current_architecture = arch->arch;
+	current_architecture = (arch->arch | (pmmu ? m68851 : 0)
+				| (amiga_explicit_fpu ? m68881 : 0));
 	control_regs = arch->control_regs;
 	amiga_tune_060 = cpu == 68060;
 	if (amiga_cpu_symbol)
@@ -6819,10 +6936,48 @@ amiga_machine (int cpu)
   as_bad (_("unsupported Amiga processor"));
 }
 
+/* ECHO concatenates strings and decimal constants without separators.  */
+static void
+amiga_echo (int unused ATTRIBUTE_UNUSED)
+{
+  while (!is_end_of_stmt (*input_line_pointer))
+    {
+      if (*input_line_pointer == '"')
+	{
+	  int length;
+	  char *s = demand_copy_C_string (&length);
+	  if (!s)
+	    {
+	      ignore_rest_of_line ();
+	      return;
+	    }
+	  fputs (s, stdout);
+	}
+      else
+	{
+	  expressionS exp;
+	  expression_and_evaluate (&exp);
+	  if (exp.X_op == O_constant)
+	    printf ("%" PRId64, (int64_t) exp.X_add_number);
+	  else
+	    fputs ("<undefined>", stdout);
+	}
+      SKIP_WHITESPACE ();
+      if (*input_line_pointer != ',')
+	break;
+      ++input_line_pointer;
+      SKIP_WHITESPACE ();
+    }
+  putchar ('\n');
+  demand_empty_rest_of_line ();
+}
+
 static void
 amiga_fpu (int unused ATTRIBUTE_UNUSED)
 {
   demand_empty_rest_of_line ();
+  m68k_ensure_arch ();
+  amiga_explicit_fpu = true;
   current_architecture |= m68881;
 }
 
@@ -6831,6 +6986,8 @@ amiga_m68k_pop_insert (void)
 {
   static const pseudo_typeS extra[] =
     {
+      {"echo", amiga_echo, 0},
+      {"public", s_globl, 0},
       {"ifd", s_ifdef, 0},
       {"ifnd", s_ifdef, 1},
       {"align", s_align_ptwo, 0},
@@ -6864,6 +7021,11 @@ amiga_m68k_pop_insert (void)
       {"far", amiga_near, 0},
       {"cnop", amiga_cnop, 0},
       {"incdir", amiga_incdir, 0},
+      {"clrfo", amiga_fo, 0},
+      {"setfo", amiga_fo, -1},
+      {"fo.b", amiga_fo, 1},
+      {"fo.w", amiga_fo, 2},
+      {"fo.l", amiga_fo, 4},
       {"rsreset", amiga_rs, 0},
       {"rsset", amiga_rs, -1},
       {"rs.b", amiga_rs, 1},
@@ -8696,6 +8858,8 @@ const struct option md_longopts[] = {
   {"amiga-phx-opt", no_argument, NULL, OPTION_AMIGA_PHX_OPT},
 #define OPTION_AMIGA_PHX_BRANCHES (OPTION_MD_BASE + 11)
   {"amiga-phx-branches", no_argument, NULL, OPTION_AMIGA_PHX_BRANCHES},
+#define OPTION_AMIGA_ESC (OPTION_MD_BASE + 13)
+  {"amiga-esc", no_argument, NULL, OPTION_AMIGA_ESC},
 #define OPTION_AMIGA_SPACES (OPTION_MD_BASE + 12)
   {"amiga-spaces", no_argument, NULL, OPTION_AMIGA_SPACES},
 #endif
@@ -8720,6 +8884,10 @@ md_parse_option (int c, const char *arg)
       break;
     case OPTION_AMIGA_PHX_OPT:
       amiga_phx_opt = true;
+      amiga_esc = true;
+      break;
+    case OPTION_AMIGA_ESC:
+      amiga_esc = true;
       break;
     case OPTION_AMIGA_PHX_BRANCHES:
       amiga_relax_branches = true;
@@ -8911,6 +9079,7 @@ md_show_usage (FILE *stream)
   fprintf (stream, _("--amiga-sdreg=N\t\tset initial small data register A0 to A7\n"));
   fprintf (stream, _("--amiga-phx-opt\t\tlegacy optimizations that may change flags\n"));
   fprintf (stream, _("--amiga-phx-branches\trelax explicit byte and word branches\n"));
+  fprintf (stream, _("--amiga-esc\t\tinterpret escapes in DC.B strings\n"));
   fprintf (stream, _("--amiga-spaces\t\tallow spaces in instruction operands\n"));
 #endif
 

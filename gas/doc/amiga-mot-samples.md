@@ -81,3 +81,52 @@ one passed only vasm and 21 passed neither. These probes force Hunk
 objects even for projects that normally produce executables, ROMs or
 VOBJ. Reproduce each native recipe before attributing a failure to GAS.
 No source, tools or binaries from these projects are vendored here.
+
+## Additional reproducible probes
+
+Use a fresh output directory for each invocation. Set AS, VASM and OBJDUMP
+to the built GAS, local vasmm68k_mot and m68k-amigaos-objdump executables.
+NDK points at ndk-include. SDK points at the extra include tree containing
+mmu/mmubase.i. The profile names below select the source lists. The
+generic sample mode also scans fragments, so keep its totals separate.
+
+For [identify](https://github.com/shred/identify/tree/0034863b9caae30f65406762ab5d8cb47eea5331),
+generate both headers using the project's template and
+[FlexCat](https://github.com/adtools/flexcat/tree/38ad07cf0d2bb789826a929f4e6f7d26556414ff).
+LOCALE must be an absolute path outside the checkout.
+
+```sh
+mkdir -p "$LOCALE"
+(
+  cd "$IDENTIFY" || exit 1
+  flexcat locale/Identify.cd "$LOCALE/ID_Locale.i=include/vbcc_i.sd"
+  flexcat locale/IdentifyTools.cd "$LOCALE/LocaleTools.i=include/vbcc_i.sd"
+)
+probe=gas/testsuite/gas/m68k/amiga-mot-projects.py
+python "$probe" identify "$AS" "$IDENTIFY" "$OUT/identify" \
+  --ndk "$NDK" --locale "$LOCALE" --extra-include "$SDK" --reference "$VASM"
+python "$probe" xsysinfo "$AS" "$XSYSINFO" "$OUT/xsysinfo" \
+  --ndk "$NDK" --reference "$VASM"
+python "$probe" sample "$AS" "$ITSLAURI" "$OUT/startup" \
+  --ndk "$NDK" --sample-cpu 68040 --reference "$VASM"
+python "$probe" parcade "$AS" "$PARCADE" "$OUT/parcade" \
+  --ndk "$DEVPAC/Include" --reference "$VASM"
+for project in identify xsysinfo startup parcade; do
+  python gas/testsuite/gas/m68k/amiga-mot-compare.py "$OBJDUMP" \
+    "$OUT/$project" "$OUT/$project/cmp.json" --project reference
+done
+```
+
+The identify profile covers both m68k variants, shares ID_EndCode and
+excludes the PPC subdirectory. Without generated locale headers only
+four probes reached a reference object. Without the MMU SDK two more
+failed. xSysInfo feeds its two uppercase .S files directly to the
+assembler as specified in the Makefile. The four itslauri files are
+generic 68040 probes. The two C2P routines also appear in the examples.
+
+[Parcade](https://github.com/jonathanbennett73/amiga-parcade/tree/37a71824eb70a45a235cd0ad8fed10cac03c0747)
+uses Source/IntroWrapper_1.2.s as a single translation unit with the
+DevPac headers and vasm -devpac. Both assemblers reported missing
+FUNCDEF with the tested NDK alone. The checkout needs case-insensitive
+filename lookup for the supplied include spelling. Neither the wrapper
+nor any included graphics or player data should be copied into tests.

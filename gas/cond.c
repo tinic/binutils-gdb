@@ -171,7 +171,7 @@ s_if (int arg)
     {
       expression_and_evaluate (&operand);
 #ifdef TE_AMIGA
-      if (amiga_mot && arg == O_ne && operand.X_op != O_constant
+      if (amiga_mot && operand.X_op != O_constant
 	  && operand.X_op != O_absent && operand.X_op != O_illegal)
 	defer = true;
       else
@@ -199,7 +199,16 @@ s_if (int arg)
 #ifdef TE_AMIGA
   if (defer)
     {
-      cframe.guard = operand;
+      if (arg == O_ne)
+	cframe.guard = operand;
+      else
+	{
+	  expressionS zero = { 0 };
+	  zero.X_op = O_constant;
+	  cframe.guard.X_op = (operatorT) arg;
+	  cframe.guard.X_add_symbol = make_expr_symbol (&operand);
+	  cframe.guard.X_op_symbol = make_expr_symbol (&zero);
+	}
       t = 1;
     }
 #endif

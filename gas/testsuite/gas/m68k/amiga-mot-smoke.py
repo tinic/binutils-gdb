@@ -124,6 +124,90 @@ limit
 """)
         run(args.assembler, "--amiga-mot", "-o", obj, guard, expected=status)
     print("Deferred size assertions and unconditional FAIL passed")
+    features = d / "features.s"
+    features.write_text(r""" machine 68020 pmmu
+ machine 68851
+ pflusha
+ machine 68030
+ pmove.l tc,(sp)
+ pmove.d crp,(sp)
+ machine mc68040
+ pflusha
+ machine 68881
+ lsr.w d3
+ bhs exit
+ blo exit
+ nop
+exit rts
+ clrfo
+aaa fo.b 1
+bbb fo.w 1
+ccc fo.l 2
+ddd fo.w 0
+ dc.w aaa,bbb,ccc,ddd,__FO
+ setfo 7
+eee fo.b 1
+ dc.w eee,__FO
+sized macro
+ move.\0 \1,\2
+ endm
+ sized.b d0,d1
+ sized.w d0,d1
+ dc.b "K\xF6\n",0
+ section shared,bss_c
+ cnop 0,6
+ ds.b 6
+ section shared,data_c
+ dc.l 1
+ section shared,bss_c
+ ds.b 6
+ section shared,data_c
+ dc.l 2
+""")
+    run(args.assembler, "--amiga-mot", "--amiga-esc", "-o", obj, features)
+    dump = run(args.objdump, "-sh", obj)
+    for pattern in (r"f0002400 f0174200 f0174e00 f518e24b",
+                    r"64046502 4e714e75 fffffffd fff5fff5",
+                    r"fff50006 00061200 32004bf6 0a004e71",
+                    r"shared\s+0000000c", r"shared\s+00000008",
+                    r"00000001 00000002"):
+        if not re.search(pattern, dump):
+            raise ValueError(dump)
+    features.write_text(" section text,code\n public marker\nmarker ds.w 0\n")
+    run(args.assembler, "--amiga-mot", "-o", obj, features)
+    dump = run(args.objdump, "-ht", obj)
+    if ".text " in dump or not re.search(r"00000000\s+g\s+text.* marker", dump):
+        raise ValueError(dump)
+    print("Coprocessors, frame offsets, macro suffixes and named hunks passed")
+    features.write_text(r"""testargs macro
+ ifne \#-2
+ fail wrong argument count
+ endc
+ if \1>0&&\2<=\1
+ fail bad order
+ endc
+ endm
+ testargs 1,2
+ echo "Count ",123,",",not_defined
+ fpu
+ machine 68060
+ machine 68000
+ fsqrt.x fp1
+ cmp.b #"\247",d0
+""")
+    output = run(args.assembler, "--amiga-mot", "--amiga-esc", "-o", obj, features)
+    dump = run(args.objdump, "-s", obj)
+    if "Count 123,<undefined>" not in output or "00a7" not in dump:
+        raise ValueError(output + dump)
+    for size, status in [(4, 0), (3, 1)]:
+        features.write_text(f"""base bra limit
+ dc.w 1
+limit
+ ifgt (*-base)-{size}
+ fail "too large"
+ endc
+""")
+        run(args.assembler, "--amiga-mot", "-o", obj, features, expected=status)
     structure = d / "structure.s"
     structure.write_text(""" dc.w __RS
  rsreset

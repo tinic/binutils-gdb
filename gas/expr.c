@@ -1096,6 +1096,13 @@ operand (expressionS *expressionP, enum expr_mode mode)
 		    }
 		  ++input_line_pointer;
 		}
+	      else if (amiga_esc && ch == '\\')
+		{
+		  int decoded = amiga_escape_char (length ? (int) (value & 255) : -1);
+		  if (decoded < 0)
+		    break;
+		  ch = decoded;
+		}
 	      value = (value << 8) | ch;
 	      ++length;
 	    }

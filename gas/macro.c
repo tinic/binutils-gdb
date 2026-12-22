@@ -812,6 +812,13 @@ macro_expand_body (sb *in, sb *out, formal_entry *formals,
       if (in->ptr[src] == '&')
 	{
 	  sb_reset (&t);
+#ifdef TE_AMIGA
+	  /* In Motorola expressions && is a logical operator, including
+	     when followed by a positional macro parameter.  */
+	  if (amiga_mot)
+	    sb_add_char (out, in->ptr[src++]);
+	  else
+#endif
 	  if (flag_mri)
 	    {
 	      if (src + 1 < in->len && in->ptr[src + 1] == '&')
@@ -875,6 +882,18 @@ macro_expand_body (sb *in, sb *out, formal_entry *formals,
 	      sb_add_char (out, '&');
 	      src++;
 	    }
+#ifdef TE_AMIGA
+	  else if (amiga_mot && src < in->len && in->ptr[src] == '#')
+	    {
+	      ++src;
+	      for (formal_entry *f = formals; f; f = f->next)
+		if (f->index == NARG_INDEX)
+		  {
+		    sb_add_sb (out, &f->actual);
+		    break;
+		  }
+	    }
+#endif
 	  else if (flag_mri && src < in->len && ISALNUM (in->ptr[src]))
 	    {
 	      int ind;
@@ -1270,6 +1289,20 @@ check_macro (const char *line, sb *expand,
     *cls = TOLOWER (*cls);
 
   macro = str_hash_find (macro_hash, copy);
+#ifdef TE_AMIGA
+  /* Prefer an exact match for dotted names.  Otherwise pass the
+     suffix to MRI's qualifier parser for the macro's argument zero.  */
+  if (!macro && amiga_mot)
+    {
+      char *dot = strrchr (copy, '.');
+      if (dot && dot != copy && dot[1])
+	{
+	  *dot = 0;
+	  macro = str_hash_find (macro_hash, copy);
+	  s = line + (dot - copy);
+	}
+    }
+#endif
   free (copy);
 
   if (macro == NULL)

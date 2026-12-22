@@ -10,6 +10,25 @@ import subprocess
 
 
 def cases(project, root, cpu):
+    if project == "parcade":
+        yield "IntroWrapper_1.2.s", "68000", []
+        return
+    if project == "xsysinfo":
+        for name in ("cpu.S", "berr_trap.S"):
+            yield "src/" + name, "68020", []
+        return
+    if project == "identify":
+        # ID_EndCode.o is shared by the library variants. Skip the PPC
+        # subdirectory, which uses a different assembler and object set.
+        for group in ("identify", "expname", "rexxidentify", "tools"):
+            for path in sorted((root / "src" / group).glob("*.s")):
+                name = path.relative_to(root).as_posix()
+                if group == "identify":
+                    yield name, "68020", ["_MAKE_68020=1"]
+                    if path.stem == "ID_EndCode":
+                        continue
+                yield name, "68000", []
+        return
     if project == "luett":
         # Eight distinct object inputs (8l and 8d are shared) and two libraries.
         for stem in ("luett", "luette"):
@@ -50,6 +69,12 @@ def probe(args, root, case):
         includes.append(root / "plugins/Include")
     elif args.project == "luett":
         includes = [root / "include", root / "src"]
+    elif args.project == "identify":
+        includes = [root / "include", root / "reference", args.ndk]
+        includes.extend(args.extra_include)
+        includes.append(args.locale or root / "build/locale")
+    elif args.project == "xsysinfo":
+        includes = [args.ndk]
     if args.project == "devpac":
         source = folder / "probe.s"
         if any(c in name for c in '"\r\n'):
@@ -57,7 +82,8 @@ def probe(args, root, case):
         source.write_text(f' include "{name}"\n section .text,code\n nop\n')
     else:
         source = root / name
-        includes.append(args.ndk)
+        if args.ndk not in includes:
+            includes.append(args.ndk)
     result = {}
     kinds = ["gas", "reference"]
     if args.project == "devpac" and args.reference:
@@ -66,6 +92,11 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project in ("identify", "xsysinfo"):
+                cmd.append("--amiga-esc")
+            if args.project == "identify":
+                # vasm also searches the source file's directory.
+                cmd.append("-I" + str(source.parent))
             if args.project in ("adoom", "doomattack"):
                 cmd.append("--amiga-phx-branches")
             if args.project == "doomattack":
@@ -78,10 +109,12 @@ def probe(args, root, case):
             continue
         else:
             cmd = [args.reference, "-quiet", "-Fhunk"]
-            if kind == "devpac":
+            if kind == "devpac" or args.project == "parcade":
                 cmd.append("-devpac")
             elif args.project == "luett":
                 cmd.extend(["-wfail", "-x", "-kick1hunks"])
+            elif args.project in ("xsysinfo", "identify"):
+                cmd.extend(["-esc", "-sc"])
             elif args.project != "sample":
                 cmd.append("-phxass")
             if args.project in ("adoom", "doomattack"):
@@ -90,8 +123,9 @@ def probe(args, root, case):
                 cmd.extend(["-warncomm", "-spaces"])
             elif args.project == "adoom":
                 cmd.append("-linedebug")
-            cmd.append("-m68020up" if args.project == "doomattack" and cpu == "68020"
-                       else "-m" + cpu)
+            if args.project != "identify":
+                up = args.project in ("doomattack", "xsysinfo") and cpu == "68020"
+                cmd.append("-m68020up" if up else "-m" + cpu)
             cmd.extend("-D" + item for item in defines)
         cmd.extend("-I" + str(p) for p in includes)
         cmd.extend(["-o", obj, source])
@@ -108,7 +142,10 @@ def probe(args, root, case):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("project", choices=["devpac", "adoom", "doomattack", "sample", "luett"])
+    subdir = {"adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
+              "sample": ".", "luett": ".", "identify": ".", "xsysinfo": ".",
+              "parcade": "Source"}
+    p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
     p.add_argument("--phx-opt", action="store_true",
                    help="enable optional instruction rewrites, including CCR changes")
@@ -117,15 +154,17 @@ def main():
     p.add_argument("out", type=Path)
     p.add_argument("--reference", type=Path, help="optional local vasmm68k_mot")
     p.add_argument("--ndk", type=Path)
+    p.add_argument("--extra-include", type=Path, action="append", default=[],
+                   help="identify AMIGA_INCLUDES root (repeatable)")
+    p.add_argument("--locale", type=Path, help="identify FlexCat output directory")
     args = p.parse_args()
     if args.project != "devpac" and not args.ndk:
         p.error("--ndk is required for application probes")
-    for key in ("assembler", "reference", "ndk"):
+    args.extra_include = [p.resolve(strict=True) for p in args.extra_include]
+    for key in ("assembler", "reference", "ndk", "locale"):
         path = getattr(args, key)
         if path:
             setattr(args, key, path.resolve(strict=True))
-    subdir = {"adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
-              "sample": ".", "luett": "."}
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()

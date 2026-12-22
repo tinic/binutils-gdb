@@ -34,6 +34,8 @@ extern void amiga_mot_finish_sections (void);
 extern int amiga_mot;
 extern bool amiga_spaces;
 extern bool amiga_phx_opt;
+extern bool amiga_esc;
+extern int amiga_escape_char (int);
 #define M68K_CAN_NOP_BRANCH(F) \
   ((F)->fr_opcode && ((F)->fr_opcode[0] & 0xf0) == 0x60 \
    && (F)->fr_opcode[0] != 0x61 && (F)->tc_frag_data.absolute.relax_branches)

@@ -4484,6 +4484,55 @@ parse_repeat_cons (expressionS *exp, unsigned int nbytes);
 #endif
 
 #ifdef TE_AMIGA
+/* Decode the character following a backslash in DC.B or an immediate.  */
+int
+amiga_escape_char (int previous)
+{
+  unsigned char ch;
+  int escape = (unsigned char) *input_line_pointer;
+  if (!escape || escape == '\n')
+    return -1;
+  ++input_line_pointer;
+  switch (escape)
+    {
+    case '\\': case '\'': case '"': ch = escape; break;
+    case 'b': ch = '\b'; break;
+    case 'f': ch = '\f'; break;
+    case 'n': ch = '\n'; break;
+    case 'r': ch = '\r'; break;
+    case 't': ch = '\t'; break;
+    case 'x':
+      if (!ISXDIGIT (*input_line_pointer))
+	{
+	  as_bad (_("missing hexadecimal escape digits"));
+	  ch = 0;
+	  break;
+	}
+      ch = hex_value (*input_line_pointer++);
+      if (ISXDIGIT (*input_line_pointer))
+	ch = 16 * ch + hex_value (*input_line_pointer++);
+      break;
+    default:
+      if (escape >= '0' && escape <= '7')
+	{
+	  ch = escape - '0';
+	  for (int n = 1; n < 3 && *input_line_pointer >= '0'
+	       && *input_line_pointer <= '7'; ++n)
+	    ch = 8 * ch + *input_line_pointer++ - '0';
+	}
+      else
+	{
+	  /* The legacy assembler repeats the preceding byte and
+	     processes the unknown escape letter as normal text.  */
+	  as_warn (_("unknown escape sequence \\%c"), escape);
+	  ch = previous < 0 ? '\\' : previous;
+	  --input_line_pointer;
+	}
+      break;
+    }
+  return ch;
+}
+
 /* Handle byte strings in one pass.  MRI's normal chunking rewrites
    the input between bytes, losing the preceding byte of an escape.  */
 static void
@@ -4504,47 +4553,10 @@ amiga_dc_bytes (void)
 	}
       else if (ch == '\\')
 	{
-	  int escape = (unsigned char) *input_line_pointer;
-	  if (!escape || escape == '\n')
+	  int decoded = amiga_escape_char (previous);
+	  if (decoded < 0)
 	    break;
-	  ++input_line_pointer;
-	  switch (escape)
-	    {
-	    case '\\': case '\'': case '"': ch = escape; break;
-	    case 'b': ch = '\b'; break;
-	    case 'f': ch = '\f'; break;
-	    case 'n': ch = '\n'; break;
-	    case 'r': ch = '\r'; break;
-	    case 't': ch = '\t'; break;
-	    case 'x':
-	      if (!ISXDIGIT (*input_line_pointer))
-		{
-		  as_bad (_("missing hexadecimal escape digits"));
-		  ch = 0;
-		  break;
-		}
-	      ch = hex_value (*input_line_pointer++);
-	      if (ISXDIGIT (*input_line_pointer))
-		ch = 16 * ch + hex_value (*input_line_pointer++);
-	      break;
-	    default:
-	      if (escape >= '0' && escape <= '7')
-		{
-		  ch = escape - '0';
-		  for (int n = 1; n < 3 && *input_line_pointer >= '0'
-		       && *input_line_pointer <= '7'; ++n)
-		    ch = 8 * ch + *input_line_pointer++ - '0';
-		}
-	      else
-		{
-		  /* The legacy assembler repeats the preceding byte and
-		     processes the unknown escape letter as normal text.  */
-		  as_warn (_("unknown escape sequence \\%c"), escape);
-		  ch = previous < 0 ? '\\' : previous;
-		  --input_line_pointer;
-		}
-	      break;
-	    }
+	  ch = decoded;
 	}
       exp.X_op = O_constant;
       exp.X_add_number = ch;
@@ -4608,7 +4620,7 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
 	  emit_expr_with_reloc (&exp, nbytes, ret);
 	  continue;
 	}
-      if (amiga_phx_opt && nbytes == 1 && !rva
+      if (amiga_esc && nbytes == 1 && !rva
 	  && (*input_line_pointer == '\'' || *input_line_pointer == '"'))
 	{
 	  amiga_dc_bytes ();

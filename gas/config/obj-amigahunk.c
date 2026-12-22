@@ -275,11 +275,20 @@ amiga_select_section (const char *name, flagword flags, int memory)
   if (seg_info (seg)->stab_seen)
     {
       flagword mask = SEC_CODE | SEC_DATA | SEC_LOAD;
-      if ((bfd_section_flags (seg) & mask) != (flags & mask)
-	  || (memory != MEMF_ANY
-	      && amiga_per_section (seg)->attribute != memory))
-	as_bad (_("conflicting types for section '%s'"), name);
-      return;
+      /* Hunk names need not be unique.  Reopen by name and type so
+	 a DATA hunk and its BSS companion can use the same name.  */
+      for (segT s = stdoutput->sections; s; s = s->next)
+	if (!strcmp (name, segment_name (s)) && seg_info (s)
+	    && seg_info (s)->stab_seen
+	    && (bfd_section_flags (s) & mask) == (flags & mask))
+	  {
+	    if (memory != MEMF_ANY
+		&& amiga_per_section (s)->attribute != memory)
+	      as_bad (_("conflicting memory attributes for section '%s'"), name);
+	    subseg_set (s, 0);
+	    return;
+	  }
+      seg = subseg_force_new (name, 0);
     }
   /* Move a GNU placeholder only if a later section already has
      material.  Preserve the first hunk for absolute exports.  */

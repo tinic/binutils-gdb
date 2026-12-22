@@ -22,6 +22,10 @@ that produced a Hunk object under the tested vasm 2.0f options.
 | DoomAttack | 38 | 38 | 38 | 38 |
 | Ten generic project checkouts | 70 | 49 | 48 | 47 |
 | Luett Makefile inputs | 10 | 8 | 10 | 8 |
+| xSysInfo m68k inputs | 2 | 2 | 2 | 2 |
+| identify with FlexCat and MMU includes | 25 | 25 | 25 | 19 |
+| itslauri startup probes (68040) | 4 | 4 | 4 | 2 |
+| Parcade DevPac wrapper | 1 | 1 | 1 | 0 |
 
 Luett and the generic probes overlap. The header wrappers exercise
 inclusion and a sentinel, not all macro expansions. Shared failures
@@ -773,3 +777,23 @@ conditional data emission. The main fat95 source differs in arithmetic
 rewrites that can alter the flags. Enabling the complete PhxAss option
 set also changes other files in that project. Keep testing these
 separately.
+
+### Coprocessors, macros and additional projects
+
+See [sample profiles](amiga-mot-samples.md) for exact inputs and
+header dependencies. MACHINE supports MC prefixes, 68851, 68881,
+68882 and the PMMU qualifier. FPU stays enabled across CPU changes.
+Zero-operand instructions now check the current processor, including
+the different PFLUSHA encodings. Added PUBLIC, ECHO, frame offsets,
+macro size qualifiers, argument counts and implicit shift counts.
+Use --amiga-esc for escapes in DC.B strings and double-quoted immediate
+constants independently of PhxAss optimizations.
+
+Same-name BSS and data hunks can be reopened independently. Nonbinary
+CNOP boundaries and nonzero offsets currently require a fixed section
+prefix. Deferred FAIL checks now include relational IF directives.
+Parcade assembles but eight code sections differ from vasm -devpac.
+The identify profile uses -sc on the reference side. GAS still needs
+the corresponding small-code relocation behavior and an independent
+opt-in for constant rewrites. Keep these choices explicit because
+they affect link range and processor flags.
