@@ -114,6 +114,8 @@ def check(args, d):
     guard = d / "guard.s"
     for condition, body, status in [
             ("limit-base-4", ' fail "bad size"', 0),
+            ("limit-base-4", " fail", 0),
+            ("limit-base>3", " fail", 1),
             ("limit-base>3", " fail bad size", 1),
             ("unknown", " fail unresolved", 1),
             ("limit-base-4", " dc.w 1", 1),
@@ -160,6 +162,10 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" if1\n dc.w 1\n else\n dc.w 2\n endc\n if2\n dc.w 3\n else\n dc.w 4\n endc",
+         [], ["00010004"]),
+        (' incdir ""\nCop0: nop\n lea Cop0(pc),a2', [], ["4e7145fa fffc"]),
+        (" move.l d0,dosbase\n rsset $1a0\ndosbase rs.l 1", [], ["21c001a0"]),
         (" mc68851\n pmove crp,(a0)\n pvalid val,(a1)", [], ["f0104e00 f0112800"]),
         ("val: dc.w 1\nCRP: dc.w 2\n lea CRP(pc),a1\n move.w val(pc),d0",
          [], ["00010002 43fafffc 303afff6"]),
@@ -1336,6 +1342,15 @@ finish:
             or "00008000 02023038 7fff3039 00008000" not in high
             or "41faffdc 43f90004 fffe0001" not in high):
         raise ValueError((low, high))
+    for origin, expected in [(0, "327c0008 307c0008 4e750000"),
+                             (65536, "227c0001 000c207c 0001000c 4e750001")]:
+        fixed.write_text(f" org {origin}\n load {origin}\n jumpptr there\n"
+                         " move.l #there,a1\n movea.l #there,a0\n"
+                         "there: rts\n dc.w (there>>16)&$ffff\n")
+        run(*org_args)
+        dump = run(args.objdump, "-s", obj)
+        if expected not in dump:
+            raise ValueError(dump[-200:])
     fixed.write_text(" org 0\n dc.l 0\nhere: move.l #here,d3\n")
     run(*org_args)
     dump = run(args.objdump, "-sr", obj)

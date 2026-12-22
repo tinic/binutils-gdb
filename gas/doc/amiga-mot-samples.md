@@ -400,6 +400,34 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### amiga_tom
+
+Use the [amiga_tom snapshot](https://github.com/matrevejo/amiga_tom/tree/54c7989d9c580e6cd87c42980cfc176455aa880e/SOURCES).
+Select .s and .asm files under SOURCES. Split off sources with a line
+starting with ORG after optional whitespace. Assemble from the original
+source directory so INCBIN paths still work. Only the private vasm tree
+has the editor prefix removed (F9 FA F9 FA and 40 bytes, or 40 zero
+bytes). Skip reference files containing embedded NULs after that step.
+
+```sh
+python "$probe" tom "$AS" "$TOM" "$OUT/tom" --reference "$VASM" --ndk "$NDK"
+python "$probe" tom-flat "$AS" "$TOM" "$OUT/tom-flat" --reference "$VASM" \
+    --objdump "$OBJDUMP" --objcopy "$OBJCOPY"
+```
+
+Use case folding for LightPaint.S, LightPaint2.S and the fixed-address
+images except tut7.S, which distinguishes Screen from screen. The 17
+images match all 141,636 bytes after slicing by GAS origin symbols.
+LOAD and JUMPPTR warn and emit no bytes. IF1 selects the true arm and
+IF2 the false arm, with warnings for both single-pass assumptions.
+
+Of 291 object inputs, 203 assemble with both tools, 81 fail with both
+and seven assemble only with GAS (including logo.S and rombo-outline.S
+with no usable reference due to embedded NULs). All 203 match contents.
+202 pass all six checks. Collisions3.S has an unresolved local reference
+at 0x150. The two assemblers spell the scoped name differently, so both
+the target and the target-with-offset comparisons fail.
+
 ### All Amiga Code
 
 Use the [rcman snapshot](https://github.com/rcman/All_Amiga_Code/tree/c19323520d06e85b224d372caa9fe97110a3cbbb/Assembler).

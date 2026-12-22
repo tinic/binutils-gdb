@@ -2136,6 +2136,16 @@ amiga_select_encoding (const char *mnemonic)
 	}
       else if ((op & 0xf1ff) != 0x207c || amiga_phx_default)
 	return;
+      else if (amiga_org && amiga_fixed_origin () && value->X_op == O_symbol
+	       && value->X_add_symbol && !amiga_native_phx)
+	{
+	  /* A flat image fixes the address.  Shorten the MOVEA field
+	     when possible, keeping the original immediate addressing.  */
+	  the_ins.nrel = 0;
+	  the_ins.numo = 1;
+	  add_frag (value->X_add_symbol, value->X_add_number,
+		    TAB (AMIGA_ABS, SZ_UNDEF));
+	}
       else if (value->X_op == O_symbol && value->X_add_symbol && !flag_long_jumps)
 	{
 	  the_ins.opcode[0] = 0x41fa | (reg << 9);
@@ -4363,9 +4373,14 @@ m68k_ip (char *instring)
 		  /* Fall through.  */
 		case SIZE_LONG:
 #ifdef TE_AMIGA
-		  if (amiga_org && amiga_fixed_origin () && amiga_optimize
+		  if (amiga_mot && amiga_optimize
 		      && opP->disp.size == SIZE_UNSPEC
 		      && op (&opP->disp) == O_symbol && !opP->disp.baserel
+		      && ((amiga_org && amiga_fixed_origin ())
+			  || (!amiga_native_phx && !S_IS_DEFINED (adds (&opP->disp))
+			      && the_ins.opcode[0] >= 0x1000
+			      && the_ins.opcode[0] < 0x4000
+			      && opP == the_ins.operands + 1))
 		      && !the_ins.nrel
 		      && (!the_ins.nfrag
 			  || (the_ins.nfrag == 1
@@ -5886,6 +5901,8 @@ init_regtable (void)
 	 MASK belongs to ColdFire.  Parse TC in control operands.  */
       if (amiga_mot && (strcmp (init_table[i].name, "tc") == 0
 			|| init_table[i].number == VAL || init_table[i].number == CRP
+			/* GAS supplies the coprocessor ID implicitly.  */
+			|| (init_table[i].number >= COP0 && init_table[i].number <= COP7)
 			|| strcmp (init_table[i].name, "control") == 0
 			|| (init_table[i].number >= BAD0 && init_table[i].number <= BAD7)
 			|| strcmp (init_table[i].name, "cc") == 0
@@ -7739,7 +7756,9 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		  || !amiga_distance_fits (fragP->fr_symbol, o->base, 32767 - start))
 		continue;
 	      unsigned char *code = (unsigned char *) fragP->fr_opcode;
-	      if (fragP->fr_subtype == TAB (AMIGA_ABS, SZ_UNDEF)
+	      if ((code[0] & 0xf1) == 0x20 && code[1] == 0x7c)
+		code[0] |= 0x10;
+	      else if (fragP->fr_subtype == TAB (AMIGA_ABS, SZ_UNDEF)
 		  && (code[0] & 0xf0) >= 0x10 && (code[0] & 0xf0) <= 0x30
 		  && (code[0] & 0xf) == 3 && (code[1] & 0xc0) == 0xc0)
 		code[0] &= ~2;
@@ -7756,6 +7775,20 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	    }
 	if (fragP->fr_subtype == TAB (AMIGA_ABS, SZ_UNDEF))
 	  {
+	    unsigned char *code = (unsigned char *) fragP->fr_opcode;
+	    if ((code[0] & 0xf0) >= 0x10 && (code[0] & 0xf0) <= 0x30
+		&& (code[0] & 0xf) == 3 && (code[1] & 0xc0) == 0xc0
+		&& S_GET_SEGMENT (fragP->fr_symbol) == absolute_section
+		&& symbol_constant_p (fragP->fr_symbol) && !S_IS_WEAK (fragP->fr_symbol)
+		&& issword (S_GET_VALUE (fragP->fr_symbol) + fragP->fr_offset))
+	      {
+		code[0] &= ~2;
+		fix_new (fragP, fragP->fr_fix, 2, fragP->fr_symbol,
+			 fragP->fr_offset, 0, BFD_RELOC_16, 0);
+		fragP->fr_fix += 2;
+		frag_wane (fragP);
+		return 2;
+	      }
 	    fix_new (fragP, fragP->fr_fix, 4, fragP->fr_symbol,
 		     fragP->fr_offset, 0, BFD_RELOC_32, 0);
 	    fragP->fr_fix += 4;
@@ -8424,6 +8457,14 @@ amiga_dr (int width)
   mri_comment_end (stop, stopc);
 }
 
+/* Editor metadata carries no bytes in standalone assembler output.  */
+static void
+amiga_editor_address (int jump)
+{
+  as_warn (_("ignoring editor directive %s"), jump ? "JUMPPTR" : "LOAD");
+  ignore_rest_of_line ();
+}
+
 /* Asm-One AUTO WB is an editor command.  Never execute host commands
    or create extra files as a side effect of assembly.  */
 static void
@@ -8826,6 +8867,8 @@ amiga_m68k_pop_insert (void)
       {"printv", amiga_printv, 0},
       {"public", s_globl, 0},
       {"ifd", s_ifdef, 0},
+      {"if1", s_if, -1},
+      {"if2", s_if, -2},
       {"ifnd", s_ifdef, 1},
       {"align", s_align_ptwo, 0},
       {"ifmacrod", s_ifdef, 2},
@@ -8874,6 +8917,8 @@ amiga_m68k_pop_insert (void)
       {"endb", amiga_basereg, 0},
       {"printt", s_print, 0},
       {"auto", amiga_auto, 0},
+      {"load", amiga_editor_address, 0},
+      {"jumpptr", amiga_editor_address, 1},
       {"rem", amiga_rem, 0},
       {"db", cons, 1},
       {"dw", cons, 2},

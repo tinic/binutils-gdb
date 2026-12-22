@@ -103,7 +103,23 @@ def alpine_cases(root):
             yield directory.name + "/" + name, "68000", flags.get(number, "").split()
 
 
+def tom_text(path):
+    data = path.read_bytes()
+    if data.startswith(b"\xf9\xfa" * 2):
+        return data[44:]
+    if data.startswith(bytes(40)):
+        return data[40:]
+    return data
+
+
 def cases(project, root, cpu):
+    if project in ("tom", "tom-flat"):
+        for path in sorted(root.rglob("*")):
+            if path.is_file() and path.suffix.lower() in (".s", ".asm"):
+                fixed = bool(re.search(rb"(?im)^\s*org\s", tom_text(path)))
+                if fixed == (project == "tom-flat"):
+                    yield path.relative_to(root).as_posix(), "68000", []
+        return
     if project == "inflate":
         options = ("TABLE_LOOKUP", "INLINE_FUNCTIONS", "UNROLL_COPY_LOOP",
                    "STORAGE_OFFSTACK", "PREGENERATE_TABLES")
@@ -481,6 +497,8 @@ def probe(args, root, case):
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
     cwd = source.parent if args.project in ("ldos", "alpine", "t7d-examples", "t7d-demos") else root
+    if args.project == "tom":
+        cwd, includes = source.parent, [root, args.ndk]
     if args.project == "rcman":
         cwd = source.parent
         shared = root / "Random_Unfixed"
@@ -607,7 +625,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-no-opt")
             if args.project in ("identify", "xsysinfo"):
                 cmd.extend(["--amiga-esc", "--amiga-small-code", "--amiga-opt-speed"])
-            elif (args.opt_speed or hippo or args.project in ("mediapoint", "rcman")
+            elif (args.opt_speed or hippo or args.project in ("mediapoint", "rcman", "tom")
                   or args.project in ("blockyskies", "alpine", "haujobb", "symphonie", "resid", "fat95",
                                       "t7d", "t7d-examples", "t7d-demos")
                   or (args.project == "mixer" and cpu != "68010")):
@@ -723,7 +741,7 @@ def probe(args, root, case):
                 cmd.append("-opt-allbra")
             elif args.project in ("t7d-examples", "t7d-demos"):
                 cmd.append("-opt-speed")
-            elif args.project not in ("sample", "t7d", "mediapoint", "rcman"):
+            elif args.project not in ("sample", "t7d", "mediapoint", "rcman", "tom"):
                 cmd.append("-phxass")
             if args.project in ("adoom", "doomattack"):
                 cmd.extend(["-nosym", "-ldots"])
@@ -751,6 +769,16 @@ def probe(args, root, case):
                         cmd.append("-nocase")
                     else:
                         cmd.append(args.out / "nocase.s")
+            if args.project == "tom":
+                if source.name in ("LightPaint.S", "LightPaint2.S"):
+                    cmd.append("-nocase" if kind == "reference" else args.out / "nocase.s")
+                if kind == "reference":
+                    tree = args.out / "vasm-src"
+                    source = tree / name
+                    if not source.exists():
+                        result[kind] = dict(status="binary", ok=False)
+                        continue
+                    includes = [source.parent, tree, cwd, root, args.ndk]
             cmd.extend("-I" + p.as_posix() for p in includes)
             if kind == "reference" and args.project == "hippo-compat":
                 # vasm 2.0f rejects <>. Change only these five assertions in
@@ -796,6 +824,40 @@ def probe(args, root, case):
             subprocess.run(cmd, cwd=root, timeout=15, check=True,
                            stdout=log, stderr=subprocess.STDOUT)
     return key, result
+
+
+def tom_flat(args, root, name, cpu):
+    src = root / name
+    folder = args.out / name
+    folder.mkdir(parents=True)
+    obj, raw, ref = (folder / f for f in ("gas.o", "gas.bin", "reference.bin"))
+    fold = src.name != "tut7.S"
+    subprocess.run([args.assembler, "--amiga-mot", "--amiga-opt-speed", "--amiga-org",
+                    "-l", "-m" + cpu, "-o", obj, *([args.out / "nocase.s"] if fold else []),
+                    src], cwd=src.parent, check=True, timeout=30)
+    listing = subprocess.check_output([args.objdump, "-tr", obj], text=True, timeout=30)
+    start = re.search(r"^(\w+)\s+g\s+\*ABS\*.* __amiga_org_start$", listing, re.I | re.M)
+    end = re.search(r"^(\w+)\s+g\s+(\S+).* __amiga_org_end$", listing, re.I | re.M)
+    if not start or not end:
+        raise ValueError(f"{name} lacks origin bounds")
+    section = re.escape(end[2])
+    for block in listing.split("RELOCATION RECORDS")[1:]:
+        if not re.fullmatch(rf"FOR \[{section}\]:\s+OFFSET\s+TYPE\s+VALUE"
+                            rf"(?:\s+\w+\s+RELOC32\s+{section})*", block.strip()):
+            raise ValueError(f"{name} requires additional relocation")
+    subprocess.run([args.objcopy, "-O", "binary", obj, raw], check=True, timeout=30)
+    lo, hi = int(start[1], 16), int(end[1], 16)
+    data = raw.read_bytes()
+    if lo > hi or not 0 <= len(data) - hi < 4:
+        raise ValueError(f"{name} invalid origin bounds")
+    raw.write_bytes(data[lo:hi])
+    if args.reference:
+        subprocess.run([args.reference, "-quiet", "-Fbin", "-coalesced", "-m" + cpu,
+                        *(["-nocase"] if fold else []), "-o", ref, args.out / "vasm-src" / name],
+                       cwd=src.parent, check=True, timeout=30)
+        if data[lo:hi] != ref.read_bytes():
+            raise ValueError(f"{name} raw bytes differ")
+    print(name, hi - lo, "bytes", "matched" if args.reference else "assembled")
 
 
 def flat_binary(args, cwd, name, cpu, gas_flags, ref_flags, folder=None):
@@ -862,6 +924,7 @@ def main():
     subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
+              "tom": "SOURCES", "tom-flat": "SOURCES",
               "kalms": "player/vendor/kalms-c2p",
               "coppi": "ASM/sources/amiga_game_prog_assembly",
               "coppi-extra": "ASM/sources/amiga_game_prog_assembly",
@@ -898,7 +961,7 @@ def main():
         p.error(f"{args.project} requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
-    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom", "tom-flat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
         p.error("--ndk is required for application probes")
@@ -914,6 +977,25 @@ def main():
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()
+    if args.project in ("tom", "tom-flat"):
+        (args.out / "nocase.s").write_text(" opt c-\n")
+        if args.reference:
+            if args.out.is_relative_to(root):
+                p.error("stage outside the source tree")
+            for path in root.rglob("*"):
+                if path.is_file() and path.suffix.lower() in (".s", ".asm", ".i"):
+                    data = tom_text(path)
+                    if b"\0" in data:
+                        continue
+                    dest = args.out / "vasm-src" / path.relative_to(root)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(data)
+        if args.project == "tom-flat":
+            if not args.objcopy or not args.objdump:
+                p.error("tom-flat requires --objcopy and --objdump")
+            for name, cpu, _ in cases(args.project, root, args.sample_cpu):
+                tom_flat(args, root, name, cpu)
+            return
     if args.project == "vamigats":
         # A few sources omit a local copy of the common startup. Only
         # use the fallback when every checked-in copy agrees.

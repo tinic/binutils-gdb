@@ -189,6 +189,18 @@ s_if (int arg)
   /* Leading whitespace is part of operand.  */
   SKIP_WHITESPACE ();
 
+#ifdef TE_AMIGA
+  /* Like vasm, model a single source pass and warn about the choice.  */
+  if (amiga_mot && (arg == -1 || arg == -2))
+    {
+      operand.X_op = O_constant;
+      operand.X_add_number = arg == -1;
+      if (!current_cframe || !current_cframe->ignoring)
+	as_warn (_("assuming pass 1 for IF%d"), -arg);
+      arg = O_ne;
+    }
+  else
+#endif
   if (current_cframe != NULL && current_cframe->ignoring)
     {
       operand.X_add_number = 0;
@@ -594,7 +606,7 @@ ignore_input (void)
 	allowed = !strncasecmp (s, "else", 4) && !is_part_of_name (s[4]);
       else
 	allowed = ((!current_cframe->width && !strncasecmp (s, "fail", 4)
-		    && is_whitespace (s[4]))
+		    && (is_whitespace (s[4]) || is_end_of_stmt (s[4])))
 		   || (!strncasecmp (s, "dc.", 3) && s[3]
 		       && strchr ("bBwWlL", s[3]) && is_whitespace (s[4])));
       if (!allowed)
