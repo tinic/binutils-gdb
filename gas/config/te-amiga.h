@@ -43,7 +43,7 @@ extern bool amiga_phx_opt, amiga_native_phx;
 extern bool amiga_esc;
 extern int amiga_escape_char (int);
 extern bool amiga_opt_speed, amiga_case_macros;
-extern bool amiga_keep_word_branch (struct frag *);
+extern bool amiga_keep_word_branch (struct frag *, offsetT);
 /* An adjacent label permits removal. Across alignment the speed
    profile keeps a branch and widens a final zero displacement.  */
 #define M68K_CAN_NOP_BRANCH(F) \

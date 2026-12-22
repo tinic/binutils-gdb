@@ -56,7 +56,7 @@ static bool amiga_opt_clr, amiga_opt_movem, amiga_opt_st;
 static bool amiga_kick1_hunks;
 bool amiga_spaces;
 bool amiga_phx_opt, amiga_native_phx;
-static bool amiga_phx_default;
+static bool amiga_phx_default, amiga_phx_nrqbpsmd;
 bool amiga_esc;
 static bool amiga_small_code;
 bool amiga_opt_speed, amiga_case_macros;
@@ -225,12 +225,40 @@ amiga_mot_finish_sections (void)
    it also moves a following aligned block.  Speed and vasm 1.6 test the
    word form first.  Two bytes of padding absorb the extra word.  */
 bool
-amiga_keep_word_branch (fragS *frag)
+amiga_keep_word_branch (fragS *frag, offsetT aim)
 {
-  if (!amiga_mot || !(amiga_opt_speed || amiga_vasm_16) || !frag->fr_symbol
+  if (!amiga_mot || !frag->fr_symbol
       || !frag->fr_opcode || (frag->fr_opcode[0] & 0xf0) != 0x60)
     return false;
   fragS *target = symbol_get_frag (frag->fr_symbol);
+  /* Without PhxAss T, test forward reach before shortening other
+     forward branches.  Account only for branches still in byte form.
+     A word displacement includes its own extension word.  */
+  if (amiga_native_phx && target->relax_marker != frag->relax_marker)
+    {
+      bool total = !amiga_phx_nrqbpsmd && (!amiga_phx_default || amiga_relax_branches);
+      if (total && aim < 126)
+	return false;
+      aim += 2;
+      for (fragS *f = frag->fr_next; f && f != target; f = f->fr_next)
+	{
+	  if (f->fr_type == rs_machine_dependent && f->fr_opcode
+	      && (f->fr_opcode[0] & 0xf0) == 0x60 && f->fr_next
+	      && f->fr_next->fr_address == f->fr_address + f->fr_fix)
+	    {
+	      /* T tries a byte displacement again after another branch
+		 in the span has shrunk.  */
+	      if (total)
+		return false;
+	      aim += 2;
+	      if (aim > 127)
+		return true;
+	    }
+	}
+      return aim > 127;
+    }
+  if (!(amiga_opt_speed || amiga_vasm_16) || aim < 126)
+    return false;
   if (target->region == frag->region || target->relax_marker == frag->relax_marker)
     return false;
   for (fragS *f = frag->fr_next; f && f != target; f = f->fr_next)
@@ -1768,6 +1796,8 @@ amiga_phx_encoding (unsigned op)
   bool pop = (op & ~0x40) == 0x4c9f
     || (amiga_opt_movem && (op & ~0x47) == 0x4c98);
 
+  if (amiga_phx_nrqbpsmd && (op & 0xff38) == 0xe308)
+    return;
   if (amiga_phx_default && (op & 0xff38) != 0xe300)
     return;
   if ((op & 0xf1ff) == 0x203c && the_ins.numo == 3)
@@ -1799,7 +1829,7 @@ amiga_phx_encoding (unsigned op)
       the_ins.opcode[1] = the_ins.opcode[2];
       the_ins.numo = 2;
     }
-  else if (amiga_opt_size && op == 0x2f3c && the_ins.numo == 3)
+  else if ((amiga_opt_size || amiga_native_phx) && op == 0x2f3c && the_ins.numo == 3)
     the_ins.opcode[0] = 0x4879;
   else if ((op & 0xff30) == 0xe300 && (op & 0xc0) != 0xc0
 	   && !amiga_tune_060)
@@ -2213,6 +2243,9 @@ m68k_ip (char *instring)
 	       && instring[4] && !instring[5] && strchr ("bBwWlL", instring[4]))
 	opcode = str_hash_find (op_hash, "perm");
     }
+  if (amiga_native_phx && amiga_optimize
+      && (!strcasecmp (instring, "sf") || !strcasecmp (instring, "sfb")))
+    opcode = str_hash_find (op_hash, "clrb");
   if (amiga_mot && pdot && !strcasecmp (instring, "abcdb"))
     opcode = str_hash_find (op_hash, "abcd");
   if (amiga_mot && pdot && !strcasecmp (instring, "sbcdb"))
@@ -2359,7 +2392,8 @@ m68k_ip (char *instring)
       the_ins.operands[0].disp.exp.X_add_number = 1;
       opsfound = 2;
     }
-  if (amiga_opt_st && amiga_optimize && opsfound == 2 && pdot
+  if ((amiga_opt_st || (amiga_native_phx && !amiga_phx_default))
+      && amiga_optimize && opsfound == 2 && pdot
       && pdot - instring == 4 && !strncasecmp (instring, "move.b", 6)
       && the_ins.operands[0].mode == IMMED
       && the_ins.operands[0].disp.exp.X_op == O_constant
@@ -2377,7 +2411,7 @@ m68k_ip (char *instring)
      010 and later use the usual CLR encoder so destination fixups
      are generated at the right offsets.  */
   if (amiga_mot && amiga_optimize && opsfound == 2
-      && (amiga_opt_clr
+      && (amiga_opt_clr || (amiga_native_phx && !amiga_phx_default)
 	  || (current_architecture & (m68010 | m68020 | m68030 | m68040 | m68060)))
       && ((amiga_opt_size && pdot
 	   && ((pdot - instring == 3 && !strncasecmp (instring, "ori", 3))
@@ -8114,6 +8148,9 @@ amiga_m68k_pop_insert (void)
       {"bss_f", obj_amiga_short_section, 8},
       {"idnt", obj_amiga_module_name, 0},
       {"equr", s_reg, 1},
+      {"equrl", s_reg, 0},
+      {"freg", s_reg, 0},
+      {"fequrl", s_reg, 0},
       {"xref", s_globl, 0},
       {"output", obj_amiga_module_name, 1},
       {"mc68000", amiga_machine, 68000},
@@ -10094,8 +10131,9 @@ md_parse_option (int c, const char *arg)
       amiga_no_opt = true;
       break;
     case OPTION_AMIGA_PHXASS:
-      if (arg && strcmp (arg, "default") && strcmp (arg, "all"))
-	as_fatal (_("expected --amiga-phxass=default or --amiga-phxass=all"));
+      amiga_phx_nrqbpsmd = arg && !strcasecmp (arg, "nrqbpsmd");
+      if (arg && strcmp (arg, "default") && strcmp (arg, "all") && !amiga_phx_nrqbpsmd)
+	as_fatal (_("expected --amiga-phxass=default, all or nrqbpsmd"));
       amiga_phx_default = arg && !strcmp (arg, "default");
       amiga_native_phx = true;
       /* Fall through.  */
@@ -10321,7 +10359,7 @@ md_show_usage (FILE *stream)
   fprintf (stream, _("--amiga-case-macros\tmatch macro names case-sensitively\n"));
   fprintf (stream, _("--amiga-kick1-hunks\tlegacy external 8/16-bit Hunk references\n"));
   fprintf (stream, _("--amiga-no-opt\t\tdisable rewrites and retain explicit branch sizes\n"));
-  fprintf (stream, _("--amiga-phxass[=default|all] native PhxAss encodings (all if omitted)\n"));
+  fprintf (stream, _("--amiga-phxass[=default|all|nrqbpsmd] native PhxAss encodings (all if omitted)\n"));
   fprintf (stream, _("--amiga-phx-opt\t\tlegacy optimizations that may change flags\n"));
   fprintf (stream, _("--amiga-phx-branches\trelax explicit byte and word branches\n"));
   fprintf (stream, _("--amiga-small-code\tuse PC16 for external JSR/JMP targets\n"));

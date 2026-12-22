@@ -176,6 +176,37 @@ The reference uses -allmp -kick1hunks -nowarn=62. GAS uses
 The C sources, generated executables and audio playback are outside
 this object comparison.
 
+### AHI native driver and player probes
+
+Use [mheyer32/AHI](https://github.com/mheyer32/AHI/tree/e3fe57ead728fb3908bfea5e323344c8084fe67b)
+and the two assembly headers under
+[MediaPoint's Toccata developer includes](https://github.com/evaneykelen/mediapoint-amiga/tree/d81803d3d024151d73eb1ef1ccba1f0ff228a7a4/steve/xapp/TOC/Developer/include/libraries).
+Place toccata.i under libraries and toccata_lib.i under lvo in TOCCATA.
+
+```sh
+python "$probe" ahi "$AS" "$AHI" "$OUT/ahi" --reference "$PHXASS" \
+  --volamos "$VOLAMOS" --ndk "$NDK" --extra-include "$DEVPAC/Include" \
+  --extra-include "$TOCCATA"
+python gas/testsuite/gas/m68k/amiga-mot-compare.py "$OBJDUMP" \
+  "$OUT/ahi" "$OUT/ahi/cmp.json" --project reference
+```
+
+The eight inputs are Aura, Toccata, Toccata stubs, Wavetools, Paula
+debug, Paula audio for 68000 and 68020 and PT-AHIPlay with TEST=0.
+Seven are assembly sources with .a suffixes, counting the two Paula
+configurations separately. All eight match on the six checks with
+PhxAss 4.40 NOEXE OPT NRQBPSMD. This compares objects without debugging
+metadata, including for projects that normally produce executables.
+GAS uses --amiga-phxass=nrqbpsmd, --amiga-spaces and --amiga-kick1-hunks.
+The last option selects legacy relocation records for comparison only.
+
+Both tools see the same private include tree. For Aura the probe supplies
+hardware/all.i from the NDK CIA, interrupt and custom chip headers with
+CUSTOM and INTREQ aliases. For Wavetools it places the project's
+dad_audio.i under devices and renames the two private pushm and popm
+helpers in a copy of Paula's macros.i to avoid conflicts with exec/macros.i.
+No driver or player source is edited.
+
 ### ADoom native PhxAss rules
 
 ```sh

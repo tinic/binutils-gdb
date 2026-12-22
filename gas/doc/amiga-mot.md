@@ -20,6 +20,7 @@ native PhxAss rows and Planet Rocklobster (bundled vasm 1.6a).
 | Breathless | 32 | 32 | 32 | 32 |
 | DevPac header wrappers (-devpac) | 287 | 274 | 274 | 274 |
 | ADoom (vasm sweep) | 23 | 19 | 19 | 19 |
+| AHI (native PhxAss 4.40, staged headers) | 8 | 8 | 8 | 8 |
 | ADoom (native PhxAss 4.40 smakefile rules) | 17 | 15 | 17 | 15 |
 | DoomAttack | 38 | 38 | 38 | 38 |
 | Ten generic project checkouts | 70 | 49 | 49 | 48 |
@@ -944,6 +945,12 @@ also name data elsewhere.
 The short spelling --amiga-phxass continues to select the tested
 OPT ! behavior, also named --amiga-phxass=all. Use
 --amiga-phxass=default for the native assembler without OPT !.
+Adding --amiga-phx-branches to default selects the tested OPT 2
+forward-branch behavior. The separate --amiga-phxass=nrqbpsmd mode
+models the optimization set in AHI. It preserves one-bit logical
+shifts and tests reach before shortening intervening forward branches.
+The modes cover these tested instruction selections. They do not
+parse arbitrary combinations of PhxAss optimization letters.
 Both modes retain paired MOVEM transfers and long constants that
 vasm can synthesize with MOVEQ and ADD. The native default leaves
 logical shifts and immediate zero stores in place. With OPT !,

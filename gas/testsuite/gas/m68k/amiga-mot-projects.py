@@ -167,6 +167,14 @@ def cases(project, root, cpu):
             elif not (root / path.with_suffix(".c")).is_file():
                 raise ValueError(f"missing source for {obj}")
         return
+    if project == "ahi":
+        for name in ("Drivers/Aura/asmfuncs.a", "Drivers/Toccata/asmfuncs.a",
+                     "Drivers/Paula/debug.a", "Drivers/Paula/paula_audio.a",
+                     "Drivers/Wavetools/wavetools_audio.a", "Toccata/stubs.a"):
+            yield name, "68000", []
+        yield "Drivers/Paula/paula_audio.a", "68020", []
+        yield "Examples/Low-level/PT-AHIPlay/PT-AHIPlay.s", "68000", ["TEST=0"]
+        return
     if project == "adoom-phx":
         # Active stand-alone PhxAss NOEXE rules in smakefile.
         for line in (root / "smakefile").read_text(encoding="latin1").splitlines():
@@ -278,7 +286,30 @@ def cases(project, root, cpu):
                     yield name, "68060", ["version060=1"]
 
 
-def native_phxass(args, root, source, folder, mode, executable=False, defines=()):
+def ahi_includes(args, root, source, folder):
+    # Two drivers expect private headers at SDK paths. Keep the original
+    # source directories intact and give both assemblers the same overlay.
+    stage = folder / "include"
+    if source.parent.name == "Wavetools":
+        # Paula's pushm and popm conflict with exec/macros.i. Wavetools
+        # uses the mpush and mpop wrappers, so rename only their helpers.
+        (stage / "devices").mkdir(parents=True)
+        shutil.copyfile(source.parent / "dad_audio.i", stage / "devices/dad_audio.i")
+        macros = (root / "Drivers/Paula/macros.i").read_bytes()
+        (stage / "macros.i").write_bytes(
+            macros.replace(b"pushm", b"ahi_pushm").replace(b"popm", b"ahi_popm"))
+    elif source.parent.name == "Aura":
+        (stage / "hardware").mkdir(parents=True)
+        (stage / "hardware/all.i").write_text(
+            " include hardware/cia.i\n include hardware/intbits.i\n"
+            " include hardware/custom.i\nCUSTOM equ $dff000\nINTREQ equ intreq\n")
+    else:
+        stage.mkdir()
+    return [stage, root / "Include/Asm", args.ndk, *args.extra_include, root / "Drivers/Paula"]
+
+
+def native_phxass(args, root, source, folder, mode, executable=False, *,
+                  defines=(), includes=(), cpu=None):
     """Assemble a native object with guest writes confined to OUT."""
     cmd = [args.volamos, "--cpu", "68030", "--no-defaults",
            "-V", f"work:{root}", "--read-only", "work",
@@ -288,16 +319,23 @@ def native_phxass(args, root, source, folder, mode, executable=False, defines=()
         output = ["out:reference.exe"] if executable else ["out:reference.o", "NOEXE"]
         return cmd + ["work:", args.reference, "FROM", source.name, "TO",
                       *output, *options]
-    cmd.append("work:" if args.project == "adoom-phx" else "work:src")
+    inputs = [args.ndk, *args.extra_include]
+    if args.project == "ahi":
+        cmd.append("work:" + source.parent.relative_to(root).as_posix())
+        inputs = includes[1:]
+    else:
+        cmd.append("work:" if args.project == "adoom-phx" else "work:src")
     paths = []
-    for i, path in enumerate([args.ndk, *args.extra_include]):
+    for i, path in enumerate(inputs):
         volume = f"inc{i}"
         paths.append(volume + ":")
         cmd.extend(["-V", f"{volume}:{path}", "--read-only", volume])
-    if args.project == "adoom-phx":
+    if args.project in ("ahi", "adoom-phx"):
+        options = (["OPT", "NRQBPSMD"] if args.project == "ahi"
+                   else ["OPT", "2", "SMALLDATA", "4,-2"])
         cmd.extend(["-a", "include:" + "+".join(paths), args.reference,
                     "FROM", source.name, "TO", "out:reference.o", "NOEXE",
-                    "MACHINE", "68020", "OPT", "2", "SMALLDATA", "4,-2", "I", "include:"])
+                    "MACHINE", cpu, *options, "I", "include:"])
         for define in defines:
             # VolamOS quotes arguments containing a space. Literal quote
             # characters become part of the symbol name in ReadArgs.
@@ -361,6 +399,9 @@ def probe(args, root, case):
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
     cwd = source.parent if args.project in ("ldos", "alpine", "t7d-examples", "t7d-demos") else root
+    if args.project == "ahi":
+        cwd = source.parent
+        includes = [cwd, *ahi_includes(args, root, source, folder)]
     if args.project == "rocklobster":
         cwd = root / "build"
         includes = [args.ndk, root / "includes"]
@@ -442,12 +483,14 @@ def probe(args, root, case):
                 cmd.append("-I" + str(source.parent))
             if args.project in ("adoom", "doomattack", "ldos", "resid"):
                 cmd.append("--amiga-phx-branches")
-            if args.project in ("doomattack", "inflate"):
+            if args.project == "ahi":
+                cmd.append("--amiga-kick1-hunks")
+            if args.project in ("doomattack", "inflate", "ahi"):
                 cmd.append("--amiga-spaces")
             if args.project == "adoom-phx":
                 cmd.extend(["--amiga-sdreg=4", "--amiga-phx-branches"])
             if args.volamos:
-                cmd.append("--amiga-phxass=" + mode)
+                cmd.append("--amiga-phxass=" + ("nrqbpsmd" if args.project == "ahi" else mode))
             elif args.phx_opt:
                 cmd.append("--amiga-phx-opt")
             for item in defines:
@@ -524,7 +567,8 @@ def probe(args, root, case):
                 cmd.append("-m68020up" if up else "-m" + cpu)
             cmd.extend("-D" + item for item in defines)
         if kind == "reference" and args.volamos:
-            cmd = native_phxass(args, root, source, folder, mode, defines=defines)
+            cmd = native_phxass(args, root, source, folder, mode, defines=defines,
+                                includes=includes, cpu=cpu)
         else:
             cmd.extend("-I" + p.as_posix() for p in includes)
             if kind == "reference" and args.project == "hippo-compat":
@@ -627,7 +671,7 @@ def stage_haujobb(args, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    subdir = {"adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
+    subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
               "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
@@ -655,10 +699,10 @@ def main():
                    help="additional project include root (repeatable)")
     p.add_argument("--locale", type=Path, help="identify FlexCat output directory")
     args = p.parse_args()
-    if args.project in ("startup", "adoom-phx") and not args.volamos:
+    if args.project in ("startup", "adoom-phx", "ahi") and not args.volamos:
         p.error(f"{args.project} requires --volamos")
-    if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx") or not args.reference):
-        p.error("--volamos requires agaos, adoom-phx or startup and --reference pointing at native PhxAss")
+    if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
+        p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
     if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom", "winstalls", "inflate", "fat95") and not args.ndk:
         p.error("--ndk is required for application probes")
     args.extra_include = [p.resolve(strict=True) for p in args.extra_include]

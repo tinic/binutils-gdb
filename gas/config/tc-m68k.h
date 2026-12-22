@@ -120,7 +120,7 @@ extern struct relax_type md_relax_table[];
 #endif
 #ifdef TE_AMIGA
 #define M68K_KEEP_WORD_BRANCH(F, A) \
-  ((A) >= 126 && (A) <= 127 && amiga_keep_word_branch (F))
+  ((A) > 0 && (A) <= 127 && amiga_keep_word_branch (F, A))
 #else
 #define M68K_KEEP_WORD_BRANCH(F, A) 0
 #endif

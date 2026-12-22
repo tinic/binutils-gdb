@@ -154,6 +154,21 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        ("""std equrl d2-d7/a2-a6
+fpreglist fequrl fp2-fp4
+fplist freg fp2-fp4
+ movem.l std,-(sp)
+ movem.l (sp)+,std
+ fmovem.x fpreglist,-(sp)
+ fmovem.x (sp)+,fplist""", ["--amiga-phxass=nrqbpsmd", "-m68881"],
+         ["48e73f3e 4cdf7cfc f227e01c f21fd038"]),
+        (" beq done\n ds.b 126\ndone: rts", ["--amiga-phxass=all"], ["67000080"]),
+        (" beq done\n beq done\n ds.b 124\ndone: rts", ["--amiga-phxass=all"], ["677e677c"]),
+        (" beq done\n beq done\n ds.b 124\ndone: rts", ["--amiga-phxass=nrqbpsmd"],
+         ["67000080 677c"]),
+        (" mc68000\n sf.b (a0)\n move.b #-1,d1\n move.l #0,-(sp)\n"
+         " move.l #$320000,-(sp)\n lsl.w #1,d1\n rts", ["--amiga-phxass=nrqbpsmd"],
+         ["421050c1 42a74879 00320000 e3494e75"]),
         ("start:\n movea.l #16,a1\n movea.l #tail-start,a1\n movea.l #tail,a2\n"
          " move.l #tail-start,d2\n cmpa.l #42,a1\ntail: rts",
          ["--amiga-phxass=default"],
