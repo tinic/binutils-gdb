@@ -2200,14 +2200,17 @@ amiga_select_encoding (const char *mnemonic)
 	  && m68k_quick && (base == 0x9000 || base == 0xd000)
 	  && (op & 0xc0) && the_ins.nrel == 1 && the_ins.reloc[0].n == 2
 	  && !the_ins.reloc[0].baserel && !the_ins.reloc[0].pcrel
-	  && the_ins.reloc[0].exp.X_op == O_symbol
-	  && !S_IS_DEFINED (the_ins.reloc[0].exp.X_add_symbol))
+	  && ((the_ins.reloc[0].exp.X_op == O_symbol
+	       && !S_IS_DEFINED (the_ins.reloc[0].exp.X_add_symbol))
+	      || the_ins.reloc[0].exp.X_op == O_divide))
 	{
+	  expressionS *value = &the_ins.reloc[0].exp;
+	  bool division = value->X_op == O_divide;
 	  the_ins.immediate_base = NULL;
 	  the_ins.nrel = 0;
 	  the_ins.numo = 1;
-	  add_frag (the_ins.reloc[0].exp.X_add_symbol,
-		    the_ins.reloc[0].exp.X_add_number, TAB (AMIGA_IMM, SZ_UNDEF));
+	  add_frag (division ? make_expr_symbol (value) : value->X_add_symbol,
+		    division ? 0 : value->X_add_number, TAB (AMIGA_IMM, SZ_UNDEF));
 	}
       return;
     }
@@ -8159,9 +8162,11 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	unsigned size = fragP->fr_opcode[1] & 0xc0;
 	if ((adda && size != 0xc0) || first == 4 || first == 6)
 	  {
-	    if (S_GET_SEGMENT (target) == absolute_section && !S_IS_WEAK (target))
+	    int budget = 32;
+	    if ((S_GET_SEGMENT (target) == absolute_section && !S_IS_WEAK (target))
+		|| amiga_fixed_arithmetic (target, &budget))
 	      {
-		valueT v = S_GET_VALUE (target) + fragP->fr_offset;
+		valueT v = resolve_symbol_value (target) + fragP->fr_offset;
 		if (v >= 1 && v <= 8)
 		  {
 		    unsigned reg = adda ? (first >> 1) & 7 : fragP->fr_opcode[1] & 7;
