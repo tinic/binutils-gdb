@@ -666,6 +666,31 @@ bar: lea foo\.local(pc),a1
  move.l #'.GZ'<<8,d1""", ["--amiga-case-macros"],
          ["00010002 00000002 60024e71 4e7143fa",
           "fffc4e75 cd008701 203c004d 544d223c", "2e475a00"]),
+        (""" basereg table+6,a4
+ move.l item(a4),d0
+ move.l 10(a4),d1
+ endb a4
+ basereg table-4,a3
+ move.l item+2(a3),d2
+ endb a3
+ rts
+table: dc.l 1,2
+item: dc.l 3
+ end""", [],
+         ["202c0002 222c000a 242b000e 4e750000", "00010000 00020000 00034e71"]),
+        (""" basereg table+6,a4
+ basereg table-4,a3
+ move.l table+4(a4),d0
+ move.l table(a3),d1
+ move.l item(a4,d0.w),d2
+ endb a4
+ move.l item(a3),d3
+ endb a3
+ rts
+table: dc.l 1,2
+item: dc.l 3
+ end""", [],
+         ["202cfffe 222b0004 24340002 262b000c", "4e750000 00010000 00020000 00034e71"]),
         (""" basereg base,a2
  move.l base(a2),d0
  move.w field(a2),d1

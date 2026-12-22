@@ -41,7 +41,7 @@ static void m68k_elf_gnu_attribute (int);
 extern const bfd_target amiga_vec;
 int amiga_mot;
 static enum m68k_register amiga_near_reg;
-static symbolS *amiga_bases[8];
+static expressionS amiga_bases[8];
 static bool amiga_relax_branches;
 static bool amiga_optimize = true;
 static bool amiga_fixed_arithmetic (symbolS *, int *);
@@ -5931,10 +5931,12 @@ crack_operand (char *str, struct m68k_op *opP)
      or an explicit difference is already relative to the register.  */
   if (amiga_mot && (opP->mode == DISP || opP->mode == BASE)
       && opP->reg >= ADDR0 && opP->reg <= ADDR7
-      && amiga_bases[opP->reg - ADDR0] && op (&opP->disp) == O_symbol)
+      && amiga_bases[opP->reg - ADDR0].X_op == O_symbol
+      && op (&opP->disp) == O_symbol)
     {
-      symbolS *base = amiga_bases[opP->reg - ADDR0];
-      if (adds (&opP->disp) == base)
+      const expressionS *base = &amiga_bases[opP->reg - ADDR0];
+      offs (&opP->disp) -= (valueT) base->X_add_number;
+      if (adds (&opP->disp) == base->X_add_symbol)
 	{
 	  op (&opP->disp) = O_constant;
 	  adds (&opP->disp) = NULL;
@@ -5942,7 +5944,7 @@ crack_operand (char *str, struct m68k_op *opP)
       else
 	{
 	  op (&opP->disp) = O_subtract;
-	  subs (&opP->disp) = base;
+	  subs (&opP->disp) = base->X_add_symbol;
 	}
     }
 #endif
@@ -9419,18 +9421,16 @@ static void
 amiga_basereg (int enable)
 {
   char stopc, *stop = mri_comment_field (&stopc);
-  symbolS *base = NULL;
+  expressionS base = { 0 };
   if (enable)
     {
-      expressionS e;
-      expression (&e);
-      if (*input_line_pointer != ',' || e.X_op != O_symbol || e.X_add_number)
+      expression (&base);
+      if (*input_line_pointer != ',' || base.X_op != O_symbol)
 	{
 	  as_bad (_("expected BASEREG label,An"));
 	  mri_comment_end (stop, stopc);
 	  return;
 	}
-      base = e.X_add_symbol;
       ++input_line_pointer;
     }
   SKIP_WHITESPACE ();

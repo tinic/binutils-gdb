@@ -1761,3 +1761,22 @@ python gas/testsuite/gas/m68k/amiga-mot-compare.py "$OBJDUMP" \
 These four cases reuse two of the generic 68040 inputs. The native
 profile uses the sources' MACHINE 68020 directive. The comparison
 does not launch the resulting graphics or audio demos.
+
+### IRA base register round trips
+
+AmigaPorts/ira at bb7c11384a32c409341fdb0d16d715b7959a0290 emits
+BASEREG with a label and signed offset. For each N in 6, -4, 128, -128,
+0, 32767 and -32759, write the following big-endian words to input,
+with D equal to (8 - N) modulo 65536.
+
+    202c D 4e75 4e71 0000 0001 0000 0002 0000 0003
+
+    ira -binary -basereg=4,8,N input generated.asm
+    as-new --amiga-mot --amiga-org-stream --amiga-no-opt -m68000 -l -o test.o generated.asm
+    m68k-amigaos-objcopy -O binary test.o output
+    cmp input output
+
+All seven 20-byte files round-tripped. The smoke suite also checks
+two simultaneous base registers, indexed access, and ENDB. The signed
+offset cases use vasm as the syntax reference. PhxAss 4.40 rejected
+the forward label with an offset in the test fixture.

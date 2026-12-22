@@ -128,7 +128,14 @@ and have no effect.  This mode is incomplete.
 @item --amiga-sdreg=@var{n}
 With @code{--amiga-mot}, select the initial small data register as
 if @code{near A@var{n}} appeared before the first source line.
-The register number must be from 0 to 7.  There is no default register.
+The register number must be from 0 to 7.  Small data addressing is off
+initially unless this option is given.  In the source, @code{near}
+without an operand selects A4 and @code{far} disables it.
+
+Separately, @code{basereg label+offset,An} makes symbolic displacements
+relative to the indicated base until @code{endb An}.  The signed offset
+is optional.  Numeric displacements and explicit differences are already
+relative and are left unchanged.
 
 @item --amiga-phx-opt
 With @code{--amiga-mot}, enable experimental legacy optimizations,
