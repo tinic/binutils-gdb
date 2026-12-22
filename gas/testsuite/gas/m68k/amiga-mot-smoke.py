@@ -829,6 +829,14 @@ one equ 1""", [],
          ["229034a9 00012953 00012d6d 00010001", "72fe767f 4e714e75"]),
         ("b1: dc.l 0\nE8: dc.l b1\n machine 68080\n move.l e8,b1",
          [], ["00000000 00000000 71092240", "00000004 RELOC32"]),
+        (" ds.b 1\nsolo:\nhere: rts\n dc.l solo,here", ["--amiga-opt-speed"],
+         ["00004e75 00000001 00000002", "00000004 RELOC32", "00000008 RELOC32"]),
+        (" dc.b 1\n cnop 1,4\nlab: rts\n dc.l lab", ["--amiga-opt-speed"],
+         ["01004e71 00004e75 00000006", "00000008 RELOC32"]),
+        (" dc.b 1\n cnop 0,3\n rts", ["--amiga-opt-speed"], ["01000000 4e754e71"]),
+        (" section foo,code\n ds.b 1\n section bar,code\n rts\n section foo,code\n"
+         "here: bra next\n ds.b 1\nnext: rts\n dc.l here,next", ["--amiga-opt-speed"],
+         ["00006002 00004e75 00000002 00000006", "00000008 RELOC32", "0000000c RELOC32"]),
         (" nop\n bra first\n cnop 0,4\nfirst:\n bra second\n cnop 0,4\n"
          "second:\n bra third\nthird:\n rts",
          ["--amiga-opt-speed"], ["4e716000 00044e71 60024e71 4e754e71"]),
@@ -1893,6 +1901,10 @@ finish:
     assert "41fb0170 000100fe 43fb1930 0000fff6" in dump and "RELOCATION RECORDS" not in dump, dump
     fixed.write_text(" org $9000\n lea $11002(pc),a0\n")
     run(*optimized, expected=1)
+    fixed.write_text(" org $201\nhere: rts\n dc.w here\n")
+    run(*optimized)
+    dump = run(args.objdump, "-sr", obj)
+    assert "004e7502 02000000" in dump and "RELOCATION RECORDS" not in dump, dump
     fixed.write_text(" org $4e4\n move.l #foo,a0\n move.l #foo+4,a1\n lea foo,a2\nfoo: rts\n")
     run(*optimized)
     dump = run(args.objdump, "-sr", obj)

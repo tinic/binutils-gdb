@@ -6471,6 +6471,56 @@ m68k_fix_width (int code)
     }
 }
 
+#ifdef TE_AMIGA
+/* Track the parity of the runtime address across fragment boundaries.
+   Instruction relaxation changes sizes by whole words.  Keep a cursor
+   for sequential instructions so that a long section is scanned once.
+   For an unknown gap defer the decision to an alignment fragment.  */
+static bool
+amiga_needs_even (void)
+{
+  static frchainS *chain;
+  static fragS *cursor;
+  static unsigned int parity; /* 0 even, 1 odd, higher values unknown.  */
+
+  if (!frchain_now || frag_now != frchain_now->frch_last)
+    return false;
+  if (chain != frchain_now)
+    {
+      chain = frchain_now;
+      cursor = chain->frch_root;
+      parity = 0;
+    }
+  for (; cursor != frag_now; cursor = cursor->fr_next)
+    {
+      if (cursor->tc_frag_data.origin == cursor)
+	parity = cursor->tc_frag_data.origin_address & 1;
+      parity ^= cursor->fr_fix & 1;
+      switch (cursor->fr_type)
+	{
+	case rs_fill:
+	  parity ^= cursor->fr_offset & cursor->fr_var & 1;
+	  break;
+	case rs_align:
+	case rs_align_code:
+	  if (cursor->fr_offset && !cursor->fr_subtype)
+	    parity = 0;
+	  else if (cursor->fr_subtype)
+	    parity = 2;
+	  break;
+	case rs_machine_dependent:
+	  break;
+	default:
+	  parity = 2;
+	  break;
+	}
+    }
+  if (frag_now->tc_frag_data.origin == frag_now)
+    parity = frag_now->tc_frag_data.origin_address & 1;
+  return (parity ^ (frag_now_fix () & 1)) != 0;
+}
+#endif
+
 void
 md_assemble (char *str)
 {
@@ -6488,7 +6538,7 @@ md_assemble (char *str)
   /* NOP also arrives here via a pseudo-op.  A label attached to the
      instruction follows its padding, a preceding standalone label does
      not.  Leave packed data untouched.  */
-  if (amiga_mot && amiga_opt_speed && (frag_now_fix () & 1))
+  if (amiga_mot && amiga_opt_speed && amiga_needs_even ())
     {
       do_align (1, NULL, 0, 0);
       if (line_label)
@@ -9675,7 +9725,7 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
       as_bad (_("invalid CNOP offset or boundary"));
       return;
     }
-  if ((offset & 1) || (boundary & (boundary - 1)))
+  if (((offset & 1) && !amiga_opt_speed) || (boundary & (boundary - 1)))
     {
       /* For non-binary boundaries a fixed prefix is sufficient to
 	 compute the exact padding without a power-of-two alignment.  */
@@ -9690,12 +9740,12 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
       valueT count = (boundary - pos % boundary) % boundary + offset;
       bool code = (!amiga_vasm_16 && !amiga_devpac
 		   && (bfd_section_flags (now_seg) & SEC_CODE));
-      if (code && (count & 1))
+      if (code && count && ((amiga_opt_speed ? pos : count) & 1))
 	{
 	  FRAG_APPEND_1_CHAR (0);
 	  --count;
 	}
-      if (count)
+      if (count >= (code ? 2 : 1))
 	{
 	  int width = code ? 2 : 1;
 	  char *fill = frag_var (rs_fill, width, width, 0, NULL,
@@ -9705,6 +9755,8 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
 	  else
 	    *fill = 0;
 	}
+      if (code && (count & 1))
+	FRAG_APPEND_1_CHAR (0);
       return;
     }
   while (boundary > 1)
@@ -9744,11 +9796,16 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
       bool code = (!amiga_vasm_16 && !amiga_devpac
 		   && (bfd_section_flags (now_seg) & SEC_CODE));
       int width = code ? 2 : 1;
-      char *fill = frag_var (rs_fill, width, width, 0, NULL, offset / width, NULL);
-      if (code)
-	memcpy (fill, nop, 2);
-      else
-	*fill = 0;
+      if (offset >= width)
+	{
+	  char *fill = frag_var (rs_fill, width, width, 0, NULL, offset / width, NULL);
+	  if (code)
+	    memcpy (fill, nop, 2);
+	  else
+	    *fill = 0;
+	}
+      if (code && (offset & 1))
+	FRAG_APPEND_1_CHAR (0);
     }
 }
 

@@ -242,10 +242,13 @@ of CARG. The first offset defaults to four. Byte, word and unsized
 arguments occupy two bytes, and long arguments occupy four.
 
 EVEN takes precedence over an identically named fallback macro.
-In speed mode an instruction following an odd byte in the current
-fragment is aligned to an even address. A label on the instruction
-moves with it. A standalone label on the previous line stays in place. IFC and IFNC compare the
-contents of quoted and angle-delimited arguments.
+In speed mode instructions align to even runtime addresses, including
+after DS reservations, CNOP padding and odd stream origins. A label
+on the instruction moves with it. A standalone label on the previous
+line stays in place. CNOP uses whole NOP words at even code addresses
+and zero bytes for the leading or trailing partial word.
+
+IFC and IFNC compare the contents of quoted and angle-delimited arguments.
 
 A repeated SECTION declaration may add a chip or fast requirement to
 an unconstrained hunk. The requirement applies to the entire hunk.
