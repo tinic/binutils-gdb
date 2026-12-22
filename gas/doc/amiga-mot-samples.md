@@ -2154,3 +2154,24 @@ boot code and the main module at $8000 matched vasm at 1,024 and
 calculation as the CP/M test, both matched the stored binaries and
 the corresponding regions of the 901,120-byte ADF. The test also
 checks that the rest of the disk contains only zeros.
+
+## Visitor AGA and Vecto
+
+The `visitor` profile assembles the 17 src files in
+[Visitor AGA](https://github.com/MartinTheGuitarMan/visitor-aga/tree/b8cd49e34b731e693a5705cf508ebebfd8c45d84)
+for the 68020. Use `--reference` and `--project-ld`. All object
+comparisons and load images matched. The flasher, solid red and
+machine takeover executables also matched byte for byte.
+
+For [Vecto](https://github.com/johansmolinski/vecto/tree/e48eace5a8f5ec7014feebc1289bf5de46d81a45)
+run `vecto` with `--ndk`, `--reference` (host vasm), `--project-ld`
+and `--volamos`. Here VolamOS runs only the parser test, with the
+local test/unit directory mounted as UNIT. The profile compares
+the complete stdout of each .vt fixture to its .expected file.
+parse.vt matched all 3,245 bytes on the emulated 68000.
+
+The 13 objects matched, including the parser's two constant loads
+expanded into MOVEQ and ADD. Linking each assembler's objects with
+GNU ld produced identical stripped library, program and test files
+of 8,468, 23,964 and 8,788 bytes. This checks GNU ld on both sets of
+inputs. It does not compare against the project's vlink output.
