@@ -7,6 +7,11 @@ NDK headers and macro packages, without rewriting files. The first
 switch is `--amiga-mot`. It currently enables MRI plus a small, explicitly
 selected set of extensions. It is not a finished assembler dialect.
 
+Use `--amiga-include-once` for projects built with vasm's
+`-ignore-mult-inc`. GAS remembers each successfully resolved INCLUDE
+path and skips later includes of that file. Missing files still produce
+diagnostics. Repeated INCBIN directives always emit their data.
+
 ## Asm-One sources
 
 For names such as `Makros:-Base_Makros.s`, pass

@@ -400,6 +400,28 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Knightmare
+
+Use [KnightmareAmiga at 920dc94a](https://github.com/djh0ffman/KnightmareAmiga/tree/920dc94a7925594b9891a35bf3fc9fba97d28d29)
+with the project assets in place.
+
+```sh
+python "$probe" knightmare "$AS" "$KNIGHTMARE" "$OUT/knightmare" \
+  --reference "$VASM" --project-ld "$LD"
+```
+
+The project assembles knightmare.asm for the 68000. GAS uses
+`--amiga-mot --amiga-include-once --amiga-opt-speed -l -m68000`.
+The vasm 2.0f comparison uses `-Fhunk -ignore-mult-inc -nowarn=2047 -m68000`.
+All six sections agree, including two BSS sections and 675,612 bytes
+in four initialized sections. All 710 relocation targets and offsets
+and all 16 exported names and values match. Enabling the GAS listing
+also preserved the object contents in a separate check.
+
+GNU ld with `--unique -s` produced equal loaded bytes, memory attributes
+and relocation sets from both inputs. The executable file hashes differ.
+This check covers neither the project's vlink build nor gameplay on hardware.
+
 ### Darko's assembly examples
 
 Use [assembly-m68k](https://github.com/darkodraskovic/assembly-m68k/tree/54fdfaec00ca8c5fc13d8721ab9d53465e89c1b9)

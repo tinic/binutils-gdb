@@ -44,6 +44,7 @@ static enum m68k_register amiga_near_reg;
 static symbolS *amiga_bases[8];
 static bool amiga_relax_branches;
 static bool amiga_optimize = true;
+static bool amiga_fixed_arithmetic (symbolS *, int *);
 static bool amiga_opt_o, amiga_all_branches;
 static bool amiga_opt_zero;
 static bool amiga_no_opt;
@@ -52,7 +53,7 @@ static bool amiga_no_zero_disp, amiga_no_addq, amiga_no_lea_quick;
 static bool amiga_vasm_19;
 static bool amiga_no_lea;
 static bool amiga_no_pc, amiga_no_abs_short;
-bool amiga_devpac;
+bool amiga_devpac, amiga_include_once;
 static bool amiga_no_branch_opt;
 static symbolS *amiga_movem_regs;
 static symbolS *amiga_movem_bytes;
@@ -2678,6 +2679,26 @@ m68k_ip (char *instring)
       && the_ins.operands[0].mode == IMMED
       && the_ins.operands[1].mode == CONTROL && the_ins.operands[1].reg == CCR)
     opcode = str_hash_find (op_hash, "andb");
+  /* A forward EQU may already have all of its operands by the time
+     an immediate uses it.  Only fold trees with absolute leaves.  */
+  if (amiga_mot && amiga_optimize && !amiga_native_phx && opsfound == 2
+      && the_ins.operands[0].mode == IMMED
+      && (the_ins.operands[1].mode == DREG || the_ins.operands[1].mode == AREG))
+    {
+      expressionS *value = &the_ins.operands[0].disp.exp;
+      if (value->X_op == O_symbol || value->X_op == O_multiply
+	  || value->X_op == O_divide)
+	{
+	  int budget = 32;
+	  symbolS *term = make_expr_symbol (value);
+	  if (amiga_fixed_arithmetic (term, &budget))
+	    {
+	      value->X_add_number = resolve_symbol_value (term);
+	      value->X_op = O_constant;
+	      value->X_add_symbol = value->X_op_symbol = NULL;
+	    }
+	}
+    }
   /* An explicit MOVEQ can spell its signed byte as an unsigned bit
      pattern.  Do not reinterpret a MOVE.L constant in the same range.  */
   if (amiga_mot && opsfound == 2 && !strncasecmp (instring, "moveq", 5)
@@ -6510,6 +6531,8 @@ md_begin (void)
   if ((amiga_small_code || amiga_opt_speed || amiga_opt_clr
        || amiga_opt_movem || amiga_opt_st) && !amiga_mot)
     as_fatal (_("Amiga optimization options require --amiga-mot"));
+  if (amiga_include_once && !amiga_mot)
+    as_fatal (_("--amiga-include-once requires --amiga-mot"));
   if (amiga_assigns && !amiga_mot)
     as_fatal (_("--amiga-assign requires --amiga-mot"));
   if (amiga_org && !amiga_mot)
@@ -7477,7 +7500,10 @@ amiga_fixed_arithmetic (symbolS *sym, int *budget)
   if (S_GET_SEGMENT (sym) != expr_section && S_GET_SEGMENT (sym) != absolute_section)
     return false;
   expressionS *e = symbol_get_value_expression (sym);
-  return ((e->X_op == O_multiply || e->X_op == O_divide)
+  if (e->X_op == O_symbol)
+    return amiga_fixed_arithmetic (e->X_add_symbol, budget);
+  return ((e->X_op == O_multiply || e->X_op == O_divide
+	   || e->X_op == O_add || e->X_op == O_subtract)
 	  && amiga_fixed_arithmetic (e->X_add_symbol, budget)
 	  && amiga_fixed_arithmetic (e->X_op_symbol, budget));
 }
@@ -7944,8 +7970,8 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	      }
 	  }
 	int budget = 32;
-	if (S_GET_SEGMENT (a) == expr_section && amiga_fixed_arithmetic (a, &budget))
-	  resolve_symbol_value (a);
+	valueT displacement;
+	bool fixed = amiga_fixed_arithmetic (a, &budget);
 	/* Only fold labels at the same fixed position.  Coinciding
 	   provisional addresses in different fragments can still move.  */
 	if (S_IS_DEFINED (a) && !S_IS_WEAK (a)
@@ -7953,8 +7979,8 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		     && S_GET_SEGMENT (a) == S_GET_SEGMENT (b)
 		     && symbol_get_frag (a) == symbol_get_frag (b)
 		     && S_GET_VALUE (a) == S_GET_VALUE (b))
-		  : (S_GET_SEGMENT (a) == absolute_section
-		     && S_GET_VALUE (a) == 0)))
+		  : (fixed ? resolve_symbol_value (a) == 0
+			   : (amiga_fixed_term (a, &displacement) && displacement == 0))))
 	  {
 	    if (fragP->tc_frag_data.displacement.source)
 	      fragP->fr_opcode[1] = (fragP->fr_opcode[1] & 0xc7) | 0x10;
@@ -8612,7 +8638,8 @@ amiga_offset (int width, bool frame)
       expression_and_evaluate (&count);
       if (count.X_op == O_constant)
 	size = (valueT) count.X_add_number * width;
-      else if (!frame && count.X_op == O_symbol)
+      else if (!frame && (count.X_op == O_symbol || count.X_op == O_multiply
+			  || count.X_op == O_add || count.X_op == O_subtract))
 	{
 	  struct amiga_count *check = XNEW (struct amiga_count);
 	  check->exp = count;
@@ -11314,6 +11341,8 @@ const struct option md_longopts[] = {
   {"amiga-opt-speed", no_argument, NULL, OPTION_AMIGA_OPT_SPEED},
 #define OPTION_AMIGA_VASM_19 (OPTION_MD_BASE + 27)
   {"amiga-vasm-19", no_argument, NULL, OPTION_AMIGA_VASM_19},
+#define OPTION_AMIGA_ONCE (OPTION_MD_BASE + 31)
+  {"amiga-include-once", no_argument, NULL, OPTION_AMIGA_ONCE},
 #define OPTION_AMIGA_ASSIGN (OPTION_MD_BASE + 30)
   {"amiga-assign", required_argument, NULL, OPTION_AMIGA_ASSIGN},
 #define OPTION_AMIGA_DEVPAC (OPTION_MD_BASE + 29)
@@ -11342,6 +11371,9 @@ md_parse_option (int c, const char *arg)
     case OPTION_AMIGA_MOT:
       amiga_mot = flag_mri = flag_m68k_mri = 1;
       m68k_comment_chars = "";
+      break;
+    case OPTION_AMIGA_ONCE:
+      amiga_include_once = true;
       break;
     case OPTION_AMIGA_ASSIGN:
       {
@@ -11615,6 +11647,7 @@ md_show_usage (FILE *stream)
 
 #ifdef TE_AMIGA
   fprintf (stream, _("--amiga-mot\t\texperimental Amiga Motorola syntax (implies --mri)\n"));
+  fprintf (stream, _("--amiga-include-once\tread each resolved INCLUDE file only once\n"));
   fprintf (stream, _("--amiga-assign=NAME=DIR\tmap an Amiga volume for INCLUDE and INCBIN\n"));
   fprintf (stream, _("--amiga-sdreg=N\t\tset initial small data register A0 to A7\n"));
   fprintf (stream, _("--amiga-vasm-16\tuse vasm 1.6 padding and instruction selection\n"));

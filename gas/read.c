@@ -318,6 +318,10 @@ read_begin (void)
 #endif
 }
 
+#ifdef TE_AMIGA
+static htab_t amiga_includes;
+#endif
+
 void
 read_end (void)
 {
@@ -326,6 +330,8 @@ read_end (void)
 #ifdef TE_AMIGA
   if (amiga_floats)
     htab_delete (amiga_floats);
+  if (amiga_includes)
+    htab_delete (amiga_includes);
 #endif
   stabs_end ();
   poend ();
@@ -7785,9 +7791,29 @@ s_include (int arg ATTRIBUTE_UNUSED)
   path = notes_alloc (i + include_dir_maxlen + 2);
   try_file = search_and_open (filename, path);
 #endif
+#ifdef TE_AMIGA
+  bool opened = try_file != NULL;
+#endif
   if (try_file)
     fclose (try_file);
 
+#ifdef TE_AMIGA
+  /* Deduplicate resolved source files only.  Repeated INCBIN data
+     and missing INCLUDE diagnostics retain their normal semantics.  */
+  if (amiga_include_once && opened)
+    {
+      if (!amiga_includes)
+	amiga_includes = htab_create (31, filename_hash, filename_eq, free);
+      char *key = lrealpath (path);
+      void **slot = htab_find_slot (amiga_includes, key, INSERT);
+      if (*slot)
+	{
+	  free (key);
+	  return;
+	}
+      *slot = key;
+    }
+#endif
   register_dependency (path);
   input_scrub_insert_file (path);
 }

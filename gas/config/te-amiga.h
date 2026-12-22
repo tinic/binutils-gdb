@@ -50,7 +50,7 @@ extern void amiga_mot_finish_sections (void);
 
 /* Only the opt-in Amiga Motorola dialect accepts quoted MRI filenames.  */
 extern int amiga_mot;
-extern bool amiga_devpac;
+extern bool amiga_devpac, amiga_include_once;
 #define TC_LOGICAL_TRUE (amiga_mot ? -1 : 1)
 /* Motorola expressions use signed target words for division and ordered
    comparisons, even when the assembler's offsetT is wider.  */

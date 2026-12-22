@@ -192,6 +192,13 @@ limit
          ["01000001 00024e71"]),
         (" incdir\n move.l #`HAZE`,d0\n cmp.w #`XX`,d2\n move.l #`A, B`,d1",
          [], ["203c4841 5a45b47c 5858223c 412c2042"]),
+        (" move d0,chsize*0(a0)\n move d0,chsize*1(a0)\n rts\n rsreset\n rs.b 98\n"
+         "chsize rs 1", [], ["30803140 00624e75"]),
+        ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"
+         " move.l #item,d0\n add.l #((rows/2)-1)*stride,a1\n rts",
+         ["--amiga-opt-speed"], ["703443e9 70804e75"]),
+        (" rsreset\nhead: rs.l size1*32\ntail: rs.b size2+size1\nlast: rs.b 0\n"
+         "size1 equ 3\nsize2 equ 4\n dc.w head,tail,last", [], ["00000180 0187"]),
         ("demo1 macro\n nop\n.finish endm\n demo1\n auto j\\wb\\start\\end\\\n rts",
          [], ["4e714e75"]),
         (" printt\n printt 10\n printt `Hello world`\n dc.b `A  B;C`,0,0\n"
@@ -665,6 +672,18 @@ field equ 16
     files = d / "demo files"
     files.mkdir()
     (files / "data.i").write_bytes(signature + bytes.fromhex("fff5772f") * 10 + b" dc.w $1234\n")
+    (files / "again.i").write_text(" dc.w $789a\n")
+    (files / "again.bin").write_bytes(bytes.fromhex("abcd"))
+    forward.write_text(' include "again.i"\n include "./again.i"\n'
+                       ' incbin "again.bin"\n incbin "again.bin"\n')
+    for flags, words in (([], "789a789a abcdabcd"), (["--amiga-include-once"], "789aabcd abcd")):
+        run(args.assembler, "--amiga-mot", *flags, "-I", files, "-o", obj, forward)
+        assert words in run(args.objdump, "-s", obj)
+    forward.write_text("off1 = next-start\n lea off1(a4),a3\n rts\n section table,data\n"
+                       "start: dc.l 1\n dc.l 2\nnext: dc.l 3\n")
+    for listing in ([], [f"-al={d / 'offset.lst'}"]):
+        run(args.assembler, "--amiga-mot", *listing, "-m68000", "-o", obj, forward)
+        assert "47ec0008 4e754e71" in run(args.objdump, "-s", obj)
     (files / "raw bytes").write_bytes(bytes.fromhex("abcd"))
     forward.write_text(" include `Src:data.i`\n incbin `src:raw bytes`\n")
     run(args.assembler, "--amiga-mot", "--amiga-assign=src=unused",
