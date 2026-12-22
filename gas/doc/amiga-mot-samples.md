@@ -400,6 +400,30 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Kalms chunky-to-planar tests
+
+Use the [MintVID snapshot](https://github.com/boingball/MintVID-PiStorm/tree/a1613cc46fa74b899d7009fb260ebfc6fbba5ac7/player/vendor/kalms-c2p).
+The profile follows the bitmap, normal, special and testhelpers CMake
+assembly lists with 68020 and optimization disabled. All 35 objects
+match, including the 16 binary inputs in testdata.s. The runtime check
+uses the project's C tests and m68k-amigaos-gcc with register arguments.
+
+```sh
+python "$probe" kalms "$AS" "$MINTVID" "$OUT/kalms" --reference "$VASM" --ndk "$NDK"
+for cpu in 68030 68060; do
+  python gas/testsuite/gas/m68k/amiga-mot-kalms.py "$MINTVID" "$OUT/kalms" \
+    "$GCC" "$VOLAMOS" --reference --cpu "$cpu"
+done
+```
+
+On each emulated CPU, GAS and vasm each passed 35 of 40 project tests.
+Five blitter cases stop at the unimplemented graphics.library/QBlit in
+VolamOS 0.27.0. The runner reports these separately and fails on other
+errors. It enables --fpsp for 68040 and 68060. The two-plane source test
+calls the four-plane converter and shares its test name. The runner also
+builds it separately with both entry points mapped to the two-plane
+routine. This additional check passed for both assemblers on both CPUs.
+
 ### Amiga Assembly Game Programming
 
 The [f4goh snapshot](https://github.com/f4goh/amiga/tree/75fe3bd91642af1ccca8c5729bc94a3741cf0202/ASM/sources/amiga_game_prog_assembly)

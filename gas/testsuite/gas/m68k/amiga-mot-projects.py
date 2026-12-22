@@ -308,6 +308,15 @@ def cases(project, root, cpu):
         for name in ("luett8l", "luett8d"):
             yield f"src/{name}.asm", "68000", []
         return
+    if project == "kalms":
+        for group in ("bitmap", "normal", "special", "testhelpers"):
+            cmake = (root / group / "CMakeLists.txt").read_text()
+            match = re.search(r"set\(ASM_SOURCES\s+([^)]*)\)", cmake)
+            if not match:
+                raise ValueError(f"no ASM_SOURCES in {group}")
+            for name in match[1].split():
+                yield f"{group}/{name}", "68020", []
+        return
     if project in ("coppi", "coppi-extra"):
         for chapter in sorted(root.glob("chapter*")):
             make = chapter / "Makefile"
@@ -470,6 +479,8 @@ def probe(args, root, case):
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
     cwd = source.parent if args.project in ("ldos", "alpine", "t7d-examples", "t7d-demos") else root
+    if args.project == "kalms":
+        cwd, includes = source.parent, [args.ndk]
     if args.project in ("coppi", "coppi-extra"):
         cwd = source.parent
         includes = [] if (cwd / "Makefile").exists() else [root / "include", root]
@@ -533,7 +544,7 @@ def probe(args, root, case):
                     cmd.append("-m68881")
             if args.project == "alkis":
                 cmd.append("--amiga-esc")
-            if args.project in ("storm", "fa18"):
+            if args.project in ("storm", "fa18", "kalms"):
                 cmd.append("--amiga-no-opt")
             if args.project == "fa18":
                 cmd.append("--amiga-kick1-hunks")
@@ -616,7 +627,9 @@ def probe(args, root, case):
             continue
         else:
             cmd = [args.reference, "-quiet", "-Fhunk"]
-            if args.project in ("coppi", "coppi-extra"):
+            if args.project == "kalms":
+                cmd.append("-no-opt")
+            elif args.project in ("coppi", "coppi-extra"):
                 cmd.extend(["-linedebug", "-devpac"])
             elif kind == "devpac" or args.project == "parcade":
                 cmd.append("-devpac")
@@ -842,6 +855,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "storm": ".", "fa18": "original", "fa18-flat": "original",
+              "kalms": "player/vendor/kalms-c2p",
               "coppi": "ASM/sources/amiga_game_prog_assembly",
               "coppi-extra": "ASM/sources/amiga_game_prog_assembly",
               "mediapoint": ".", "alkis": ".", "vamigats": ".", "ebooks": ".",
