@@ -667,6 +667,27 @@ field equ 16
     forward.write_text(" nop\n")
     for bad in ("x", "=test", "src=", "src:=test"):
         run(args.assembler, "--amiga-mot", "--amiga-assign=" + bad, "-o", obj, forward, expected=1)
+    def chunk(name, data):
+        return name + len(data).to_bytes(4, "big") + data + bytes(len(data) % 2)
+
+    def ilbm(body, compression=1):
+        header = bytes.fromhex("0010 0001 0000 0000 0200") + bytes([compression]) + bytes(9)
+        palette = bytes.fromhex("fab987 001020")
+        return chunk(b"FORM", b"ILBM" + chunk(b"BMHD", header) + chunk(b"JUNK", b"x")
+                     + chunk(b"CMAP", palette) + chunk(b"BODY", body))
+
+    iff = files / "image.iff"
+    forward.write_text(" inciff src:image.iff\n inciffp src:image.iff\n")
+    iff_cmd = [args.assembler, "--amiga-mot", f"--amiga-assign=src={files}", "-o", obj, forward]
+    for data in (ilbm(bytes.fromhex("8001abcdff77")), ilbm(bytes.fromhex("abcd7777"), 0)):
+        iff.write_bytes(data)
+        run(*iff_cmd)
+        assert "abcd7777 0fb80012" in run(args.objdump, "-s", obj)
+    for data in (b"FORM", ilbm(b"\x00"), ilbm(b"\xfe\x42"), ilbm(b"\xff\x00")[:-1],
+                 ilbm(b"\xff\x00\xff\x00", 2), ilbm(b"\xff\x00\xff\x00").replace(b"CMAP", b"SKIP")):
+        iff.write_bytes(data)
+        run(*iff_cmd, expected=1)
+    print("ILBM plane rows, ByteRun1 and RGB4 palette checks passed")
     forward.write_bytes(signature + bytes(12))
     run(args.assembler, "--amiga-mot", "-o", obj, forward, expected=1)
     forward.write_text("""first:: equ 42

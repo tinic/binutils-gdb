@@ -98,6 +98,7 @@ extern bool amiga_keep_word_branch (struct frag *, offsetT);
 extern char *amiga_label_prefix (const char *);
 extern char *amiga_scope_label (char *, int);
 extern void amiga_incdir (int);
+extern bool amiga_inciff (FILE *, long, bool);
 extern void amiga_qrept (int);
 extern const char *amiga_volume (const char *, size_t);
 #define TC_MRI_QUOTED_INCLUDES amiga_mot

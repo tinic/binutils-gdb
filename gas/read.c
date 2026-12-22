@@ -7591,6 +7591,14 @@ s_incbin (int x ATTRIBUTE_UNUSED)
 #endif
   SKIP_WHITESPACE ();
 
+#ifdef TE_AMIGA
+  if (x && *input_line_pointer == ',')
+    {
+      as_bad (_("INCIFF does not take an offset or count"));
+      ignore_rest_of_line ();
+      return;
+    }
+#endif
   /* Look for optional skip and count.  */
   if (* input_line_pointer == ',')
     {
@@ -7663,6 +7671,14 @@ s_incbin (int x ATTRIBUTE_UNUSED)
 	  goto done;
 	}
 
+#ifdef TE_AMIGA
+      if (x)
+	{
+	  if (!amiga_inciff (binfile, file_len, x == 2))
+	    as_bad (_("invalid or unsupported ILBM file '%s'"), path);
+	  goto done;
+	}
+#endif
       /* Allocate frag space and store file contents in it.  */
       binfrag = frag_more (count);
 

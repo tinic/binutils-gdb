@@ -441,6 +441,25 @@ accepted another 10 and 12 files respectively. Both assemblers rejected
 build-time constants and some contain unresolved local symbols. Object
 agreement does not imply that the corresponding demo links or runs.
 
+### ILBM assets
+
+Run the [ILBM probe](../testsuite/gas/m68k/amiga-mot-iff.py) against
+the same Hagen checkout.
+
+```sh
+python gas/testsuite/gas/m68k/amiga-mot-iff.py "$AS" "$OBJDUMP" "$HAGEN"
+```
+
+INCIFF emits word-padded plane rows in file order. INCIFFP packs each
+CMAP color into a big-endian RGB4 word. The probe matches five bitmap
+files and three bitmap-plus-palette files, 169,608 bytes in total.
+The remaining paired dumps are excluded because their lengths differ.
+This does not verify every native editor conversion mode.
+
+The reader supports FORM ILBM with one to eight planes, uncompressed
+or ByteRun1 data and no separate mask plane. It rejects malformed
+runs and short chunks. It does not convert HAM or EHB colors.
+
 ### A500 and A1200 sources
 
 Use [Amiga68000source](https://github.com/djvernon/Amiga68000source/tree/5dd728c85d3691f6e7809b189707ba3f2e1bc835)

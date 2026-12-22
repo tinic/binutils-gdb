@@ -19,6 +19,7 @@
    02110-1301, USA.  */
 
 #include "as.h"
+#include <limits.h>
 #include "safe-ctype.h"
 #include "obstack.h"
 #include "subsegs.h"
@@ -8716,6 +8717,111 @@ amiga_nop (int unused ATTRIBUTE_UNUSED)
   ignore_rest_of_line ();
 }
 
+/* ILBM stores word-padded rows in bitplane order.  ByteRun1 restarts
+   for each plane of each scan line.  Never read past the BODY chunk.  */
+static bool
+amiga_iff_row (FILE *fp, size_t *left, unsigned width, bool compressed)
+{
+  unsigned char row[8192];
+  unsigned used = 0;
+  while (used < width)
+    {
+      unsigned n = width;
+      bool repeat = false;
+      if (compressed)
+	{
+	  if (!*left)
+	    return false;
+	  int code = getc (fp);
+	  --*left;
+	  if (code == EOF)
+	    return false;
+	  if (code == 128)
+	    continue;
+	  repeat = code > 128;
+	  n = repeat ? 257 - code : code + 1;
+	}
+      unsigned bytes = repeat ? 1 : n;
+      if (n > width - used || bytes > *left
+	  || fread (row + used, 1, bytes, fp) != bytes)
+	return false;
+      *left -= bytes;
+      if (repeat)
+	memset (row + used, row[used], n);
+      used += n;
+    }
+  memcpy (frag_more (width), row, width);
+  return true;
+}
+
+/* INCIFF emits the interleaved bitmap.  INCIFFP emits one big-endian
+   RGB4 word per CMAP entry.  Other IFF forms require different layouts.  */
+bool
+amiga_inciff (FILE *fp, long length, bool palette)
+{
+  unsigned char head[12], bmhd[20];
+  if (length < 12 || fread (head, 1, 12, fp) != 12
+      || memcmp (head, "FORM", 4) || memcmp (head + 8, "ILBM", 4))
+    return false;
+  size_t left = bfd_getb32 (head + 4);
+  if (left < 4 || left > (size_t) length - 8)
+    return false;
+  left -= 4;
+  unsigned width = 0, rows = 0;
+  while (left >= 8)
+    {
+      if (fread (head, 1, 8, fp) != 8)
+	return false;
+      left -= 8;
+      size_t n = bfd_getb32 (head + 4);
+      if (n > left || (n & 1) > left - n)
+	return false;
+      size_t padded = n + (n & 1);
+      left -= padded;
+      if (!memcmp (head, "BMHD", 4))
+	{
+	  if (n != sizeof (bmhd) || fread (bmhd, 1, n, fp) != n)
+	    return false;
+	  unsigned planes = bmhd[8];
+	  if (!planes || planes > 8 || (bmhd[9] != 0 && bmhd[9] != 2)
+	      || bmhd[10] > 1)
+	    return false;
+	  width = ((bfd_getb16 (bmhd) + 15) / 16) * 2;
+	  rows = bfd_getb16 (bmhd + 2) * planes;
+	  if (!width || !rows || rows > INT_MAX / width)
+	    return false;
+	  continue;
+	}
+      if (palette && !memcmp (head, "CMAP", 4))
+	{
+	  if (!n || n % 3 || n > 3 * 256)
+	    return false;
+	  for (size_t i = 0; i < n; i += 3)
+	    {
+	      unsigned char rgb[3];
+	      if (fread (rgb, 1, 3, fp) != 3)
+		return false;
+	      char *out = frag_more (2);
+	      out[0] = rgb[0] >> 4;
+	      out[1] = (rgb[1] & 0xf0) | (rgb[2] >> 4);
+	    }
+	  return true;
+	}
+      if (!palette && !memcmp (head, "BODY", 4))
+	{
+	  if (!width)
+	    return false;
+	  for (unsigned i = 0; i < rows; ++i)
+	    if (!amiga_iff_row (fp, &n, width, bmhd[10]))
+	      return false;
+	  return n == 0;
+	}
+      if (fseek (fp, padded, SEEK_CUR) != 0)
+	return false;
+    }
+  return false;
+}
+
 /* Asm-One also accepts a backtick-delimited message.  */
 static void
 amiga_printt (int unused ATTRIBUTE_UNUSED)
@@ -9213,6 +9319,8 @@ amiga_m68k_pop_insert (void)
       {"cnop", amiga_cnop, 0},
       {"nop", amiga_nop, 0},
       {"incdir", amiga_incdir, 0},
+      {"inciff", s_incbin, 1},
+      {"inciffp", s_incbin, 2},
       {"clrfo", amiga_fo, 0},
       {"setfo", amiga_fo, -1},
       {"fo.b", amiga_fo, 1},
