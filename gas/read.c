@@ -1773,7 +1773,7 @@ mri_comment_field (char *stopcp)
 	    ++s;
 	  else if (*s == inquote)
 	    inquote = 0;
-	  else if (!inquote && (*s == '\'' || *s == '"'))
+	  else if (!inquote && (*s == '\'' || *s == '"' || *s == '`'))
 	    inquote = *s;
 	}
       else
@@ -3359,9 +3359,101 @@ amiga_fixed_origin (void)
   return amiga_org_code && now_seg == amiga_org_code;
 }
 
+/* QREPT evaluates the body once and copies the resulting fixed bytes.
+   A fixup or a variable fragment would require re-evaluating each copy.  */
+struct amiga_qblock
+{
+  struct amiga_qblock *outer;
+  fragS *first;
+  frchainS *chain;
+  fixS *last_fix;
+  offsetT count;
+};
+
+static struct amiga_qblock *amiga_qtop;
+
+void
+amiga_qrept (int end)
+{
+  struct amiga_qblock *block = amiga_qtop;
+  if (!end)
+    {
+      offsetT count = get_absolute_expression ();
+      if (!SEG_NORMAL (now_seg) || seg_info (now_seg)->bss)
+	{
+	  as_bad (_("QREPT requires an initialized section"));
+	  count = 0;
+	}
+      if (count <= 0)
+	{
+	  if (count < 0)
+	    as_bad (_("negative QREPT count"));
+	  do_repeat (0, "QREPT", "ENDQR", NULL);
+	  return;
+	}
+      demand_empty_rest_of_line ();
+      frag_wane (frag_now);
+      frag_new (0);
+      amiga_qtop = notes_alloc (sizeof (*block));
+      amiga_qtop->outer = block;
+      amiga_qtop->first = frag_now;
+      amiga_qtop->chain = frchain_now;
+      amiga_qtop->last_fix = frchain_now->fix_tail;
+      amiga_qtop->count = count;
+      return;
+    }
+
+  demand_empty_rest_of_line ();
+  if (!block)
+    {
+      as_bad (_("ENDQR without QREPT"));
+      return;
+    }
+  amiga_qtop = block->outer;
+  if (frchain_now != block->chain || frchain_now->fix_tail != block->last_fix)
+    {
+      as_bad (_("QREPT requires fixed bytes without relocations"));
+      return;
+    }
+  frag_wane (frag_now);
+  frag_new (0);
+  fragS *limit = frag_now;
+  size_t size = 0;
+  for (fragS *f = block->first; f != limit; f = f->fr_next)
+    {
+      if (!f || f->fr_type != rs_fill || f->fr_var)
+	{
+	  as_bad (_("QREPT requires a fixed instruction layout"));
+	  return;
+	}
+      if (f->fr_fix > INT_MAX - size)
+	{
+	  as_bad (_("QREPT block too large"));
+	  return;
+	}
+      size += f->fr_fix;
+    }
+  if (!size || block->count == 1)
+    return;
+  if ((valueT) block->count > INT_MAX / size)
+    {
+      as_bad (_("QREPT output too large"));
+      return;
+    }
+  char *out = frag_more (size * (block->count - 1));
+  for (offsetT i = 1; i < block->count; ++i)
+    for (fragS *f = block->first; f != limit; f = f->fr_next)
+      {
+	memcpy (out, f->fr_literal, f->fr_fix);
+	out += f->fr_fix;
+      }
+}
+
 void
 amiga_mot_finish (void)
 {
+  if (amiga_qtop)
+    as_bad (_("QREPT without ENDQR"));
   /* An EQU naming an otherwise undefined register-like symbol refers
      to an external, never to the internal register number.  */
   for (unsigned i = 0; i < ARRAY_SIZE (amiga_equ_regs); ++i)
@@ -5179,7 +5271,8 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
 	  continue;
 	}
       if (amiga_mot && nbytes == 1 && !rva
-	  && (*input_line_pointer == '\'' || *input_line_pointer == '"'))
+	  && (*input_line_pointer == '\'' || *input_line_pointer == '"'
+	      || *input_line_pointer == '`'))
 	{
 	  amiga_dc_bytes ();
 	  goto next_item;
@@ -7353,6 +7446,62 @@ search_and_open (const char *filename, char *path)
 /* .incbin -- include a file verbatim at the current location.  */
 
 #ifdef TE_AMIGA
+/* Amiga sources often carry ISO-8859-1 file names.  Prefer the exact
+   spelling and retry with UTF-8 only if the host could not find it.  */
+static FILE *
+amiga_open_file (char *name, char *path)
+{
+  FILE *f = search_and_open (name, path);
+  if (f || !amiga_mot)
+    return f;
+  const unsigned char *s = (const unsigned char *) name;
+  while (*s && *s < 128)
+    ++s;
+  if (!*s)
+    return NULL;
+  char *utf8 = xmalloc (2 * strlen (name) + 1);
+  char *out = utf8;
+  for (s = (const unsigned char *) name; *s; ++s)
+    {
+      if (*s < 128)
+	*out++ = *s;
+      else
+	{
+	  *out++ = 0xc0 | (*s >> 6);
+	  *out++ = 0x80 | (*s & 63);
+	}
+    }
+  *out = 0;
+  f = search_and_open (utf8, path);
+  free (utf8);
+  if (!f)
+    strcpy (path, name);
+  return f;
+}
+
+/* Expand only explicit assigns before allocating the search path.
+   Leave other filenames, including host drive letters, unchanged.  */
+static char *
+amiga_expand_volume (char *name, int *length)
+{
+  const char *colon = strchr (name, ':');
+  if (colon)
+    {
+      const char *dir = amiga_volume (name, colon - name);
+      if (dir)
+	{
+	  size_t n = strlen (dir) + 1 + strlen (colon + 1);
+	  if (n >= INT_MAX)
+	    as_fatal (_("Amiga filename too long"));
+	  *length = n;
+	  char *path = notes_alloc (n + 1);
+	  sprintf (path, "%s/%s", dir, colon + 1);
+	  return path;
+	}
+    }
+  return name;
+}
+
 /* Keep commas available for INCBIN's optional offset and length.  */
 static char *
 amiga_filename (int *length)
@@ -7361,7 +7510,8 @@ amiga_filename (int *length)
   char *start;
 
   SKIP_WHITESPACE ();
-  if (*input_line_pointer == '\'' || *input_line_pointer == '"')
+  if (*input_line_pointer == '\'' || *input_line_pointer == '"'
+      || *input_line_pointer == '`')
     quote = *input_line_pointer++;
   start = input_line_pointer;
   while (!is_end_of_stmt (*input_line_pointer)
@@ -7376,7 +7526,7 @@ amiga_filename (int *length)
     }
   if (quote)
     ++input_line_pointer;
-  return obstack_copy0 (&notes, start, *length);
+  return amiga_expand_volume (obstack_copy0 (&notes, start, *length), length);
 }
 
 void
@@ -7463,8 +7613,13 @@ s_incbin (int x ATTRIBUTE_UNUSED)
 
   demand_empty_rest_of_line ();
 
+#ifdef TE_AMIGA
+  path = XNEWVEC (char, 2 * (size_t) len + include_dir_maxlen + 2);
+  binfile = amiga_open_file (filename, path);
+#else
   path = XNEWVEC (char, len + include_dir_maxlen + 2);
   binfile = search_and_open (filename, path);
+#endif
 
   if (binfile == NULL)
     as_bad (_("file not found: %s"), filename);
@@ -7549,7 +7704,11 @@ s_include (int arg ATTRIBUTE_UNUSED)
 #ifdef TC_MRI_QUOTED_INCLUDES
       if (TC_MRI_QUOTED_INCLUDES
 	  && (*input_line_pointer == '\'' || *input_line_pointer == '"'
-	      || *input_line_pointer == '<'))
+	      || *input_line_pointer == '<'
+#ifdef TE_AMIGA
+	      || (amiga_mot && *input_line_pointer == '`')
+#endif
+	      ))
 	{
 	  int quote = *input_line_pointer++;
 	  char *start = input_line_pointer;
@@ -7599,8 +7758,15 @@ s_include (int arg ATTRIBUTE_UNUSED)
 
   demand_empty_rest_of_line ();
 
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    filename = amiga_expand_volume (filename, &i);
+  path = notes_alloc (2 * (size_t) i + include_dir_maxlen + 2);
+  try_file = amiga_open_file (filename, path);
+#else
   path = notes_alloc (i + include_dir_maxlen + 2);
   try_file = search_and_open (filename, path);
+#endif
   if (try_file)
     fclose (try_file);
 

@@ -183,6 +183,16 @@ limit
           "59885888 41e80014 30bc0000 4e75"]),
         (" opt o+\n move.l #usagelen,d3\nusage: ds.b 151\n even\nusagelen equ *-usage",
          ["--amiga-devpac"], ["764cd643"]),
+        ("v set 0\n qrept 2\nv set v+1\n dc.w v\n qrept 3\n nop\n endqr\n endqr\n"
+         " qrept 0\n ignored\n endqr\n dc.w v", [],
+         ["00014e71 4e714e71 00014e71 4e714e71", "00014e71"]),
+        (" bra.w .missing\nscope: bra.w .absent", [],
+         ["RELRELOC16", ".missing", "scope .absent"]),
+        ("demo1 macro\n nop\n.finish endm\n demo1\n auto j\\wb\\start\\end\\\n rts",
+         [], ["4e714e75"]),
+        (" printt\n printt 10\n printt `Hello world`\n dc.b `A  B;C`,0,0\n"
+         " movem.l d0-7/a0-6,-(a7)\n move #[32*4*64]+[32/16],$58(a6)",
+         [], ["41202042 3b430000 48e7fffe 3d7c2002", "00584e71"]),
         (" opt o+\n add.w #len*6,a4\n add.w #len,a5\nlen equ 8",
          ["--amiga-devpac"], ["49ec0030 504d4e71"]),
         (" opt o+\n addi.w #2,d2\n subi.w #3,d3\n addi.l #1,(a2)\n subi.b #8,(a1)",
@@ -621,6 +631,10 @@ field equ 16
         run(args.assembler, "--amiga-mot", "-l", "-m68020", *flags, "-o", obj, forward)
         dump = run(args.objdump, "-sr", obj)
         assert all(chunk in dump for chunk in chunks), (source, dump)
+    for bad in (" endqr", " qrept 2\n nop", " qrept 2\n dc.l ext\n endqr",
+                " qrept -2\n nop\n endqr", " qrept 3\n cnop 0,8\n endqr"):
+        forward.write_text(bad + "\n")
+        run(args.assembler, "--amiga-mot", "-o", obj, forward, expected=1)
     forward.write_text(" lea 0(pc),a6\n lea -4(pc),a6\n")
     run(args.assembler, "--amiga-mot", "-m68000", "-o", obj, forward)
     dump = run(args.objdump, "-sr", obj)
@@ -636,6 +650,21 @@ field equ 16
         forward.write_bytes(signature + bytes(size) + b"\n nop\n rts\n")
         run(args.assembler, "--amiga-mot", "-o", obj, forward)
         assert "4e714e75" in run(args.objdump, "-s", obj)
+    files = d / "demo files"
+    files.mkdir()
+    (files / "data.i").write_bytes(signature + bytes.fromhex("fff5772f") * 10 + b" dc.w $1234\n")
+    (files / "raw bytes").write_bytes(bytes.fromhex("abcd"))
+    forward.write_text(" include `Src:data.i`\n incbin `src:raw bytes`\n")
+    run(args.assembler, "--amiga-mot", "--amiga-assign=src=unused",
+        f"--amiga-assign=SRC={files}", "-o", obj, forward)
+    assert "1234abcd" in run(args.objdump, "-s", obj)
+    (files / "Bauk\u00e4sten").write_bytes(bytes.fromhex("aabbccdd"))
+    forward.write_bytes(b" incbin src:Bauk\xe4sten\n")
+    run(args.assembler, "--amiga-mot", f"--amiga-assign=src={files}", "-o", obj, forward)
+    assert "aabbccdd" in run(args.objdump, "-s", obj)
+    forward.write_text(" nop\n")
+    for bad in ("x", "=test", "src=", "src:=test"):
+        run(args.assembler, "--amiga-mot", "--amiga-assign=" + bad, "-o", obj, forward, expected=1)
     forward.write_bytes(signature + bytes(12))
     run(args.assembler, "--amiga-mot", "-o", obj, forward, expected=1)
     forward.write_text("""first:: equ 42

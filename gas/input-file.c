@@ -155,7 +155,8 @@ input_file_open (const char *filename,
 	  if (getc (f_in) == 0xfa && getc (f_in) == 0xf9 && getc (f_in) == 0xfa)
 	    {
 	      c = getc (f_in);
-	      if (c == 0)
+	      /* Saved positions can also be negative.  */
+	      if (c == 0 || c == 0xff)
 		{
 		  if (fread (buf, 1, 39, f_in) != 39)
 		    as_bad (_("truncated Amiga editor header"));

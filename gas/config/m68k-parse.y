@@ -801,6 +801,19 @@ m68k_reg_parse (char **ccp)
   return 0;
 }
 
+#ifdef TE_AMIGA
+/* D0-7/A0-6 inherits the register bank at each shortened endpoint.
+   Match whole components only, leaving unary minus to the expression parser.  */
+static bool
+amiga_range_end (const char *dash)
+{
+  return dash - strorig >= 2 && (dash == strorig + 2 || dash[-3] == '/')
+    && (TOLOWER (dash[-2]) == 'a' || TOLOWER (dash[-2]) == 'd')
+    && dash[-1] >= '0' && dash[-1] <= '7' && *dash == '-'
+    && dash[1] >= '0' && dash[1] <= '7' && (!dash[2] || dash[2] == '/');
+}
+#endif
+
 /* The lexer.  */
 
 static int
@@ -818,6 +831,14 @@ yylex (void)
   if (*str == '\0')
     return 0;
 
+#ifdef TE_AMIGA
+  if (amiga_mot && str > strorig && amiga_range_end (str - 1))
+    {
+      bool addr = TOLOWER (str[-3]) == 'a';
+      yylval.reg = (addr ? ADDR0 : DATA0) + (*str++ - '0');
+      return addr ? AR : DR;
+    }
+#endif
   /* Various special characters are just returned directly.  */
   switch (*str)
     {
@@ -835,12 +856,19 @@ yylex (void)
 	    break;
 	}
       /* Fall through.  */
+    case '[':
+#ifdef TE_AMIGA
+      /* Asm-One groups immediate arithmetic with square brackets.
+	 Keep the memory-indirect grammar for ([...],...).  */
+      if (amiga_mot && *strorig == '#')
+	break;
+#endif
+      /* Fall through.  */
     case '#':
     case '&':
     case ',':
     case ')':
     case '/':
-    case '[':
     case ']':
     case '<':
     case '>':
@@ -858,6 +886,10 @@ yylex (void)
          expression, unless it it trailed by a '&'(see mac load insn).  */
       if (str[1] == '\0' || (str[1] == '&' && str[2] == '\0'))
 	return *str++;
+#ifdef TE_AMIGA
+      if (amiga_mot && amiga_range_end (str))
+	return *str++;
+#endif
       s = str + 1;
       if (*s == '(')
 	++s;

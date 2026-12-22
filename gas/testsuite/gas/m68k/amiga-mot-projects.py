@@ -134,13 +134,62 @@ def stage_lessons(root, out):
     return stage
 
 
-def tom_text(path):
+def editor_text(path):
     data = path.read_bytes()
     if data.startswith(b"\xf9\xfa" * 2):
         return data[44:]
     if data.startswith(bytes(40)):
         return data[40:]
     return data
+
+
+def hagen_paths(root, out, reference):
+    # Early disk layouts use short names which differ from the archive.
+    # Keep each spelling local to this probe and never modify the checkout.
+    aliases = {
+        "logowaver": "Logo-Waver-Wobble", "logowobble2": "Logo-Wobble-2-AGA",
+        "logowobble": "Logo-Wobble", "zoomscroller": "Zoom-Scroller",
+        "intro1": "Intro1-Motion-Intro", "intro6": "Intro6-Motion-Jump-Scroller",
+        "spirale2": "Spirale-Twist", "copsin": "Copper-Sinus-Scroller",
+        "perraster": "Perspektivisches-Raster", "ballscroller": "Ball-Scroller",
+        "alieneditor": "Argon-ShootEmUp-Game/-AlienEditor",
+        "raw": "Argon-ShootEmUp-Game/raw", "old": "Argon-ShootEmUp-Game/old",
+    }
+    for alias, directory in aliases.items():
+        for path in (root / directory).iterdir():
+            if not path.is_file():
+                continue
+            for kind in (["gas", "reference"] if reference else ["gas"]):
+                dest = out / kind / alias / path.name
+                src = path
+                if kind == "reference" and path.suffix.lower() in (".s", ".asm", ".i"):
+                    src = out / "vasm-src" / path.relative_to(root)
+                    if not src.exists():
+                        continue
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, dest)
+
+
+def hagen_reference(data):
+    # Limit grouping substitutions to immediate arithmetic, never to
+    # 68020 memory indirect operands, strings or trailing comments.
+    def convert(match):
+        expr = match[2]
+        if expr.count(b"[") != expr.count(b"]"):
+            return match[0]
+        return match[1] + expr.replace(b"[", b"(").replace(b"]", b")")
+
+    data = re.sub(rb"""(?im)^([^;\r\n\x60'"]*?[ \t]#)(\[[\w.+*/\[\]()-]+)(?=,)""",
+                  convert, data)
+    data = re.sub(rb"(?im)^([\w.]*[ \t]+include[ \t]+)makros:", rb"\1Makros/", data)
+    # The demos repeat fixed instruction sequences without side effects.
+    data = re.sub(rb"(?im)^([ \t]+)qrept\b", rb"\1rept", data)
+    data = re.sub(rb"(?im)^([ \t]+)endqr\b", rb"\1endr", data)
+    # Preserve quotes in scroll text as their byte value.
+    data = re.sub(rb"(?im)^([^;\r\n]*?\bdc\.b[ \t]+)\x60([^\x60\r\n]+)\x60",
+                  lambda m: m[1] + b'"' + m[2].replace(b'"', b'",34,"') + b'"', data)
+    return re.sub(rb"(?im)^([^\r\n;]*?\b(?:include|incbin)[ \t]+)\x60([^\x60\r\n\x22]+)\x60",
+                  rb'\1"\2"', data)
 
 
 def cases(project, root, cpu):
@@ -174,7 +223,7 @@ def cases(project, root, cpu):
     if project in ("tom", "tom-flat"):
         for path in sorted(root.rglob("*")):
             if path.is_file() and path.suffix.lower() in (".s", ".asm"):
-                fixed = bool(re.search(rb"(?im)^\s*org\s", tom_text(path)))
+                fixed = bool(re.search(rb"(?im)^\s*org\s", editor_text(path)))
                 if fixed == (project == "tom-flat"):
                     yield path.relative_to(root).as_posix(), "68000", []
         return
@@ -428,7 +477,7 @@ def cases(project, root, cpu):
         elif path.suffix.lower() in (".s", ".asm"):
             if project == "rcman":
                 yield name, "68000", []
-            elif project == "sample":
+            elif project in ("sample", "hagen", "hagen-compat"):
                 yield name, cpu, []
             elif project == "adoom":
                 if path.stem in ("c2p_020", "c2p_040"):
@@ -565,6 +614,10 @@ def probe(args, root, case):
         cwd = source.parent
         includes = [cwd, root / name.split("/")[0] / "Source", root / "A500/include",
                     root / "A500", args.ndk]
+    if args.project in ("hagen", "hagen-compat"):
+        cwd = source.parent
+        includes = [root, root / "Makros", root / "Argon-ShootEmUp-Game/old",
+                    root / "Tunes", args.ndk]
     if args.project == "rcman":
         cwd = source.parent
         shared = root / "Random_Unfixed"
@@ -624,6 +677,8 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project in ("hagen", "hagen-compat"):
+                cmd.append("--amiga-assign=makros=" + str(root / "Makros"))
             if args.project == "vamigats":
                 cmd.append("--amiga-opt-speed" if trace else "--amiga-no-opt")
                 if spaces:
@@ -820,7 +875,7 @@ def probe(args, root, case):
                 cmd.append("-opt-allbra")
             elif args.project in ("t7d-examples", "t7d-demos"):
                 cmd.append("-opt-speed")
-            elif args.project not in ("sample", "t7d", "mediapoint", "rcman", "tom", "ab3di",
+            elif args.project not in ("sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
                                      "lessons", "lessons-compat"):
                 cmd.append("-phxass")
             if args.project in ("adoom", "doomattack"):
@@ -869,8 +924,8 @@ def probe(args, root, case):
                     if original.count(b"<>") - data.count(b"<>") != count:
                         raise ValueError(f"{path} assertion count changed")
                     path.write_bytes(data)
-            if args.project == "tom":
-                if source.name in ("LightPaint.S", "LightPaint2.S"):
+            if args.project in ("tom", "hagen", "hagen-compat"):
+                if args.project == "tom" and source.name in ("LightPaint.S", "LightPaint2.S"):
                     cmd.append("-nocase" if kind == "reference" else args.out / "nocase.s")
                 if kind == "reference":
                     tree = args.out / "vasm-src"
@@ -878,7 +933,14 @@ def probe(args, root, case):
                     if not source.exists():
                         result[kind] = dict(status="binary", ok=False)
                         continue
-                    includes = [source.parent, tree, cwd, root, args.ndk]
+                    if args.project in ("hagen", "hagen-compat"):
+                        includes = [source.parent, tree, tree / "Makros",
+                                    tree / "Argon-ShootEmUp-Game/old", cwd, *includes]
+                    else:
+                        includes = [source.parent, tree, cwd, root, args.ndk]
+            if args.project in ("hagen", "hagen-compat"):
+                includes = [args.out / kind, *includes, root / "Argon-ShootEmUp-Game",
+                            root / "Beast-Scroller/med-res"]
             cmd.extend("-I" + p.as_posix() for p in includes)
             if kind == "reference" and args.project == "hippo-compat":
                 # vasm 2.0f rejects <>. Change only these five assertions in
@@ -1028,7 +1090,7 @@ def stage_haujobb(args, root):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
-              "sample": ".", "storm": ".", "fa18": "original", "fa18-flat": "original",
+              "sample": ".", "hagen": "Sources", "hagen-compat": "Sources", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
               "vernon": ".", "vernon-flat": ".",
@@ -1095,19 +1157,24 @@ def main():
         (args.out / "nocase.s").write_text(" opt c-\n")
         if args.project == "lessons-compat":
             root = stage_lessons(root, args.out)
-    if args.project in ("tom", "tom-flat"):
-        (args.out / "nocase.s").write_text(" opt c-\n")
+    if args.project in ("tom", "tom-flat", "hagen", "hagen-compat"):
+        if args.project.startswith("tom"):
+            (args.out / "nocase.s").write_text(" opt c-\n")
         if args.reference:
             if args.out.is_relative_to(root):
                 p.error("stage outside the source tree")
             for path in root.rglob("*"):
                 if path.is_file() and path.suffix.lower() in (".s", ".asm", ".i"):
-                    data = tom_text(path)
+                    data = editor_text(path)
                     if b"\0" in data:
                         continue
                     dest = args.out / "vasm-src" / path.relative_to(root)
                     dest.parent.mkdir(parents=True, exist_ok=True)
+                    if args.project == "hagen-compat":
+                        data = hagen_reference(data)
                     dest.write_bytes(data)
+    if args.project in ("hagen", "hagen-compat"):
+        hagen_paths(root, args.out, args.reference)
     if args.project in ("tom-flat", "vernon-flat"):
         if not args.objcopy or not args.objdump:
             p.error("fixed images require --objcopy and --objdump")

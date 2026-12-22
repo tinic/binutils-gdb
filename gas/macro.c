@@ -153,6 +153,19 @@ buffer_and_nest (const char *from, const char *to, sb *ptr,
 		 colon after a label.  If we do have a colon on the
 		 first label then handle more than one label on the
 		 line, assuming that each label has a colon.  */
+#ifdef TE_AMIGA
+	      /* Asm-One permits a column-one label on ENDM.  vasm
+		 discards it with the directive, so flag the lost label.  */
+	      if (amiga_mot && !had_colon && line_start < ptr->len
+		  && is_name_beginner (ptr->ptr[line_start])
+		  && i + to_len <= ptr->len
+		  && !strncasecmp (ptr->ptr + i, to, to_len)
+		  && (i + to_len == ptr->len || is_whitespace (ptr->ptr[i + to_len])))
+		{
+		  as_warn (_("ignoring label on %s"), to);
+		  break;
+		}
+#endif
 	      if (LABELS_WITHOUT_COLONS && !had_colon)
 		break;
 	      i = line_start;

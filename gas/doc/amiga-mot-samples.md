@@ -400,6 +400,44 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Hagen demo archive
+
+Use [Amiga-Demo-SourceCodes](https://github.com/hagen-gloetter/Amiga-Demo-SourceCodes/tree/35e0c357bbb3572d4fa362f04e582c75eea59c0d)
+with a separate output directory for each run.
+
+```sh
+python "$probe" hagen "$AS" "$HAGEN" "$OUT/hagen" --ndk "$NDK" --reference "$VASM" --opt-speed
+for cpu in 68000 68020
+do
+    python "$probe" hagen-compat "$AS" "$HAGEN" "$OUT/hagen-$cpu" \
+        --ndk "$NDK" --reference "$VASM" --opt-speed --sample-cpu "$cpu"
+done
+```
+
+GAS reads the originals, including editor headers. Both profiles stage
+short directory names such as logowaver for Logo-Waver-Wobble and use
+the bundled Makros and Tunes directories. GAS receives an explicit
+makros: assign. Run on a case-insensitive filesystem. The reference
+tree strips editor position records and excludes binary source entries.
+
+The hagen-compat profile also adapts only the private reference tree.
+It replaces immediate grouping brackets with parentheses, changes
+backtick strings to quoted strings, expands makros: to Makros/ and
+uses REPT/ENDR for the demos' fixed QREPT blocks. This comparison
+cannot establish general equivalence of the two repeat directives.
+The GAS smoke test separately checks evaluation of SET inside QREPT.
+
+On 68000 with the unadapted reference syntax, both tools assembled 66
+of 457 inputs. All 66 match on all six checks. GAS alone assembled 115
+more. Neither assembler accepted the remaining 276 inputs.
+
+Of the same 457 input paths, the reference-adjusted tests matched all six
+object checks for 170 pairs on 68000 and 184 pairs on 68020. GAS alone
+accepted another 11 and 25 files respectively. Both assemblers rejected
+276 and 248 inputs. Some inputs are include files, some lack data or
+build-time constants and some contain unresolved local symbols. Object
+agreement does not imply that the corresponding demo links or runs.
+
 ### A500 and A1200 sources
 
 Use [Amiga68000source](https://github.com/djvernon/Amiga68000source/tree/5dd728c85d3691f6e7809b189707ba3f2e1bc835)

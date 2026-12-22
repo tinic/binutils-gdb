@@ -7,6 +7,35 @@ NDK headers and macro packages, without rewriting files. The first
 switch is `--amiga-mot`. It currently enables MRI plus a small, explicitly
 selected set of extensions. It is not a finished assembler dialect.
 
+## Asm-One sources
+
+For names such as `Makros:-Base_Makros.s`, pass
+`--amiga-mot --amiga-assign=Makros=/path/to/Makros`. Assign names
+ignore case and the last mapping wins. INCLUDE, INCBIN and INCDIR use
+these mappings. Unmapped paths still follow the normal search order.
+For INCLUDE and INCBIN the original filename takes precedence. If it
+cannot be opened, the assembler retries non-ASCII names by converting
+Latin-1 to UTF-8. The assembler does not run editor commands such as
+AUTO J/WB.
+
+Unresolved local references in Hunk objects use the enclosing global
+label, a space and the local spelling. For example, a reference to
+`.loop` under `start` becomes `start .loop`. Matching this spelling does
+not resolve a missing definition.
+
+Backticks can delimit byte strings, messages and file names. In MOVEM,
+`d0-7/a0-6` means `d0-d7/a0-a6`. Immediate expressions accept square
+brackets for grouping. Memory-indirect addressing retains its usual
+68020 syntax.
+
+QREPT and ENDQR copy the bytes of a fixed block, including nested
+blocks. A zero count skips the body. A positive count evaluates the
+body once, including any SET directives. This implementation rejects
+relocations, variable layouts and alignment fragments, including those
+inserted by automatic alignment. A colonless label on ENDM is ignored
+with a warning. Use a separate line to preserve the definition.
+See the [demo archive probes](amiga-mot-samples.md#hagen-demo-archive).
+
 ## Devpac options
 
 Use `--amiga-mot --amiga-devpac` for automatic word alignment,

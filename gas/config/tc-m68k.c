@@ -65,6 +65,25 @@ static bool amiga_phx_default, amiga_phx_nrqbpsmd;
 bool amiga_esc, amiga_auto_align, amiga_org;
 bool amiga_org_stream;
 static bool amiga_small_code;
+
+struct amiga_assign
+{
+  const char *name;
+  size_t length;
+  struct amiga_assign *next;
+};
+
+static struct amiga_assign *amiga_assigns;
+
+/* Assigns are case-insensitive.  The most recent mapping wins.  */
+const char *
+amiga_volume (const char *name, size_t length)
+{
+  for (struct amiga_assign *a = amiga_assigns; a; a = a->next)
+    if (a->length == length && !strncasecmp (name, a->name, length))
+      return a->name + length + 1;
+  return NULL;
+}
 bool amiga_opt_speed, amiga_case_macros;
 static bool amiga_index_explicit;
 static bool amiga_tune_060;
@@ -197,6 +216,40 @@ amiga_unused_section (asection *candidate)
   return true;
 }
 
+/* Preserve length-prefixed scope keys during lookup.  An unresolved
+   local reference leaves the object as a Hunk EXT name, where vasm
+   separates a nonempty scope and its local label with a space.  */
+static void
+amiga_external_locals (void)
+{
+  for (symbolS *sym = symbol_rootP; sym; sym = symbol_next (sym))
+    {
+      if (S_IS_DEFINED (sym))
+	continue;
+      const char *name = S_GET_NAME (sym);
+      if (!name || !startswith (name, ".L") || !ISDIGIT (name[2]))
+	continue;
+      char *end;
+      unsigned long n = strtoul (name + 2, &end, 10);
+      if (*end != '.' || n >= strlen (end + 1))
+	continue;
+      const char *scope = end + 1;
+      const char *local = scope + n;
+      if (*local != '.' && local[strlen (local) - 1] != '$')
+	continue;
+      if (n)
+	{
+	  char *external = notes_alloc (strlen (scope) + 2);
+	  memcpy (external, scope, n);
+	  external[n] = ' ';
+	  strcpy (external + n + 1, local);
+	  symbol_get_bfdsym (sym)->name = external;
+	}
+      else
+	symbol_get_bfdsym (sym)->name = local;
+    }
+}
+
 /* The Hunk writer places absolute symbols in section zero.  Skip empty
    sections before the first real Hunk, retaining referenced
    sections and keeping an anchor for a file with no allocated data.  */
@@ -208,6 +261,7 @@ amiga_mot_finish_sections (void)
 
   if (!amiga_mot)
     return;
+  amiga_external_locals ();
   for (s = stdoutput->sections; s; s = s->next)
     amiga_order_relocs (s);
   while (amiga_counts)
@@ -6455,6 +6509,8 @@ md_begin (void)
   if ((amiga_small_code || amiga_opt_speed || amiga_opt_clr
        || amiga_opt_movem || amiga_opt_st) && !amiga_mot)
     as_fatal (_("Amiga optimization options require --amiga-mot"));
+  if (amiga_assigns && !amiga_mot)
+    as_fatal (_("--amiga-assign requires --amiga-mot"));
   if (amiga_org && !amiga_mot)
     as_fatal (_("--amiga-org requires --amiga-mot"));
   if (amiga_org_stream && (!amiga_no_opt || amiga_org))
@@ -8652,6 +8708,46 @@ amiga_nop (int unused ATTRIBUTE_UNUSED)
   ignore_rest_of_line ();
 }
 
+/* Asm-One also accepts a backtick-delimited message.  */
+static void
+amiga_printt (int unused ATTRIBUTE_UNUSED)
+{
+  SKIP_WHITESPACE ();
+  if (is_it_end_of_statement ())
+    {
+      puts ("");
+      demand_empty_rest_of_line ();
+      return;
+    }
+  if (ISDIGIT (*input_line_pointer))
+    {
+      offsetT ch = get_absolute_expression ();
+      if (ch < 0 || ch > 255)
+	as_bad (_("PRINTT character out of range"));
+      else
+	putchar (ch);
+      demand_empty_rest_of_line ();
+      return;
+    }
+  if (*input_line_pointer != '`')
+    {
+      s_print (0);
+      return;
+    }
+  char *start = ++input_line_pointer;
+  while (*input_line_pointer != '`' && *input_line_pointer
+	 && *input_line_pointer != '\n')
+    ++input_line_pointer;
+  if (*input_line_pointer != '`')
+    as_bad (_("unterminated PRINTT message"));
+  else
+    {
+      *input_line_pointer++ = 0;
+      puts (start);
+    }
+  ignore_rest_of_line ();
+}
+
 /* Editor metadata carries no bytes in standalone assembler output.  */
 static void
 amiga_editor_address (int jump)
@@ -8665,7 +8761,9 @@ amiga_editor_address (int jump)
 static void
 amiga_auto (int unused ATTRIBUTE_UNUSED)
 {
-  if (!strncasecmp (input_line_pointer, "wb", 2) && input_line_pointer[2] == '\\')
+  if (!strncasecmp (input_line_pointer, "j\\wb\\", 5))
+    as_warn (_("ignoring Asm-One AUTO J/WB request"));
+  else if (!strncasecmp (input_line_pointer, "wb", 2) && input_line_pointer[2] == '\\')
     as_warn (_("ignoring Asm-One AUTO WB request"));
   else
     as_bad (_("unsupported Asm-One AUTO command"));
@@ -9114,7 +9212,9 @@ amiga_m68k_pop_insert (void)
       {"fo.l", amiga_fo, 4},
       {"basereg", amiga_basereg, 1},
       {"endb", amiga_basereg, 0},
-      {"printt", s_print, 0},
+      {"printt", amiga_printt, 0},
+      {"qrept", amiga_qrept, 0},
+      {"endqr", amiga_qrept, 1},
       {"auto", amiga_auto, 0},
       {"load", amiga_editor_address, 0},
       {"jumpptr", amiga_editor_address, 1},
@@ -11098,6 +11198,8 @@ const struct option md_longopts[] = {
   {"amiga-opt-speed", no_argument, NULL, OPTION_AMIGA_OPT_SPEED},
 #define OPTION_AMIGA_VASM_19 (OPTION_MD_BASE + 27)
   {"amiga-vasm-19", no_argument, NULL, OPTION_AMIGA_VASM_19},
+#define OPTION_AMIGA_ASSIGN (OPTION_MD_BASE + 30)
+  {"amiga-assign", required_argument, NULL, OPTION_AMIGA_ASSIGN},
 #define OPTION_AMIGA_DEVPAC (OPTION_MD_BASE + 29)
   {"amiga-devpac", no_argument, NULL, OPTION_AMIGA_DEVPAC},
 #define OPTION_AMIGA_ORG (OPTION_MD_BASE + 26)
@@ -11125,6 +11227,18 @@ md_parse_option (int c, const char *arg)
       amiga_mot = flag_mri = flag_m68k_mri = 1;
       m68k_comment_chars = "";
       break;
+    case OPTION_AMIGA_ASSIGN:
+      {
+	size_t n = strcspn (arg, "=:/\\");
+	if (n == 0 || arg[n] != '=' || !arg[n + 1])
+	  as_fatal (_("expected --amiga-assign=NAME=DIRECTORY"));
+	struct amiga_assign *a = XNEW (struct amiga_assign);
+	a->name = arg;
+	a->length = n;
+	a->next = amiga_assigns;
+	amiga_assigns = a;
+	break;
+      }
     case OPTION_AMIGA_SDREG:
       if (!arg || arg[0] < '0' || arg[0] > '7' || arg[1])
 	as_fatal (_("expected address register number 0 to 7"));
@@ -11385,6 +11499,7 @@ md_show_usage (FILE *stream)
 
 #ifdef TE_AMIGA
   fprintf (stream, _("--amiga-mot\t\texperimental Amiga Motorola syntax (implies --mri)\n"));
+  fprintf (stream, _("--amiga-assign=NAME=DIR\tmap an Amiga volume for INCLUDE and INCBIN\n"));
   fprintf (stream, _("--amiga-sdreg=N\t\tset initial small data register A0 to A7\n"));
   fprintf (stream, _("--amiga-vasm-16\tuse vasm 1.6 padding and instruction selection\n"));
   fprintf (stream, _("--amiga-case-macros\tmatch macro names case-sensitively\n"));

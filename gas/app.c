@@ -246,7 +246,10 @@ do_scrub_begin (int m68k_mri ATTRIBUTE_UNUSED)
     {
 #ifdef TE_AMIGA
       if (amiga_mot)
-	lex['"'] = LEX_IS_STRINGQUOTE;
+	{
+	  lex['"'] = LEX_IS_STRINGQUOTE;
+	  lex['`'] = LEX_IS_STRINGQUOTE;
+	}
 #endif
       lex['\''] = LEX_IS_STRINGQUOTE;
       lex[';'] = LEX_IS_COMMENT_START;
