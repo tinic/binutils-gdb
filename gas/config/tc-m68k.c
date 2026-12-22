@@ -8939,6 +8939,25 @@ amiga_printt (int unused ATTRIBUTE_UNUSED)
   ignore_rest_of_line ();
 }
 
+/* The MRI loop resumes at input_line_pointer without treating the
+   remaining opcode as a new line or a label.  Leave it to that loop
+   so instructions, pseudo-ops and macro invocations work normally.  */
+static void
+amiga_iif (int unused ATTRIBUTE_UNUSED)
+{
+  expressionS condition;
+  expression_and_evaluate (&condition);
+  if (condition.X_op != O_constant)
+    as_bad (_("IIF requires an absolute condition"));
+  else if (!is_end_of_stmt (*input_line_pointer)
+	   && !is_whitespace (*input_line_pointer)
+	   && !is_whitespace (input_line_pointer[-1]))
+    as_bad (_("expected whitespace after IIF condition"));
+  else if (condition.X_add_number)
+    return;
+  ignore_rest_of_line ();
+}
+
 /* Editor metadata carries no bytes in standalone assembler output.  */
 static void
 amiga_editor_address (int jump)
@@ -9354,6 +9373,7 @@ amiga_m68k_pop_insert (void)
       {"printv", amiga_printv, 0},
       {"public", s_globl, 0},
       {"ifd", s_ifdef, 0},
+      {"iif", amiga_iif, 0},
       {"if1", s_if, -1},
       {"if2", s_if, -2},
       {"ifnd", s_ifdef, 1},

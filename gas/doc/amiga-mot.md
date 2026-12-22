@@ -26,12 +26,19 @@ references, absolute numbers and resolved label differences remain legal.
 OPT P- permits relocations again. The option applies at the source line
 that creates the reference, including when relaxation delays encoding.
 
+In Amiga Motorola mode, `iif 1>0 moveq #3,d2` assembles the instruction
+on the same line when the absolute condition is nonzero. Separate the
+condition and statement with whitespace. No ENDC is required.
+
 ## Asm-One sources
 
 For names such as `Makros:-Base_Makros.s`, pass
 `--amiga-mot --amiga-assign=Makros=/path/to/Makros`. Assign names
 ignore case and the last mapping wins. INCLUDE, INCBIN and INCDIR use
-these mappings. Unmapped paths still follow the normal search order.
+these mappings. For a current-volume path such as `:ships.s`, GAS
+searches for `ships.s` in the working directory and include directories.
+Use `-I` to supply files from other disks. Other unmapped paths still
+follow the normal search order.
 For INCLUDE and INCBIN the original filename takes precedence. If it
 cannot be opened, the assembler retries non-ASCII names by converting
 Latin-1 to UTF-8. The assembler does not run editor commands such as

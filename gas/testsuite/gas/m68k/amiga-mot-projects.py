@@ -277,6 +277,22 @@ def leonardo_reference(data):
 
 
 def cases(project, root, cpu):
+    if project == "ptplayer":
+        # SDATA uses IFD, so its off state must be undefined.
+        switches = ["SDATA=1", "MINIMAL=1", "ENABLE_SAWRECT=0",
+                    "NULL_IS_CLEARED=1", "VBLANK_MUSIC=1"]
+        for mask in range(1 << len(switches)):
+            yield "ptplayer.asm", "68000", [s for i, s in enumerate(switches) if mask & (1 << i)]
+        return
+    if project == "monochrome":
+        yield "monochrome.s", "68000", []
+        return
+    if project == "menace":
+        for path in sorted(root.rglob("*")):
+            if path.is_file() and path.suffix.lower() in (".s", ".asm"):
+                cpu = "68020" if path.parent.name == "Source" else "68000"
+                yield path.relative_to(root).as_posix(), cpu, []
+        return
     if project in ("playground-compat", "playground-flat"):
         for path in sorted((root / "projects").rglob("*")):
             if path.is_file() and path.suffix.lower() in (".s", ".asm"):
@@ -728,6 +744,13 @@ def probe(args, root, case):
         cwd, includes = source.parent, [source.parent]
     if args.project == "boing":
         includes = [args.ndk]
+    if args.project == "menace":
+        headers = ([args.ndk] if name.startswith("Source/")
+                   else [*args.extra_include, args.ndk])
+        cwd, includes = source.parent, [source.parent, *headers]
+        if name.startswith("AmigaFormat/"):
+            includes.extend(root / "AmigaFormat/ArticleFiles" / part
+                            for part in ("Part2", "Part5", "Part7"))
     if args.project in ("utils", "utils-compat"):
         cwd = source.parent
         includes = [*args.extra_include, args.ndk, root / "BlizKick/BlizKick/Modules",
@@ -876,7 +899,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-phx-branches")
             if args.project in ("alpine", "blockyskies"):
                 cmd.append("--amiga-esc")
-            if args.project == "vernon":
+            if args.project in ("vernon", "menace"):
                 cmd.append("--amiga-devpac")
                 if source.name.lower() in ("ccgame_start.s", "datastorm400.s"):
                     cmd.append("--amiga-org-stream")
@@ -994,8 +1017,10 @@ def probe(args, root, case):
                 cmd.extend(["-esc", "-allmp"])
             elif args.project == "alpine":
                 cmd.append("-esc")
-            elif args.project == "vernon":
+            elif args.project in ("vernon", "menace"):
                 cmd.append("-devpac")
+            elif args.project == "monochrome":
+                cmd.append("-nosym")
             elif args.project == "boing":
                 cmd.append("-linedebug")
             elif args.project == "knightmare":
@@ -1020,7 +1045,7 @@ def probe(args, root, case):
                 cmd.append("-opt-allbra")
             elif args.project in ("t7d-examples", "t7d-demos"):
                 cmd.append("-opt-speed")
-            elif args.project not in ("leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
+            elif args.project not in ("ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
                                       "playground-compat", "utils", "utils-compat", "sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
                                      "lessons", "lessons-compat"):
                 cmd.append("-phxass")
@@ -1111,6 +1136,15 @@ def probe(args, root, case):
             if kind == "reference" and args.project == "utils-compat" and name.startswith("fblit_source/"):
                 source = args.out / "vasm-src" / name
                 cwd = source.parent
+            if (kind == "reference" and args.project == "menace"
+                    and name == "AmigaFormat/ArticleFiles/Part7/MENACE.S"):
+                # Hosted vasm has no current Amiga volume.
+                data, count = re.subn(rb'(?im)(\b(?:incbin|include)[ \t]+):',
+                                      rb'\1', source.read_bytes())
+                if count != 9:
+                    raise ValueError("unexpected Menace volume paths")
+                source = folder / "volume.s"
+                source.write_bytes(data)
             if kind == "reference" and args.project == "hippo-compat":
                 # vasm 2.0f rejects <>. Change only these five assertions in
                 # a private reference copy, never in the input seen by GAS.
@@ -1142,11 +1176,14 @@ def probe(args, root, case):
             if images[0] != images[1]:
                 raise ValueError(f"{key} GNU ld load images differ")
             print(key, "GNU ld load images matched")
-        elif kind == "reference" and args.project_ld and name != "resid-68k.s":
+        elif (kind == "reference" and args.project_ld and name != "resid-68k.s"
+              and (args.project != "menace" or name == "Source/MENACE.S")):
             exe = folder / "reference.exe"
             cmd[cmd.index("-Fhunk")] = "-Fhunkexe"
             if args.project == "boing":
                 cmd[cmd.index("-linedebug")] = "-nosym"
+            elif args.project == "menace":
+                cmd.insert(1, "-nosym")
             cmd[cmd.index(obj)] = exe
             with (folder / "executable.log").open("wb") as log:
                 subprocess.run(cmd, cwd=cwd, timeout=15, check=True,
@@ -1155,7 +1192,7 @@ def probe(args, root, case):
                 subprocess.run([args.project_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
                                timeout=15, check=True, stdout=log, stderr=subprocess.STDOUT)
             if target.read_bytes() != exe.read_bytes():
-                if (args.project not in ("darko", "darko-kick1")
+                if (args.project not in ("monochrome", "menace", "darko", "darko-kick1")
                         and name not in ("src/dd.s", "AMBERMOON.S", "Protracker.asm", "src/boing.s")):
                     raise ValueError(f"{key} stripped executable differs")
                 compare = Path(__file__).with_name("amiga-mot-compare.py")
@@ -1300,6 +1337,7 @@ def main():
               "playground-flat": ".", "playground-compat": ".",
               "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
+              "ptplayer": ".", "menace": ".", "monochrome": ".",
               "knightmare": ".", "boing": ".", "darko": ".", "darko-kick1": ".",
               "pt4-compat": ".",
               "lessons": "DISKS", "lessons-compat": "DISKS",
@@ -1339,7 +1377,7 @@ def main():
         p.error(f"{args.project} requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
-    if args.project not in ("jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -1350,10 +1388,10 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+        if (args.project not in ("monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
                 or not args.reference or args.volamos):
-            p.error("--project-ld requires resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+            p.error("--project-ld requires monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()

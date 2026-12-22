@@ -1328,7 +1328,13 @@ read_a_source_file (const char *name)
 	      rest = input_line_pointer + (nul_char == '"' ? 2 : 1);
 #ifdef TE_AMIGA
 	      /* The scrubber has folded label-to-colon spacing to one byte.  */
-	      if (amiga_mot && is_whitespace (next_char) && *rest == ':')
+	      if (amiga_mot && is_whitespace (next_char) && *rest == ':'
+		  /* A bare current-volume path starts with a colon too.  */
+		  && !(rest[1] && !is_whitespace (rest[1])
+		       && !is_end_of_stmt (rest[1])
+		       && (!strcasecmp (s, "include") || !strcasecmp (s, "incbin")
+			   || !strcasecmp (s, "inciff") || !strcasecmp (s, "inciffp")
+			   || !strcasecmp (s, "incdir"))))
 		next_char = ':';
 #endif
 
@@ -7515,12 +7521,18 @@ amiga_open_file (char *name, char *path)
   return f;
 }
 
-/* Expand only explicit assigns before allocating the search path.
+/* Expand assigns before allocating the search path.
    Leave other filenames, including host drive letters, unchanged.  */
 static char *
 amiga_expand_volume (char *name, int *length)
 {
   const char *colon = strchr (name, ':');
+  /* Use the include search path for the current Amiga volume.  */
+  if (colon == name && name[1])
+    {
+      --*length;
+      return name + 1;
+    }
   if (colon)
     {
       const char *dir = amiga_volume (name, colon - name);

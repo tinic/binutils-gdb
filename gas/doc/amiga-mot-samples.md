@@ -400,6 +400,34 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Menace, Monochrome and ptplayer
+
+Run `amiga-mot-projects.py PROFILE AS CHECKOUT OUT --reference VASM`
+with a separate output directory per profile. Compare the objects with
+`amiga-mot-compare.py`. The following 50 pairs matched section layout,
+bytes, exported names and values, relocation offsets and targets with
+vasm 2.0f.
+
+* `menace` uses davepoo/Menace-Amiga-Format at
+  `2c799b69ca83ab5f27a6d6c7c26f49e9a8f94d97`. Add
+  `--ndk NDK3.2/Include_I --extra-include DevPac/Include --project-ld LD`.
+  The 68020 Source build exercises IIF in the DMA macro and matches
+  the vasm executable's loaded image. The other 16 inputs use 68000
+  and search the magazine installments for shared assets. Only the
+  reference copy of Part 7 strips nine current-volume colons. The
+  historical Part 7 executable differs from a GNU link with
+  `--defsym=_SysBase=4` by 60 loaded bytes in size. The first differing
+  opcode at offset 78 is ADDI.L in the archive and ADD.L in the rebuild.
+* `monochrome` uses roger-wetzel/Monochrome at
+  `d0810cd5ed612ab4a3ee054735a4a6ce385ae7c0`. Add `--project-ld LD`
+  to compare the 68000 load images. They match despite an eight-byte
+  file size difference.
+* `ptplayer` uses AmigaPorts/ptplayer at
+  `69c23e3694bc5e622830bb568bf06b9494a5183d`. The 32 combinations
+  toggle SDATA, MINIMAL, ENABLE_SAWRECT, NULL_IS_CLEARED and VBLANK_MUSIC.
+  Leave SDATA undefined for the default build. Defining it alone adds
+  194 relocations and reduces section contents from 13292 to 12780 bytes.
+
 ### Leonardo, Jetpac, Scoopex and Amiga Playground
 
 The following probes use a case-insensitive filesystem. All four use
