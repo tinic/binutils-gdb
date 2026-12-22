@@ -7618,7 +7618,28 @@ amiga_incdir (int unused ATTRIBUTE_UNUSED)
   char *path = amiga_filename (&len);
 
   if (path)
-    add_include_dir (path);
+    {
+      add_include_dir (path);
+      /* Nested projects use INCDIR "../include" relative to the file
+	 containing the directive.  Keep command-line paths and the
+	 working-directory interpretation ahead of this fallback.  */
+      const char *file = as_where_physical (NULL);
+      if (file && !IS_ABSOLUTE_PATH (path) && !strchr (path, ':'))
+	{
+	  /* Cross-host builds can receive DOS spellings even when
+	     libiberty defaults to Unix path separators.  */
+	  const char *base = (ISALPHA (file[0]) && file[1] == ':'
+			      ? dos_lbasename (file) : lbasename (file));
+	  size_t prefix = base - file;
+	  if (prefix)
+	    {
+	      char *dir = notes_alloc (prefix + strlen (path) + 1);
+	      memcpy (dir, file, prefix);
+	      strcpy (dir + prefix, path);
+	      add_include_dir (dir);
+	    }
+	}
+    }
   ignore_rest_of_line ();
 }
 #endif

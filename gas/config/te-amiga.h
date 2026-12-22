@@ -31,6 +31,7 @@ struct amiga_frag_data
 	bool baserel;
 	bool source;
 	bool keep_zero;
+	bool lea_quick;
 	bool no_swap;
 	bool no_lea;
       } displacement;

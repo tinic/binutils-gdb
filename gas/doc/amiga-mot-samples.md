@@ -400,6 +400,32 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Circumvent, Moon70 and nested include directories
+
+Run `amiga-mot-projects.py PROFILE AS CHECKOUT OUT --reference VASM
+--ndk NDK` on a case-insensitive filesystem with vasm 2.0f. Count each
+source separately, including files intended for inclusion in another unit.
+
+* `circumvent`, djh0ffman/TTE_Circumvent at
+  `b0998c674d1b785d6333160c29f7d1f5400c186a`. Of 92 inputs, 52 assemble
+  with both tools and match in section contents. Three assemble only
+  with GAS. Revbounce/main.s needs the 68000 expansion of a large LEA.
+  In Revbounce/rgb_interpol.s, vasm places three RELOC8 entries on
+  the index register byte. GAS uses the displacement bytes at 0x43,
+  0x57 and 0x67. Linking the GAS object with rgb_interpoltable equ 6
+  preserves the D4 index and gives 7 and 6 at the first two sites.
+* `moon70`, Moon70/Amiga-sources at
+  `9b0b6dc51c73229c3282c65c1d6e05651f3d5c90`. All 15 jointly accepted
+  files of 169 match across all checks. Use speed optimization and
+  align instructions in MoonLib1.0.S. Eight NUL-separated inputs
+  produce empty vasm output and are rejected by GAS.
+* `sample`, marcossilvano/amiga_dev at
+  `e379e8d4fee98da869b7e730d57d9d7add9cab68`. Both tools accept 107
+  of 214 inputs, including Bigscroll with relative INCDIR. All match.
+* `sample`, pchalamet/Dreamdealers at
+  `df9dbf0e96deb4c5fa74e336a01502d73202928f`. Both accept 43 of 165
+  inputs and all 43 match.
+
 ### Nova68 ROM
 
 Run `amiga-mot-projects.py nova68 AS CHECKOUT OUT --reference VASM

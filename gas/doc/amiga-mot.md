@@ -38,7 +38,9 @@ ignore case and the last mapping wins. INCLUDE, INCBIN and INCDIR use
 these mappings. For a current-volume path such as `:ships.s`, GAS
 searches for `ships.s` in the working directory and include directories.
 Use `-I` to supply files from other disks. Other unmapped paths still
-follow the normal search order.
+follow the normal search order. A relative INCDIR also adds a fallback
+relative to the file containing the directive. Earlier -I entries and the
+working-directory interpretation of that INCDIR take precedence.
 For INCLUDE and INCBIN the original filename takes precedence. If it
 cannot be opened, the assembler retries non-ASCII names by converting
 Latin-1 to UTF-8. At the beginning of a seekable source or INCLUDE

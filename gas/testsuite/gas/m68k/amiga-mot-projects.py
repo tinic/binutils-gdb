@@ -647,7 +647,7 @@ def cases(project, root, cpu):
         elif path.suffix.lower() in (".s", ".asm"):
             if project == "rcman":
                 yield name, "68000", []
-            elif project in ("chalamet", "sample", "hagen", "hagen-compat"):
+            elif project in ("circumvent", "moon70", "chalamet", "sample", "hagen", "hagen-compat"):
                 yield name, cpu, []
             elif project == "adoom":
                 if path.stem in ("c2p_020", "c2p_040"):
@@ -879,7 +879,9 @@ def probe(args, root, case):
                 cmd.extend(f"--amiga-assign={v}={args.out / kind}" for v in HAGEN_VOLUMES)
             if args.project == "chalamet" and name.endswith("/Rubber_Vektors.s"):
                 cmd.append("--amiga-org-stream")
-            if args.project in ("chunky3d", "chalamet"):
+            if args.project == "moon70" and source.name.lower() == "moonlib1.0.s":
+                cmd.append("--amiga-align")
+            if args.project in ("circumvent", "moon70", "chunky3d", "chalamet"):
                 cmd.append("--amiga-opt-speed")
             if args.project == "zero":
                 cmd.append(f"--amiga-assign=ZERO={root}")
@@ -1100,7 +1102,7 @@ def probe(args, root, case):
             elif args.project == "femu":
                 if name != "femu.asm":
                     cmd.append("-m68881")
-            elif args.project not in ("chalamet", "ramjam-compat", "ramjam", "zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
+            elif args.project not in ("circumvent", "moon70", "chalamet", "ramjam-compat", "ramjam", "zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
                                       "playground-compat", "utils", "utils-compat", "sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
                                      "lessons", "lessons-compat"):
                 cmd.append("-phxass")
@@ -1415,7 +1417,7 @@ def main():
               "playground-flat": ".", "playground-compat": ".",
               "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
-              "nova68": "rom", "chalamet": ".", "ramjam-compat": "src", "ramjam": "src", "chunky3d": ".", "realtime3d": ".", "zero": "code", "atari800": "amiga68k", "ap040-flat": "tb", "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
+              "circumvent": ".", "moon70": ".", "nova68": "rom", "chalamet": ".", "ramjam-compat": "src", "ramjam": "src", "chunky3d": ".", "realtime3d": ".", "zero": "code", "atari800": "amiga68k", "ap040-flat": "tb", "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
               "knightmare": ".", "boing": ".", "darko": ".", "darko-kick1": ".",
               "pt4-compat": ".",
               "lessons": "DISKS", "lessons-compat": "DISKS",

@@ -3829,6 +3829,41 @@ m68k_ip (char *instring)
   the_ins.opcode[0] = getone (opcode);
   the_ins.opcode[1] = gettwo (opcode);
 
+#ifdef TE_AMIGA
+  /* Pre-020 address registers only allow a signed word displacement.
+     MOVEA and ADDA preserve the condition codes just like LEA.  */
+  if (amiga_mot && amiga_optimize && !amiga_native_phx
+      && (unsigned short) the_ins.opcode[0] == 0x41c0
+      && cpu_of_arch (current_architecture) < m68020
+      && !arch_coldfire_p (current_architecture)
+      && the_ins.operands[0].mode == DISP
+      && the_ins.operands[0].reg >= ADDR0
+      && the_ins.operands[0].reg <= ADDR7
+      && the_ins.operands[0].disp.size == SIZE_UNSPEC
+      && the_ins.operands[0].disp.exp.X_op == O_constant
+      && !issword (the_ins.operands[0].disp.exp.X_add_number))
+    {
+      unsigned int src = the_ins.operands[0].reg - ADDR0;
+      unsigned int dest = the_ins.operands[1].reg - ADDR0;
+      offsetT offset = the_ins.operands[0].disp.exp.X_add_number;
+      uint32_t value = offset;
+
+      if (offset < INT32_MIN || (offset > 0 && (valueT) offset > UINT32_MAX))
+	{
+	  the_ins.error = _("LEA displacement exceeds 32 bits");
+	  return;
+	}
+      as_warn (_("LEA displacement out of range, expanding to address arithmetic"));
+      the_ins.numo = 0;
+      if (src != dest)
+	addword (0x2048 | (dest << 9) | src);
+      addword (0xd1fc | (dest << 9));
+      addword (value >> 16);
+      addword (value & 0xffff);
+      return;
+    }
+#endif
+
   {
     // 68080 support
     int k;
@@ -4108,7 +4143,9 @@ m68k_ip (char *instring)
 		  && (op (&opP->disp) == O_subtract
 		      || (flag_short_refs && (op (&opP->disp) == O_symbol
 				      || op (&opP->disp) == O_multiply)))
-		  && offs (&opP->disp) == 0)
+		  && (offs (&opP->disp) == 0
+		      || ((the_ins.opcode[0] & 0xf1c0) == 0x41c0
+			  && op (&opP->disp) == O_symbol)))
 		{
 		  if (op (&opP->disp) == O_symbol && opP->reg == amiga_near_reg)
 		    opP->disp.baserel = 1;
@@ -4133,7 +4170,7 @@ m68k_ip (char *instring)
 		  tmpreg = 0x28 + opP->reg - ADDR;
 		  add_frag (op (&opP->disp) == O_multiply
 			    ? make_expr_symbol (&opP->disp.exp) : adds (&opP->disp),
-			    0, TAB (AMIGA_DISP, SHORT));
+			    offs (&opP->disp), TAB (AMIGA_DISP, SHORT));
 		  break;
 		}
 	      if (amiga_mot && amiga_near_reg && opP->reg == amiga_near_reg
@@ -6516,6 +6553,7 @@ md_assemble (char *str)
 	  frag_grow (FRAG_VAR_SIZE);
 	  frag_now->tc_frag_data.displacement.word_immediate = the_ins.word_immediate;
 	  frag_now->tc_frag_data.displacement.keep_zero = amiga_no_zero_disp;
+	  frag_now->tc_frag_data.displacement.lea_quick = !amiga_no_lea_quick;
 	  frag_now->tc_frag_data.displacement.source
 	    = source || amiga_low_ea_destination (the_ins.opcode[0]);
 	  frag_now->tc_frag_data.displacement.subtract
@@ -8082,6 +8120,32 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	int budget = 32;
 	valueT displacement;
 	bool fixed = amiga_fixed_arithmetic (a, &budget);
+	/* The forward RS/EQU in LEA offset(An),An can be a quick
+	   adjustment.  Retain the O11 setting at the instruction.  */
+	unsigned char *code = (unsigned char *) fragP->fr_opcode;
+	if ((code[0] & 0xf1) == 0x41
+	    && code[1] == (0xe8 | ((code[0] >> 1) & 7))
+	    && !b && amiga_fixed_term (a, &displacement))
+	  {
+	    displacement += fragP->fr_offset;
+	    if (!displacement && !fragP->tc_frag_data.displacement.keep_zero
+		&& fragP->fr_fix >= 2
+		&& fragP->fr_opcode == fragP->fr_literal + fragP->fr_fix - 2)
+	      {
+		fragP->fr_fix -= 2;
+		frag_wane (fragP);
+		return -2;
+	      }
+	    if (fragP->tc_frag_data.displacement.lea_quick
+		&& displacement && displacement + 8 <= 16)
+	      {
+		int delta = (offsetT) displacement;
+		code[1] = 0x88 | (code[1] & 7);
+		code[0] = 0x50 | (delta < 0) | ((abs (delta) & 7) << 1);
+		frag_wane (fragP);
+		return 0;
+	      }
+	  }
 	/* Only fold labels at the same fixed position.  Coinciding
 	   provisional addresses in different fragments can still move.  */
 	if (!fragP->tc_frag_data.displacement.keep_zero
@@ -8090,8 +8154,9 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		     && S_GET_SEGMENT (a) == S_GET_SEGMENT (b)
 		     && symbol_get_frag (a) == symbol_get_frag (b)
 		     && S_GET_VALUE (a) == S_GET_VALUE (b))
-		  : (fixed ? resolve_symbol_value (a) == 0
-			   : (amiga_fixed_term (a, &displacement) && displacement == 0))))
+		  : (fixed ? resolve_symbol_value (a) + fragP->fr_offset == 0
+			   : (amiga_fixed_term (a, &displacement)
+			      && displacement + fragP->fr_offset == 0))))
 	  {
 	    if (fragP->tc_frag_data.displacement.source)
 	      fragP->fr_opcode[1] = (fragP->fr_opcode[1] & 0xc7) | 0x10;

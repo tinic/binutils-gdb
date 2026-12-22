@@ -233,6 +233,13 @@ limit
         (" opt o+,o2-\n lea 0(a1),a2\n lea off(a1),a2\n move.l d0,off(a2)\n"
          " movem.l d1-d2,off(a1)\n tst.w off(a0)\n opt o2+\n move.l off(a0),d0\noff equ 0",
          [], ["45e90000 45e90000 25400000 48e90006", "00004a68 00002010"]),
+        (" lea forward(a3),a3\n lea back(a4),a4\n lea forward(a0),a1\nforward equ 4\nback equ -8",
+         [], ["588b518c 43e80004"]),
+        (" machine 68000\n lea 32768(a3),a0\n lea -32769(a2),a1\n lea 70000(a2),a2\n lea $10000(a6),sp",
+         [], ["204bd1fc 00008000 224ad3fc ffff7fff", "d5fc0001 11702e4e dffc0001 00004e71"]),
+        (" lea 32768(a3),a0", [], ["41f30170 00008000"]),
+        (" lea fwd+3(a1),a1\n lea fwd-4(a2),a2\n lea fwd-8(a3),a3\n opt o11-\n lea fwd(a4),a4\nfwd equ 4",
+         [], ["5e89598b 49ec0004"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"
@@ -734,6 +741,16 @@ field equ 16
     run(args.assembler, "--amiga-mot", "--amiga-assign=src=unused",
         f"--amiga-assign=SRC={files}", "-o", obj, forward)
     assert "1234abcd" in run(args.objdump, "-s", obj)
+    nested = d / "src" / "nested"
+    headers = d / "src" / "inc"
+    nested.mkdir(parents=True)
+    headers.mkdir()
+    (headers / "private.i").write_text(" dc.w $4567\n")
+    (headers / "data.i").write_text(" dc.w $ffff\n")
+    module = nested / "module.s"
+    module.write_text(' incdir "../inc"\n include private.i\n include data.i\n')
+    run(args.assembler, "--amiga-mot", "-I", files, "-o", obj, module)
+    assert "45671234" in run(args.objdump, "-s", obj)
     bom = b"\xef\xbb\xbf"
     (files / "marked.i").write_bytes(bom + b" dc.b $12\n")
     (files / "marked.bin").write_bytes(bom)
@@ -868,6 +885,9 @@ here: dc.l there-here
     dump = run(args.objdump, "-s", d / "pc")
     if "0000000c 0000000c 00000004 4e75" not in dump:
         raise ValueError(dump)
+    for operand, flags in [("$100008000", []), ("32768", ["--amiga-no-opt"])]:
+        pc.write_text(f" lea {operand}(a0),a2\n")
+        run(args.assembler, "--amiga-mot", "-m68000", *flags, "-o", obj, pc, expected=1)
     # A brief index uses the low byte for its displacement. A fixup one
     # byte early changes the index scale instead.
     pc.write_text(" section .text,code\n xref field\n move.w field(a2,d0.w),54(a5)\n rts\n")
