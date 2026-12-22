@@ -2144,3 +2144,13 @@ and 333 relocations matched. The reference executable matched the
 439,992-byte file with the same load image. The menus exercise a
 forward zero equate in CMP.L against memory. Keeping the immediate
 instead of selecting TST.L also pushes a nearby branch out of byte range.
+
+## C0MAN boot block and fixed-origin payload
+
+Use `c0man-flat` on [TFHFony/c0man-Amiga](https://github.com/TFHFony/c0man-Amiga/tree/6defa5ff283bcff9d726746ef4a26eb4150d3d48)
+with `--reference`, `--objdump` and `--objcopy`. The position-independent
+boot code and the main module at $8000 matched vasm at 1,024 and
+8,296 bytes respectively. After applying the same boot checksum
+calculation as the CP/M test, both matched the stored binaries and
+the corresponding regions of the 901,120-byte ADF. The test also
+checks that the rest of the disk contains only zeros.

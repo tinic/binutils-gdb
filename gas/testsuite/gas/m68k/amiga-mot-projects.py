@@ -1845,6 +1845,16 @@ def adoom_midi(args, root):
     print(len(records), "synthetic samples,", len(expected), "bank bytes verified")
 
 
+def checked_boot_image(boot):
+    """Insert the boot block checksum with end-around carry."""
+    if len(boot) < 1024 or boot[4:8] != bytes(4):
+        raise ValueError("expected a boot block with an empty checksum field")
+    total = sum(struct.unpack(">256I", boot[:1024]))
+    while total >> 32:
+        total = (total & 0xffffffff) + (total >> 32)
+    return boot[:4] + struct.pack(">I", total ^ 0xffffffff) + boot[8:]
+
+
 def flat_binary(args, cwd, name, cpu, gas_flags, ref_flags, folder=None, *, origin=None):
     folder = folder or args.out
     stream = "--amiga-org-stream" in gas_flags
@@ -1916,7 +1926,7 @@ def main():
               "code198x": "commodore-amiga",
               "ab3di": ".",
               "jetpac": "assets", "scoopex": ".", "scoopex-flat": ".", "playground": ".",
-              "mental-flat": ".", "cpm-flat": ".", "playground-flat": ".", "playground-compat": ".",
+              "c0man-flat": ".", "mental-flat": ".", "cpm-flat": ".", "playground-flat": ".", "playground-compat": ".",
               "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
               "renestraub-boot": ".", "defender": ".", "amimsx": ".", "amipcengine": ".", "tdw": "tdw-intro-1", "planartunnel": ".", "amimastergear": "src", "amigameboy": "src", "egregious": ".", "prevue": ".",
@@ -1962,7 +1972,7 @@ def main():
         p.error("--volamos requires volamos-libs, agaos, ahi, adoom-phx, devpac-phx or startup and --reference pointing at native PhxAss")
     if args.project == "devpac-context" and not args.extra_include:
         p.error("devpac-context requires --extra-include with devices/ahi.i")
-    if args.project not in ("mental-flat", "cpm-flat", "swaptro", "desire-fm", "volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("c0man-flat", "mental-flat", "cpm-flat", "swaptro", "desire-fm", "volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -2200,6 +2210,25 @@ def main():
             total += len(data)
         print(len(sources), "stored binaries matched,", total, "bytes")
         return 0
+    if args.project == "c0man-flat":
+        if not (args.objdump and args.objcopy and args.reference):
+            p.error("c0man-flat requires --objdump, --objcopy and --reference")
+        boot = flat_binary(args, root, "src/bootblock.asm", "68000", ["-Isrc"], ["-Isrc"])
+        payload = flat_binary(args, root, "src/main.asm", "68000",
+                              ["--amiga-org-stream", "--amiga-opt-speed", "-Isrc"],
+                              ["-Isrc"], origin=0x8000)
+        boot = checked_boot_image(boot)
+        archive = root / "build"
+        disk = (archive / "c0man-amiga.adf").read_bytes()
+        if (len(boot) != 1024 or len(disk) != 901120
+                or boot != (archive / "bootblock.bin").read_bytes()
+                or boot != disk[:1024]
+                or payload != (archive / "payload.bin").read_bytes()
+                or payload != disk[1024:1024 + len(payload)]
+                or any(disk[1024 + len(payload):])):
+            raise ValueError("boot block, payload or padding differs from archive")
+        print("Boot block, payload and disk padding matched")
+        return 0
     if args.project == "mental-flat":
         if not (args.objdump and args.objcopy and args.reference):
             p.error("mental-flat requires --objdump, --objcopy and --reference")
@@ -2248,14 +2277,11 @@ def main():
         loader = "boot_loader.asm"
         (args.out / loader).write_bytes((cwd / loader).read_bytes())
         boot = flat_binary(args, args.out, loader, "68000", flags, [], origin=0)
-        if (len(boot) != 35840 or boot[4:8] != bytes(4)
+        if (len(boot) != 35840
                 or boot[1024:1024 + len(payload)] != payload
                 or boot[1024 + len(payload):] != b"\x4e\x71" * ((-len(payload) % 512) // 2)):
             raise ValueError("unexpected boot payload layout")
-        total = sum(struct.unpack(">256I", boot[:1024]))
-        while total >> 32:
-            total = (total & 0xffffffff) + (total >> 32)
-        image = boot[:4] + struct.pack(">I", total ^ 0xffffffff) + boot[8:]
+        image = checked_boot_image(boot)
         (args.out / "boot-with-checksum.bin").write_bytes(image)
         # The archived BIOS differs from the version built from source.
         if image[:25600] != disk[:25600]:
