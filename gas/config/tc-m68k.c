@@ -2473,6 +2473,21 @@ amiga_select_encoding (const char *mnemonic)
     }
 }
 
+/* A literal in d(PC) or d(PC,Xn) is a target address in a fixed
+   image.  Keep it symbolic for the width check and the final PC fixup.
+   A stream's runtime PC is independent of its physical section offset.  */
+static bool
+amiga_pc_target (struct m68k_op *operand)
+{
+  if (operand->reg != PC || op (&operand->disp) != O_constant
+      || !(amiga_org || amiga_org_stream) || !amiga_fixed_origin ())
+    return false;
+  operand->disp.exp.X_op = O_symbol;
+  operand->disp.exp.X_add_symbol = (amiga_org_stream
+				   ? &abs_symbol : section_symbol (now_seg));
+  return true;
+}
+
 /* These destinations use the low effective-address bits, unlike MOVE.
    Keep selection and the later displacement rewrite in sync.  */
 static bool
@@ -4164,23 +4179,13 @@ m68k_ip (char *instring)
 
 	      nextword = get_num (&opP->disp, 90);
 #ifdef TE_AMIGA
-	      /* In a fixed image, n(PC) names the target address.  Use
-		 the section base so relaxation can choose the field width.
-		 For label-base(An) the addend alone says nothing about
-		 the final displacement.  Let the fixup check it.  */
-	      if (amiga_org && amiga_fixed_origin ()
-		  && opP->disp.size == SIZE_UNSPEC)
-		{
-		  if (opP->reg == PC && op (&opP->disp) == O_constant)
-		    {
-		      opP->disp.exp.X_op = O_symbol;
-		      opP->disp.exp.X_add_symbol = section_symbol (now_seg);
-		      nextword = 0;
-		    }
-		  else if (flag_short_refs && op (&opP->disp) == O_symbol
-			   && !issword (nextword))
-		    nextword = 0;
-		}
+	      if (amiga_pc_target (opP))
+		nextword = 0;
+	      /* For label-base(An) let the fixup check the displacement.  */
+	      else if (amiga_org && amiga_fixed_origin () && flag_short_refs
+		       && opP->disp.size == SIZE_UNSPEC
+		       && op (&opP->disp) == O_symbol && !issword (nextword))
+		nextword = 0;
 	      if (amiga_mot && amiga_optimize && !amiga_opt_zero
 		  && (the_ins.nfrag == 0
 		      || (the_ins.nfrag == 1 && the_ins.source_disp
@@ -4398,6 +4403,8 @@ m68k_ip (char *instring)
 #endif
 	      baseo = get_num (&opP->disp, 90);
 #ifdef TE_AMIGA
+	      if (amiga_pc_target (opP))
+		baseo = 0;
 	      if (amiga_mot && amiga_near_reg && opP->reg == amiga_near_reg
 		  && isvar (&opP->disp))
 		opP->disp.baserel = 1;
@@ -8166,7 +8173,12 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
       }
 
     case TAB (PCINDEX, SZ_UNDEF):
-      if ((S_GET_SEGMENT (fragP->fr_symbol) == segment
+      if (
+#ifdef TE_AMIGA
+	  (amiga_org_stream && fragP->tc_frag_data.origin
+	   && fragP->fr_symbol == &abs_symbol) ||
+#endif
+	  (S_GET_SEGMENT (fragP->fr_symbol) == segment
 	   && relaxable_symbol (fragP->fr_symbol)))
 	{
 	  fragP->fr_subtype = TAB (PCINDEX, BYTE);

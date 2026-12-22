@@ -2109,3 +2109,19 @@ executables matched byte for byte. AllocMemReverse, bin2pic, DIC and
 ITD use different relocation record encodings. The profile excludes
 C programs and the separate amos2exe.asm source, which uses BASM
 directives including PURE and DOSCMD outside the default build.
+
+## Mental Hangover fixed addresses
+
+Run `mental-flat` on [sboulais/MentalHangover-Scoopex-Amiga](https://github.com/sboulais/MentalHangover-Scoopex-Amiga/tree/23f8c55446dac13fc96dec6132e431ecf99f9984)
+with `--reference`, `--objdump` and `--objcopy`. The profile stages
+src, include and data in a fresh output directory. It assembles main
+before the loader so INCBIN sees the newly generated 31,076 bytes.
+The boot block, main, loader and nine demo parts all matched
+`vasmm68k_mot -Fbin -devpac -m68000`. The boot block and loader
+including main also matched the first 32,130 bytes of the archived
+ADF. There is no disk-wide comparison in this test.
+
+Several parts use absolute equates above $7fff as PC targets. For
+example, a reference to $106d8 from near $9000 fits in a signed
+word once the runtime PC is subtracted. A range check on the target
+address alone would reject valid 68000 code.

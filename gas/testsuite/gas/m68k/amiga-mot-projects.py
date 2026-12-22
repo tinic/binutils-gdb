@@ -1894,7 +1894,7 @@ def main():
               "code198x": "commodore-amiga",
               "ab3di": ".",
               "jetpac": "assets", "scoopex": ".", "scoopex-flat": ".", "playground": ".",
-              "cpm-flat": ".", "playground-flat": ".", "playground-compat": ".",
+              "mental-flat": ".", "cpm-flat": ".", "playground-flat": ".", "playground-compat": ".",
               "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
               "renestraub-boot": ".", "defender": ".", "amimsx": ".", "amipcengine": ".", "tdw": "tdw-intro-1", "planartunnel": ".", "amimastergear": "src", "amigameboy": "src", "egregious": ".", "prevue": ".",
@@ -1940,7 +1940,7 @@ def main():
         p.error("--volamos requires volamos-libs, agaos, ahi, adoom-phx, devpac-phx or startup and --reference pointing at native PhxAss")
     if args.project == "devpac-context" and not args.extra_include:
         p.error("devpac-context requires --extra-include with devices/ahi.i")
-    if args.project not in ("cpm-flat", "swaptro", "desire-fm", "volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("mental-flat", "cpm-flat", "swaptro", "desire-fm", "volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -2175,6 +2175,34 @@ def main():
                 raise ValueError(f"{source} differs from stored binary")
             total += len(data)
         print(len(sources), "stored binaries matched,", total, "bytes")
+        return 0
+    if args.project == "mental-flat":
+        if not (args.objdump and args.objcopy and args.reference):
+            p.error("mental-flat requires --objdump, --objcopy and --reference")
+        # Keep the loader's INCBIN independent of any previous project build.
+        for directory in ("src", "include", "data"):
+            shutil.copytree(root / directory, args.out / directory)
+        (args.out / "build").mkdir()
+        flags = ["--amiga-devpac", "--amiga-org-stream"]
+
+        def assemble(name, origin):
+            return flat_binary(args, args.out, "src/" + name, "68000",
+                               flags, ["-devpac"], origin=origin)
+
+        boot = assemble("bootblock.s", 0)
+        main = assemble("main.s", 0x21e)
+        (args.out / "build/main.bin").write_bytes(main)
+        loader = assemble("loader.s", 0x30000)
+        disk = (root / "Scoopex-MentalHangover.adf").read_bytes()
+        if (len(boot) != 1024 or len(main) != 31076 or loader[30:] != main
+                or boot + loader != disk[:32130]):
+            raise ValueError("boot block, loader or main program differs from archive")
+        print("Boot block, loader and embedded main matched archived disk")
+        parts = sorted((args.out / "src").glob("part*.s"))
+        if [p.name.split("_")[0] for p in parts] != [f"part{i}" for i in range(1, 10)]:
+            raise ValueError("expected nine Mental Hangover parts")
+        for part in parts:
+            assemble(part.name, 0x8000 if part.name.startswith("part4_") else 0x9000)
         return 0
     if args.project == "cpm-flat":
         if not (args.objdump and args.objcopy and args.reference):

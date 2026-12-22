@@ -1869,6 +1869,19 @@ finish:
     dump = run(args.objdump, "-sr", obj)
     assert "3e7c5000 41fa0002 60040000 600043fa" in dump and "fff84e75" in dump
     assert "RELOCATION RECORDS" not in dump
+    wide = ["-m68020" if arg == "-m68000" else arg for arg in optimized]
+    fixed.write_text(" org $9000\n lea $9008.w(pc),a0\n lea $9008(pc,d0.w),a1\n rts\n")
+    for command in (optimized, wide):
+        run(*command)
+        dump = run(args.objdump, "-sr", obj)
+        assert "41fa0006 43fb0002 4e75" in dump and "RELOCATION RECORDS" not in dump, dump
+    fixed.write_text(" org $9000\n lea $19100(pc),a0\n lea $19000(pc,d1.l),a1\n rts\n")
+    run(*optimized, expected=1)
+    run(*wide)
+    dump = run(args.objdump, "-sr", obj)
+    assert "41fb0170 000100fe 43fb1930 0000fff6" in dump and "RELOCATION RECORDS" not in dump, dump
+    fixed.write_text(" org $9000\n lea $11002(pc),a0\n")
+    run(*optimized, expected=1)
     fixed.write_text(" org $4e4\n move.l #foo,a0\n move.l #foo+4,a1\n lea foo,a2\nfoo: rts\n")
     run(*optimized)
     dump = run(args.objdump, "-sr", obj)
