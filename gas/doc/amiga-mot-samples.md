@@ -2125,3 +2125,22 @@ Several parts use absolute equates above $7fff as PC targets. For
 example, a reference to $106d8 from near $9000 fits in a signed
 word once the runtime PC is subtracted. A range check on the target
 address alone would reject valid 68000 code.
+
+## Scene World Magazine
+
+Run `swo` on [sixofdloc/SWOAmigaMagsys](https://github.com/sixofdloc/SWOAmigaMagsys/tree/b0e43f1d827831fb21492f23afdb21748a9deabb)
+with `--ndk`, `--reference` and `--project-ld`. The checkout omits
+its system includes. Pass `--extra-include` twice in this order.
+
+1. [appblue/amiga-demo-framework tools/p61con/asm](https://github.com/appblue/amiga-demo-framework/tree/a3e19a2ebf5b155c1d4c6939a8d087feb886c8a4/tools/p61con/asm)
+   provides exec, graphics and DOS library includes with call macros.
+2. [erique/playsid.library](https://github.com/erique/playsid.library/tree/76445fbbe2780f1d7d69c55727697ef565af635b)
+   provides playsidbase.i and playsid_lib.i.
+
+Both assemblers use the same five headers staged under the output
+directory. The Makefile uses vasm's PhxAss mode. All three sections
+and 333 relocations matched. The reference executable matched the
+439,304-byte archived magsys file exactly. GNU ld produced a
+439,992-byte file with the same load image. The menus exercise a
+forward zero equate in CMP.L against memory. Keeping the immediate
+instead of selecting TST.L also pushes a nearby branch out of byte range.

@@ -2156,18 +2156,21 @@ amiga_select_encoding (const char *mnemonic)
   if (the_ins.nfrag)
     return;
 
-  /* An as-yet undefined CMPI.W/L immediate may be a zero equate.
-     Keep the original field width until the symbol is defined.  */
-  if (amiga_optimize && !amiga_devpac && (op & 0xff38) == 0x0c00
+  /* A forward CMP or CMPI immediate may turn out to be zero.
+     Only defer destinations with no extension words of their own.  */
+  if (amiga_optimize && !amiga_devpac && (op & 0xff00) == 0x0c00
+      && ((op & 0x38) == 0
+	  || (!amiga_native_phx && !amiga_genam
+	      && (op & 0x38) >= 0x10 && (op & 0x38) <= 0x20))
       && ((op & 0xc0) == 0x40 || (op & 0xc0) == 0x80)
       && the_ins.nrel == 1 && the_ins.reloc[0].n == 2
       && the_ins.reloc[0].exp.X_op == O_symbol
       && !the_ins.reloc[0].exp.X_add_number && !the_ins.reloc[0].baserel
       && !S_IS_DEFINED (the_ins.reloc[0].exp.X_add_symbol)
       && (!strncasecmp (mnemonic, "cmpi", 4)
-	  || (amiga_opt_size && !strncasecmp (mnemonic, "cmp", 3))))
+	  || ((amiga_opt_size || (op & 0x38)) && !strncasecmp (mnemonic, "cmp", 3))))
     {
-      if (TOLOWER (mnemonic[3]) != 'i')
+      if (!(op & 0x38) && TOLOWER (mnemonic[3]) != 'i')
 	the_ins.opcode[0] = 0xb03c | ((op & 7) << 9) | (op & 0xc0);
       the_ins.immediate_base = NULL;
       the_ins.nrel = 0;

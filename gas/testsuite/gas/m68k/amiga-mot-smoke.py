@@ -824,6 +824,9 @@ one equ 1""", [],
         (" nop\n bra first\n cnop 0,4\nfirst:\n bra second\n cnop 0,4\n"
          "second:\n bra third\nthird:\n rts",
          ["--amiga-opt-speed"], ["4e716000 00044e71 60024e71 4e754e71"]),
+        (" cmp.l #Z,(a1)\n cmp.w #Z,(a2)+\n cmpi.l #Z,-(a3)\n cmp.l #NZ,(a1)\n"
+         " cmp.l #ext,(a4)\nZ equ 0\nNZ equ 7\n xref ext\n rts", [],
+         ["4a914a5a 4aa30c91 00000007 0c940000", "00004e75", "0000000e RELOC32"]),
         (" move #0,$dff106\n cmpi.w #zero,d1\n cmpi.l #zero,d2\n"
          " cmpi.w #one,d3\n cmpi.l #external,d4\nzero equ 0\none equ 1\n"
          " xref external\n rts", [],

@@ -531,6 +531,9 @@ def cases(project, root, cpu):
                      "lister loadsym mon_misc stringstuff script patchtrace").split():
             yield stem + ".asm", "68000", []
         return
+    if project == "swo":
+        yield "magsys.s", "68000", []
+        return
     if project == "wtools":
         for stem in ("AllocAbs AllocMemReverse bin2pic CRC16 DIC FindAccess FreeAbs "
                      "ITD Reloc SaveMem SP WBuild WDate").split():
@@ -1197,6 +1200,15 @@ def probe(args, root, case):
         includes = [source.parent, page / "inclibs", page / "asm",
                     root / "steve/WorkAnim/asm", root / "pascal/include",
                     args.out / "aliases", args.ndk, *args.extra_include]
+    if args.project == "swo":
+        sdk, playsid = args.extra_include
+        overlay = folder / "include"
+        for item in ("exec/exec_lib.i", "graphics/graphics_lib.i", "libraries/dos_lib.i"):
+            (overlay / item).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(sdk / item, overlay / item)
+        for header in ("playsidbase.i", "playsid_lib.i"):
+            shutil.copyfile(playsid / header, overlay / "libraries" / header)
+        includes = [overlay, args.ndk]
     if args.project == "wtools":
         cwd = folder
         includes = [root / "includes", root / "sources", *args.extra_include, args.ndk]
@@ -1284,6 +1296,8 @@ def probe(args, root, case):
             if args.project == "winstalls":
                 cmd.extend(["--defsym", "__VASM=1", "--amiga-opt-st",
                             "--amiga-opt-size", "--amiga-opt-clr", "--amiga-phx-branches"])
+            if args.project == "swo":
+                cmd.extend(["--amiga-spaces", "--amiga-vasm-16", "--amiga-phx-branches"])
             if args.project == "wtools":
                 cmd.append("--amiga-include-once")
             if args.project in ("wtools", "hrtmon"):
@@ -1371,6 +1385,8 @@ def probe(args, root, case):
             if args.project == "swaptro":
                 cmd.extend(["-devpac", "-nocase"] if mode == "ks13"
                            else ["-ldots", "-no-opt", "-wfail"])
+            if args.project == "swo":
+                cmd.append("-nosym")
             if args.project == "desire-fm":
                 cmd.extend(["-opt-fconst", "-nowarn=62", "-x", "-linedebug"])
             if args.project == "sakura" and cwd.name == "RAWImageView":
@@ -1687,6 +1703,12 @@ def probe(args, root, case):
                 archive = root / ("6_ks13" if mode == "ks13" else "6")
                 for image in (target, exe):
                     check_swaptro(load, image, archive, mode == "ks13")
+            elif args.project == "swo":
+                load = runpy.run_path(str(Path(__file__).with_name("amiga-mot-compare.py")))["load_image"]
+                archive = root / "magsys"
+                if exe.read_bytes() != archive.read_bytes() or load(target) != load(archive):
+                    raise ValueError("Scene World load image differs from archive")
+                print(key, "archived load image matched")
             elif args.project == "tdw":
                 for image in (target, exe):
                     check_tdw(image, cwd.parent)
@@ -1886,7 +1908,7 @@ def stage_haujobb(args, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    subdir = {**dict.fromkeys(SHAPE, "."), "wtools": ".", "mon-compat": ".", "swaptro": "dec", "desire-fm": ".", "sakura": "ASM", "volamos-libs": "fixtures", "ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
+    subdir = {**dict.fromkeys(SHAPE, "."), "swo": ".", "wtools": ".", "mon-compat": ".", "swaptro": "dec", "desire-fm": ".", "sakura": "ASM", "volamos-libs": "fixtures", "ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
               "sample": ".", "hagen": "Sources", "hagen-compat": "Sources", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
@@ -1951,13 +1973,15 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("wtools", "mon-compat", "swaptro", "desire-fm", "sakura", "volamos-libs", "tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+        if (args.project not in ("swo", "wtools", "mon-compat", "swaptro", "desire-fm", "sakura", "volamos-libs", "tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
                 or not args.reference or (args.volamos and args.project != "volamos-libs")):
-            p.error("--project-ld requires volamos-libs with PhxAss or wtools, mon-compat, swaptro, desire-fm, sakura, tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+            p.error("--project-ld requires volamos-libs with PhxAss or swo, wtools, mon-compat, swaptro, desire-fm, sakura, tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
+    if args.project == "swo" and len(args.extra_include) != 2:
+        p.error("swo needs --extra-include P61_ASM and --extra-include PLAYSID")
     if args.project == "wtools" and len(args.extra_include) != 2:
         p.error("wtools needs --extra-include WHD_INCLUDE and --extra-include WHD_LVO")
     if args.project in SHAPE and len(args.extra_include) != 2:
