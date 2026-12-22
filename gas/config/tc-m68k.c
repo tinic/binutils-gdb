@@ -1973,7 +1973,8 @@ amiga_select_encoding (const char *mnemonic)
 
   /* Keep the addressing mode and move any destination fixups along
      with the extension words when removing the constant operand.  */
-  if (amiga_optimize && !amiga_devpac && the_ins.numargs == 2
+  if (amiga_optimize && the_ins.numargs == 2
+      && (!amiga_devpac || (op & 0xff00) == 0x0600 || (op & 0xff00) == 0x0400)
       && the_ins.operands[0].mode == IMMED
       && the_ins.operands[0].disp.exp.X_op == O_constant
       && (op & 0xc0) != 0xc0)
@@ -2097,12 +2098,15 @@ amiga_select_encoding (const char *mnemonic)
      difference can retain its original word fixup unchanged.  */
   if (!amiga_no_lea && (op & 0xf1ff) == 0xd0fc
       && the_ins.numo == 2 && the_ins.nrel == 1
-      && the_ins.reloc[0].exp.X_op == O_subtract)
+      && (the_ins.reloc[0].exp.X_op == O_subtract
+	  || (amiga_devpac && the_ins.reloc[0].exp.X_op != O_symbol
+	      && !the_ins.reloc[0].baserel)))
     {
       the_ins.opcode[0] = 0x41e8 | (reg << 9) | reg;
       return;
     }
-  if (!amiga_native_phx && !amiga_no_lea && (op & 0xf1ff) == 0x90fc
+  if (!amiga_native_phx && !amiga_no_lea
+      && ((op & 0xf1ff) == 0x90fc || (amiga_devpac && (op & 0xf1ff) == 0xd0fc))
       && the_ins.numo == 2 && the_ins.nrel == 1 && the_ins.reloc[0].n == 2
       && (the_ins.reloc[0].exp.X_op == O_subtract
 	  || the_ins.reloc[0].exp.X_op == O_symbol)
@@ -7668,7 +7672,7 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
     case TAB (AMIGA_IMM, SZ_UNDEF):
       {
 	bool suba = (fragP->fr_opcode[0] & 0xf0) == 0x90;
-	bool suba_word = suba && !(fragP->fr_opcode[0] & 1);
+	bool address_word = !(fragP->fr_opcode[0] & 1);
 	bool adda = suba || (fragP->fr_opcode[0] & 0xf0) == 0xd0;
 	bool movea = (fragP->fr_opcode[1] & 0x40) != 0;
 	symbolS *base = fragP->tc_frag_data.displacement.subtract;
@@ -7712,10 +7716,21 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	    break;
 	  }
 	valueT lhs, rhs = 0;
-	if (adda && !amiga_native_phx
-	    && ((base && amiga_fixed_difference (target, base, &lhs))
-		|| (amiga_fixed_term (target, &lhs)
-		    && (!base || amiga_fixed_term (base, &rhs)))))
+	bool fixed_add = false;
+	if (adda && !amiga_native_phx)
+	  {
+	    int arithmetic_budget = 32;
+	    if (address_word && !base && amiga_fixed_arithmetic (target, &arithmetic_budget))
+	      {
+		lhs = resolve_symbol_value (target);
+		fixed_add = true;
+	      }
+	    else
+	      fixed_add = ((base && amiga_fixed_difference (target, base, &lhs))
+			   || (amiga_fixed_term (target, &lhs)
+			       && (!base || amiga_fixed_term (base, &rhs))));
+	  }
+	if (fixed_add)
 	  {
 	    valueT v = lhs - rhs + fragP->fr_offset;
 	    if (suba)
@@ -7725,12 +7740,13 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		unsigned reg = (fragP->fr_opcode[0] >> 1) & 7;
 		fragP->fr_opcode[0] = ((v > 8 ? 0x51 : 0x50)
 				       | (((v > 8 ? -v : v) & 7) << 1));
-		fragP->fr_opcode[1] = ((suba_word
+		fragP->fr_opcode[1] = ((address_word
 				       ? 0x48 : 0x88) | reg);
 		frag_wane (fragP);
 		return 0;
 	      }
-	    if (suba && v + 32768 < 65536 && !(suba_word && v == (valueT) -32768))
+	    if ((suba || address_word) && v + 32768 < 65536
+		&& !(suba && address_word && v == (valueT) -32768))
 	      {
 		unsigned reg = (fragP->fr_opcode[0] >> 1) & 7;
 		fragP->fr_opcode[0] = 0x41 | (reg << 1);
@@ -7741,10 +7757,33 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		return 2;
 	      }
 	  }
-	if (suba)
+	if (suba || (adda && address_word))
 	  {
-	    fragP->fr_subtype = suba_word ? TAB (AMIGA_IMM, SHORT) : TAB (AMIGA_IMM, LONG);
+	    /* ADDA.W and LEA sign-extend the same word.  Keep its
+	       original fixup if a forward expression is still pending.  */
+	    if (!suba)
+	      {
+		unsigned reg = (fragP->fr_opcode[0] >> 1) & 7;
+		fragP->fr_opcode[0] = 0x41 | (reg << 1);
+		fragP->fr_opcode[1] = 0xe8 | reg;
+	      }
+	    fragP->fr_subtype = address_word ? TAB (AMIGA_IMM, SHORT) : TAB (AMIGA_IMM, LONG);
 	    break;
+	  }
+	/* A forward EQU can become an absolute byte.  Ordinary addresses
+	   still need the full longword and its relocation.  */
+	if (!base && !adda && !movea && !S_IS_WEAK (target)
+	    && (S_GET_SEGMENT (target) == absolute_section
+		|| S_GET_SEGMENT (target) == expr_section))
+	  {
+	    /* An intervening EVEN can leave a temporary value of zero
+	       for an absolute length.  Bound the actual distance instead.  */
+	    expressionS *value = symbol_get_value_expression (target);
+	    if (value->X_op == O_subtract && !value->X_add_number)
+	      {
+		base = value->X_op_symbol;
+		target = value->X_add_symbol;
+	      }
 	  }
 	offsetT adjustment = 0;
 	valueT extra = 0;
@@ -7769,26 +7808,16 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	    if (second)
 	      {
 		fragP->tc_frag_data.displacement.late_half = extra != 0;
+		if (extra)
+		  {
+		    fragP->fr_symbol = target;
+		    fragP->tc_frag_data.displacement.subtract = base;
+		  }
 		fragP->tc_frag_data.displacement.extension = second;
 		fragP->fr_opcode[0] = 0x70 | (reg << 1);
 		fragP->fr_opcode[1] = byte;
 		fragP->fr_subtype = TAB (AMIGA_IMM, SHORT);
 		break;
-	      }
-	  }
-	/* A forward EQU can become an absolute byte.  Ordinary addresses
-	   still need the full longword and its relocation.  */
-	if (!base && !adda && !movea && !S_IS_WEAK (target)
-	    && (S_GET_SEGMENT (target) == absolute_section
-		|| S_GET_SEGMENT (target) == expr_section))
-	  {
-	    /* An intervening EVEN can leave a temporary value of zero
-	       for an absolute length.  Bound the actual distance instead.  */
-	    expressionS *value = symbol_get_value_expression (target);
-	    if (value->X_op == O_subtract && !value->X_add_number)
-	      {
-		base = value->X_op_symbol;
-		target = value->X_add_symbol;
 	      }
 	  }
 	bool fits = base
@@ -11570,7 +11599,7 @@ md_pcrel_from_m68k (fixS *fixP, segT current_section)
     {
       if (amiga_org_stream && fixP->fx_frag->tc_frag_data.origin)
 	return fixP->fx_where + fixP->fx_frag->fr_address
-	  - fixP->fx_frag->tc_frag_data.origin->fr_address - adjust;
+	  - AMIGA_ORIGIN_BIAS (fixP->fx_frag) - adjust;
       /* For an explicit difference, gas/write.c first adds the PC
 	 base with the subtrahend present and then subtracts it after
 	 clearing fx_subsy.  Include the field offset in the first step

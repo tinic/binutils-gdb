@@ -1280,7 +1280,7 @@ resolve_symbol_value (symbolS *symp)
 #ifdef TE_AMIGA
 	  if (amiga_org_stream && locsym->frag->tc_frag_data.origin)
 	    {
-	      final_val -= locsym->frag->tc_frag_data.origin->fr_address;
+	      final_val -= AMIGA_ORIGIN_BIAS (locsym->frag);
 	      locsym->section = absolute_section;
 	    }
 #endif
@@ -1448,7 +1448,7 @@ resolve_symbol_value (symbolS *symp)
 #ifdef TE_AMIGA
 	  if (amiga_org_stream && finalize_syms && symp->frag->tc_frag_data.origin)
 	    {
-	      final_val -= symp->frag->tc_frag_data.origin->fr_address;
+	      final_val -= AMIGA_ORIGIN_BIAS (symp->frag);
 	      final_seg = absolute_section;
 	    }
 #endif

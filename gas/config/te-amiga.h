@@ -8,6 +8,7 @@ struct symbol;
 struct amiga_frag_data
 {
   struct frag *origin;
+  unsigned int origin_address;
   union
     {
       bool phx_cnop;
@@ -33,6 +34,9 @@ struct amiga_frag_data
     };
 };
 #define TC_FRAG_TYPE struct amiga_frag_data
+/* Bytes emitted before an embedded program are outside its address space.  */
+#define AMIGA_ORIGIN_BIAS(F) ((F)->tc_frag_data.origin->fr_address \
+			      - (F)->tc_frag_data.origin->tc_frag_data.origin_address)
 extern bool amiga_org_stream;
 #define SUB_SEGMENT_ALIGN(SEG, CHAIN)				\
   (amiga_mot && !(CHAIN)->frch_next && subseg_text_p (SEG)	\

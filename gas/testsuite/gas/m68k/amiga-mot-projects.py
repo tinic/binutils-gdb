@@ -683,7 +683,7 @@ def probe(args, root, case):
             if args.project == "vernon":
                 cmd.append("--amiga-devpac")
                 if source.name.lower() in ("ccgame_start.s", "datastorm400.s"):
-                    cmd.append("--amiga-org")
+                    cmd.append("--amiga-org-stream")
             if args.project == "code198x":
                 cmd.append("--amiga-kick1-hunks")
             if args.project == "jst":

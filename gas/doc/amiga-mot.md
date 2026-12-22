@@ -47,6 +47,14 @@ blocks. It rejects nonzero origins and unresolved references in a block.
 The [F/A-18 flat check](amiga-mot-samples.md#fa-18-interceptor) matched
 all 331,232 bytes of the original executable.
 
+With `--amiga-mot --amiga-devpac --amiga-org-stream`, a relocatable
+loader can precede the first ORG. Each block can specify a 24-bit
+address. The assembler appends its bytes directly and uses the specified
+address for symbols, PC-relative references and alignment within the
+block. Keep labels for the loader's relocated payload pointers before
+ORG. The containing Hunk retains its physical padding. This combination
+omits the extraction marker. The stream must stay in one code section.
+
 ## Current differential results
 
 The counts below supersede the earlier development notes. Each match

@@ -181,6 +181,12 @@ limit
          " lea 4(a0),a0\n add.l #20,a0\n move.w #0,(a0)\n rts", ["--amiga-devpac"],
          ["347c0000 367c000c 327cffff 700cb07c", "00000c40 00000c50 0000c2bc 00000001",
           "59885888 41e80014 30bc0000 4e75"]),
+        (" opt o+\n move.l #usagelen,d3\nusage: ds.b 151\n even\nusagelen equ *-usage",
+         ["--amiga-devpac"], ["764cd643"]),
+        (" opt o+\n add.w #len*6,a4\n add.w #len,a5\nlen equ 8",
+         ["--amiga-devpac"], ["49ec0030 504d4e71"]),
+        (" opt o+\n addi.w #2,d2\n subi.w #3,d3\n addi.l #1,(a2)\n subi.b #8,(a1)",
+         ["--amiga-devpac"], ["54425743 52925111"]),
         (" opt o+\n move.l #$ff80ffff,d0\n move.l #$ff7fffff,d1\n"
          " move.l #$fffeffff,d2\n move.l #-1,d3", ["--amiga-devpac"],
          ["70804840 223cff7f ffff74fe 484276ff"]),
@@ -1451,6 +1457,16 @@ finish:
         fixed.write_text(bad + "\n")
         run(*stream, expected=1)
     print("Sequential ORG 0 blocks and block-local offsets passed")
+    fixed.write_text(" section loader,code_f\n dc.l payload,entry\npayload:\n org $402\n"
+                     "entry: bra.s done\n dc.l entry\ndone: lea entry(pc),a0\n"
+                     " cnop 0,8\n dc.l *\n")
+    run(*stream, "--amiga-devpac")
+    dump = run(args.objdump, "-srt", obj)
+    assert "00000008 00000402 60040000 040241fa" in dump, dump
+    assert "fff80000 00000000 04104e71" in dump, dump
+    assert dump.count("RELOC32") == 1 and "00000000 RELOC32" in dump, dump
+    assert "__amiga_org_end" not in dump, dump
+    print("Embedded Devpac origin, loader relocation and physical padding passed")
     quotes = d / "quotes.s"
     quotes.write_text("""\
  section .text,code

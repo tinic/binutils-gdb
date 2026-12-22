@@ -411,12 +411,22 @@ python "$probe" vernon-flat "$AS" "$VERNON" "$OUT/vernon-flat" --ndk "$NDK" --re
 ```
 
 The object run uses 68000 for A500 and 68020 for A1200. Of 298 inputs,
-190 assembled with both tools, 10 with GAS alone, one with vasm alone
-and 97 with neither. Of the 190 pairs, 182 agree in section bytes and
-relocation offsets. Count included fragments and missing dependencies
+191 assembled with both tools, 10 with GAS alone and 97 with neither.
+The Carrier Command loader and Datastorm use --amiga-org-stream to embed
+fixed code at $400 without inserting a 1,024-byte gap.
+Count included fragments and missing dependencies
 separately when investigating rejections. The four standalone fixed-origin
 images agree over 674,476 bytes, including both Carrier Command listings.
 These comparisons use vasm 2.0f -devpac. They do not test game execution.
+
+189 of the 191 pairs agree on sections, bytes, exported names and
+values, relocation targets and offsets. In Stunt_Fill_Total.s and
+SampleMaker.s, vasm reads operands like `fp.y` and `fp.amplitude` as
+A6. GAS preserves the declared data labels. For example, vasm encodes
+`move.l d0,fp.amplitude` as $2C40 even with OPT O-. Replacing only the
+`fp.` prefix with `varfp.` in temporary reference sources produced the
+same 16,220 bytes and 110 relocations as GAS on the originals. The
+score above excludes that diagnostic comparison.
 
 ### Boing
 
