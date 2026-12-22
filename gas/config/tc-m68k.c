@@ -44,6 +44,7 @@ static bool amiga_relax_branches;
 static bool amiga_optimize = true;
 static bool amiga_opt_zero;
 static bool amiga_no_opt;
+static bool amiga_kick1_hunks;
 bool amiga_spaces;
 bool amiga_phx_opt, amiga_native_phx;
 bool amiga_esc;
@@ -1576,6 +1577,25 @@ tc_gen_reloc (asection *section ATTRIBUTE_UNUSED, fixS *fixp)
 #undef F
 #undef MAP
 
+#ifdef TE_AMIGA
+  /* Kickstart 1.x has no separate EXT_ABSREF8/16 records.  Only
+     change the external record after the original addend has been
+     computed.  Modern linkers may interpret these as PC relative.  */
+  if (amiga_kick1_hunks && OUTPUT_FLAVOR == bfd_target_amiga_flavour
+      && fixp->fx_addsy && S_GET_SEGMENT (fixp->fx_addsy) == undefined_section)
+    {
+      if (code == BFD_RELOC_8)
+	code = BFD_RELOC_8_PCREL;
+      else if (code == BFD_RELOC_16)
+	code = BFD_RELOC_16_PCREL;
+      else if (code == BFD_RELOC_32_PCREL)
+	{
+	  as_bad_where (fixp->fx_file, fixp->fx_line,
+			_("32-bit PC-relative external reference in Kickstart 1.x Hunk"));
+	  return NULL;
+	}
+    }
+#endif
   reloc = notes_alloc (sizeof (arelent));
   reloc->sym_ptr_ptr = notes_alloc (sizeof (asymbol *));
   *reloc->sym_ptr_ptr = symbol_get_bfdsym (fixp->fx_addsy);
@@ -1670,6 +1690,7 @@ amiga_phx_encoding (unsigned op)
       the_ins.numo = 2;
     }
   else if (!amiga_phx_opt
+	   && !(amiga_opt_speed && (op & 0xff38) == 0xe300)
 	   && (op != 0x4cdf || the_ins.numo != 2 || (the_ins.opcode[1] & 0xff)))
     return;
   else if (op == 0x2f3c && the_ins.numo == 3
@@ -1804,6 +1825,18 @@ amiga_select_encoding (const char *mnemonic)
     }
   if (the_ins.nrel)
     return;
+  /* A zero displacement is redundant and LEA preserves the CCR.  */
+  if ((op & 0xf1f8) == 0x41e8 && the_ins.numo == 2 && !the_ins.opcode[1])
+    {
+      op = (op & ~0x38) | 0x10;
+      the_ins.opcode[0] = op;
+      the_ins.numo = 1;
+    }
+  if ((op & 0xf1ff) == (0x41d0 | reg) && the_ins.numo == 1)
+    {
+      the_ins.numo = 0;
+      return;
+    }
   /* MOVEA.W and CMPA.W sign extend the immediate to 32 bits.  */
   if (((op & 0xf1ff) == 0x207c || (op & 0xf1ff) == 0xb1fc)
       && the_ins.numo == 3
@@ -3275,6 +3308,7 @@ m68k_ip (char *instring)
 		      || (opP == the_ins.operands
 			  && ((the_ins.opcode[0] >= 0x1000
 			       && the_ins.opcode[0] < 0x4000)
+			      || (the_ins.opcode[0] & 0xf1c0) == 0x41c0
 			      || (the_ins.opcode[0] & 0xf0c0) == 0x50c0)))
 		  && opP->reg >= ADDR0 && opP->reg <= ADDR7
 		  && opP->disp.size == SIZE_UNSPEC
@@ -5462,6 +5496,8 @@ md_begin (void)
   int i;
 
 #ifdef TE_AMIGA
+  if (amiga_kick1_hunks && !amiga_mot)
+    as_fatal (_("--amiga-kick1-hunks requires --amiga-mot"));
   if (amiga_no_opt)
     {
       if (!amiga_mot)
@@ -5651,6 +5687,12 @@ md_begin (void)
   /* Unsized synonyms share the variable-length MRI branches.  */
   if (amiga_mot)
     {
+      if (!symbol_find ("REPTN"))
+	symbol_table_insert (symbol_new ("REPTN", absolute_section,
+					    &zero_address_frag, -1));
+      S_SET_VOLATILE (symbol_find ("REPTN"));
+      str_hash_insert (op_hash, "shs", str_hash_find (op_hash, "scc"), 1);
+      str_hash_insert (op_hash, "slo", str_hash_find (op_hash, "scs"), 1);
       str_hash_insert (op_hash, "bhs", str_hash_find (op_hash, "bcc"), 1);
       str_hash_insert (op_hash, "blo", str_hash_find (op_hash, "bcs"), 1);
     }
@@ -7125,6 +7167,31 @@ amiga_machine (int cpu)
 
 /* ECHO concatenates strings and decimal constants without separators.  */
 static void
+amiga_printv (int unused ATTRIBUTE_UNUSED)
+{
+  char stopc, *stop = mri_comment_field (&stopc);
+  expressionS exp;
+  expression_and_evaluate (&exp);
+  if (exp.X_op == O_constant)
+    {
+      uint32_t value = exp.X_add_number;
+      printf ("$%" PRIX32 " %" PRId32 " \"", value, (int32_t) value);
+      for (int i = 24; i >= 0; i -= 8)
+	{
+	  unsigned char ch = value >> i;
+	  putchar (ISPRINT (ch) ? ch : '.');
+	}
+      fputs ("\" %", stdout);
+      for (int i = 31; i >= 0; --i)
+	putchar ('0' + ((value >> i) & 1));
+      putchar ('\n');
+    }
+  else
+    as_warn (_("PRINTV value is not yet absolute"));
+  mri_comment_end (stop, stopc);
+}
+
+static void
 amiga_echo (int unused ATTRIBUTE_UNUSED)
 {
   while (!is_end_of_stmt (*input_line_pointer))
@@ -7174,6 +7241,7 @@ amiga_m68k_pop_insert (void)
   static const pseudo_typeS extra[] =
     {
       {"echo", amiga_echo, 0},
+      {"printv", amiga_printv, 0},
       {"public", s_globl, 0},
       {"ifd", s_ifdef, 0},
       {"ifnd", s_ifdef, 1},
@@ -9041,6 +9109,8 @@ const struct option md_longopts[] = {
   {"amiga-mot", no_argument, NULL, OPTION_AMIGA_MOT},
 #define OPTION_AMIGA_SDREG (OPTION_MD_BASE + 9)
   {"amiga-sdreg", required_argument, NULL, OPTION_AMIGA_SDREG},
+#define OPTION_AMIGA_KICK1 (OPTION_MD_BASE + 18)
+  {"amiga-kick1-hunks", no_argument, NULL, OPTION_AMIGA_KICK1},
 #define OPTION_AMIGA_NO_OPT (OPTION_MD_BASE + 17)
   {"amiga-no-opt", no_argument, NULL, OPTION_AMIGA_NO_OPT},
 #define OPTION_AMIGA_PHXASS (OPTION_MD_BASE + 16)
@@ -9076,6 +9146,9 @@ md_parse_option (int c, const char *arg)
       if (!arg || arg[0] < '0' || arg[0] > '7' || arg[1])
 	as_fatal (_("expected address register number 0 to 7"));
       amiga_near_reg = ADDR0 + arg[0] - '0';
+      break;
+    case OPTION_AMIGA_KICK1:
+      amiga_kick1_hunks = true;
       break;
     case OPTION_AMIGA_NO_OPT:
       amiga_no_opt = true;
@@ -9284,6 +9357,7 @@ md_show_usage (FILE *stream)
 #ifdef TE_AMIGA
   fprintf (stream, _("--amiga-mot\t\texperimental Amiga Motorola syntax (implies --mri)\n"));
   fprintf (stream, _("--amiga-sdreg=N\t\tset initial small data register A0 to A7\n"));
+  fprintf (stream, _("--amiga-kick1-hunks\tlegacy external 8/16-bit Hunk references\n"));
   fprintf (stream, _("--amiga-no-opt\t\tdisable rewrites and retain explicit branch sizes\n"));
   fprintf (stream, _("--amiga-phxass\t\tnative PhxAss encodings and optimizations\n"));
   fprintf (stream, _("--amiga-phx-opt\t\tlegacy optimizations that may change flags\n"));

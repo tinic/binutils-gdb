@@ -883,6 +883,15 @@ macro_expand_body (sb *in, sb *out, formal_entry *formals,
 	      src++;
 	    }
 #ifdef TE_AMIGA
+	  else if (amiga_mot && src + 7 <= in->len
+		   && !memcmp (in->ptr + src, "<REPTN>", 7))
+	    {
+	      char index[32];
+	      snprintf (index, sizeof (index), "%" PRId64,
+			(int64_t) S_GET_VALUE (symbol_find ("REPTN")));
+	      sb_add_string (out, index);
+	      src += 7;
+	    }
 	  else if (amiga_mot && src < in->len && in->ptr[src] == '#')
 	    {
 	      ++src;

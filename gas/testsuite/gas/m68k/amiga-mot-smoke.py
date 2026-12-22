@@ -152,6 +152,73 @@ limit
             if "60020001 " + expected not in dump:
                 raise ValueError(dump)
     print("Fixed-width conditional data and invalid alternatives passed")
+    repeat = d / "repeat.s"
+    repeat.write_text(r""" xdef before,after
+before:
+put macro
+ bra.s .n_\<REPTN>
+ nop
+.n_\<REPTN>
+ dc.w REPTN
+ endm
+ rept 2
+ put
+ endr
+ printv 12
+ shs d0
+ slo d1
+ rept 3
+ dc.b REPTN
+ rept 2
+ dc.b REPTN
+ endr
+ dc.b REPTN
+ endr
+ dc.b REPTN
+after:
+.value set 1
+ if .value=0
+ fail equality
+ endc
+ if .value=1
+ dc.b $55
+ endc
+ rept 2
+ dc.b \+
+ endr
+""")
+    out = run(args.assembler, "--amiga-mot", "-m68000", "-o", obj, repeat)
+    dump = run(args.objdump, "-st", obj)
+    if ('$C 12 "...." %00000000000000000000000000001100' not in out
+            or "60024e71 00006002 4e710001 54c055c1" not in dump
+            or "00000100 01000101 02000102 ff550001" not in dump
+            or any(not re.search(rf" g .* {name}$", dump, re.M)
+                   for name in ("before", "after"))):
+        raise ValueError(out + dump)
+    print("Nested repeat indices, local SET, equality and exports passed")
+    legacy = d / "legacy.s"
+    legacy.write_text(""" xref ext
+ dc.b ext,0
+ dc.w ext
+ dc.l ext
+ jsr ext(a6)
+ bsr.w ext
+""")
+    for flags, expected in [
+            ([], ["RELOC8", "RELOC16", "RELOC16", "RELOC32", "RELRELOC16"]),
+            (["--amiga-kick1-hunks"], ["RELRELOC8", "RELRELOC16", "RELRELOC16",
+                                       "RELRELOC16", "RELOC32"])]:
+        run(args.assembler, "--amiga-mot", "-m68000", "-l", *flags, "-o", obj, legacy)
+        dump = run(args.objdump, "-sr", obj)
+        records = re.findall(r"^[0-9a-f]+ +(\S+) +ext$", dump, re.M)
+        if records != expected:
+            raise ValueError(dump)
+        if "00000000 00000000 4eae0000 61000000" not in dump:
+            raise ValueError(dump)
+    legacy.write_text(" dc.l ext-*\n")
+    run(args.assembler, "--amiga-mot", "--amiga-kick1-hunks",
+        "-o", obj, legacy, expected=1)
+    print("Modern and Kickstart 1.x external references passed")
     unoptimized = d / "no-opt.s"
     unoptimized.write_text(""" bra.s nearby
  nop

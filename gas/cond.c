@@ -112,8 +112,12 @@ s_ifdef (int test_defined)
 		    && !strcmp (entry->original_name, name);
       free (key);
     }
-  else if (amiga_mot && amiga_float_literal (name))
-    extra_defined = true;
+  else if (amiga_mot)
+    {
+      char *scoped = amiga_scope_label (name, 0);
+      extra_defined = amiga_float_literal (scoped) != NULL;
+      symbolP = symbol_find (scoped);
+    }
   else
 #endif
     symbolP = symbol_find (name);

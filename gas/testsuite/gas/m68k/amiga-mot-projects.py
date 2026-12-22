@@ -6,10 +6,78 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+import shutil
 import subprocess
 
 
+def mixer_cases(root):
+    # Mirror the object rules. Files normally copied by make are staged
+    # under OUT so each example sees its own configuration headers.
+    for name, flag in [
+            ("Converter/converter", "CONVERTER"), ("Mixer/mixer", "MIXER"),
+            ("Plugins/plugins", "PLUGINS"), ("Examples/GFX/font", "FONT"),
+            ("Examples/GFX/blitter", "BLITTER"),
+            ("Examples/GFX/copperlists", "COPPERLIST"),
+            ("Examples/Support/support", "SUPPORT"),
+            ("Examples/Data/tiles", "TILES"), ("Examples/Data/samples", "SAMPLES"),
+            ("Examples/Data/module", "MOD"), ("Examples/PTPlayer/ptplayer", ""),
+            ("Examples/LSP/LightSpeedPlayer", ""),
+            ("Examples/LSP/LightSpeedPlayer_cia", "")]:
+        yield name + ".asm", "68000", ["BUILD_" + flag + "=1"] if flag else []
+    yield "Examples/Startup/PhotonsMiniWrapper.asm", "68010", []
+    for directory, suffix in [
+            ("SingleMixer", "SM"), ("SingleMixerHQ", "SM"),
+            ("MultiMixer", "MM"), ("MultiPairedMixer", "MP"),
+            ("MinimalMixer", ""), ("ExternalIRQ", ""), ("Callback", "CB"),
+            ("Plugin", "PL"), ("CMixer", ""), ("OSLegal", "")]:
+        base = "Examples/" + directory + "Source/"
+        for path in sorted((root / base).glob("*.asm")):
+            yield base + path.name, "68000", ["BUILD_DBUFFERS=1"] if suffix else []
+        yield base + "Mixer/mixer.asm", "68000", ["BUILD_MIXER=1"]
+        if suffix:
+            yield base + "Support/strings.asm", "68000", ["BUILD_STRINGS_" + suffix + "=1"]
+        if (root / base / "Plugins").is_dir():
+            yield base + "Plugins/plugins.asm", "68000", ["BUILD_PLUGINS=1"]
+    base = "Tools/PerformanceTestSource/"
+    common = ["BUILD_MIXER_POSTFIX=1", "BUILD_MIXER_WRAPPER=1"]
+    yield base + "PerformanceTest.asm", "68000", ["BUILD_DBUFFERS=1", common[1]]
+    yield base + "Mixer/mixer_wrapper.asm", "68000", ["BUILD_MIXER=1", *common]
+    yield base + "Plugins/plugins_wrapper.asm", "68000", [
+        "BUILD_PLUGINS=1", *common, "BUILD_PLUGINS_WRAPPER=1"]
+    yield base + "Support/strings.asm", "68000", ["BUILD_STRINGS_PMIX=1"]
+
+
+def mixer_paths(root, ndk, source, folder):
+    examples = root / "Examples"
+    paths = [root, ndk, examples / "GFX", examples / "Data", root / "Converter",
+             examples / "PTPlayer"]
+    parts = source.relative_to(root).parts
+    if parts[1].endswith("Source"):
+        base = root.joinpath(*parts[:2])
+        for sub in ("Mixer", "Plugins"):
+            if not (base / sub).is_dir():
+                continue
+            dest = folder / sub
+            dest.mkdir()
+            for ext in (".asm", ".i"):
+                filename = sub.lower() + ext
+                shutil.copyfile(root / sub / filename, dest / filename)
+                if source == base / sub / filename:
+                    source = dest / filename
+            for header in (base / sub).glob("*.i"):
+                shutil.copyfile(header, dest / header.name)
+            paths.append(dest)
+        paths.append(base / "Support")
+    elif parts[1] != "Startup":
+        paths.append(root / "Mixer")
+    paths.extend([examples / "Support", source.parent])
+    return source, paths
+
+
 def cases(project, root, cpu):
+    if project == "mixer":
+        yield from mixer_cases(root)
+        return
     if project == "agaos":
         # Native src/Makefile inputs. Exclude the top-level .S file.
         for path in sorted((root / "src").glob("*/*.s")):
@@ -106,6 +174,8 @@ def probe(args, root, case):
             includes.append(args.ndk)
         if args.project == "agaos":
             includes.extend(args.extra_include)
+    if args.project == "mixer":
+        source, includes = mixer_paths(root, args.ndk, source, folder)
     result = {}
     kinds = ["gas", "reference"]
     if args.project == "devpac" and args.reference:
@@ -114,12 +184,16 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project == "mixer":
+                cmd.append("--amiga-kick1-hunks")
+                if cpu == "68010":
+                    cmd.append("--amiga-no-opt")
             if (args.project in ("parcade", "devpac")
                     and not args.phx_opt and not args.opt_speed):
                 cmd.append("--amiga-no-opt")
             if args.project in ("identify", "xsysinfo"):
                 cmd.extend(["--amiga-esc", "--amiga-small-code", "--amiga-opt-speed"])
-            elif args.opt_speed:
+            elif args.opt_speed or (args.project == "mixer" and cpu != "68010"):
                 cmd.append("--amiga-opt-speed")
             if args.project == "identify":
                 # vasm also searches the source file's directory.
@@ -140,6 +214,10 @@ def probe(args, root, case):
             cmd = [args.reference, "-quiet", "-Fhunk"]
             if kind == "devpac" or args.project == "parcade":
                 cmd.append("-devpac")
+            elif args.project == "mixer":
+                cmd.extend(["-nowarn=62", "-kick1hunks", "-allmp"])
+                if cpu == "68010":
+                    cmd.append("-no-opt")
             elif args.project == "luett":
                 cmd.extend(["-wfail", "-x", "-kick1hunks"])
             elif args.project in ("xsysinfo", "identify"):
@@ -176,7 +254,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     subdir = {"adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "luett": ".", "identify": ".", "xsysinfo": ".",
-              "parcade": "Source", "agaos": "."}
+              "parcade": "Source", "agaos": ".", "mixer": "."}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
     p.add_argument("--opt-speed", action="store_true",

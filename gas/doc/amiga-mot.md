@@ -27,6 +27,7 @@ that produced a Hunk object under the tested vasm 2.0f options, except for the n
 | identify with FlexCat and MMU includes | 25 | 25 | 25 | 25 |
 | itslauri startup probes (68040, --opt-speed) | 4 | 4 | 4 | 4 |
 | fat95 subset (--opt-speed) | 9 | 8 | 8 | 8 |
+| AmigaAudioMixer object rules | 45 | 45 | 45 | 45 |
 | agaos (native PhxAss 4.40) | 40 | 38 | 38 | 38 |
 | Parcade DevPac wrapper | 1 | 1 | 1 | 1 |
 
@@ -865,3 +866,27 @@ The option conflicts with --amiga-phx-opt, --amiga-phxass,
 --amiga-phx-branches and --amiga-opt-speed. Parcade now matches
 across all eight previously differing sections, including relocation
 offsets. All 274 accepted DevPac wrappers still agree.
+
+### Repeated code and legacy references
+
+The AmigaAudioMixer probes cover 45 objects including variants of the
+same source with different configuration headers. REPTN starts at zero
+and returns to the enclosing index after ENDR, or -1 outside a repeat.
+Macro labels can embed the index with `\<REPTN>`. Local SET and EQU
+use the same scope as references. A single equals sign compares values
+inside expressions. PRINTV displays a resolved 32-bit value in hex,
+decimal, printable bytes and binary.
+
+The speed option also substitutes ADD for ASL by one on pre-060
+targets. It leaves LSL alone. The optimizer folds zero displacements
+in LEA and can omit an identity LEA. Use --amiga-no-opt for code
+that depends on fixed widths.
+
+**Linker caveat.** Use --amiga-kick1-hunks only with a consumer
+expecting the older external reference convention. With this option,
+8-bit and 16-bit absolute external references use EXT_REF8 and
+EXT_REF16. GNU objdump interprets them as RELRELOC8 and RELRELOC16.
+There is no longer a distinct record for the absolute case. External
+32-bit PC-relative references are rejected. Normal GAS output retains
+the distinct relocation types. Matching these legacy objects does
+not establish correct runtime addresses under a modern linker.

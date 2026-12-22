@@ -1107,7 +1107,7 @@ read_a_source_file (const char *name)
 			      && is_whitespace (rest[5]))
 			    {
 			      input_line_pointer = rest + 6;
-			      amiga_float_equ (line_start);
+			      amiga_float_equ (amiga_scope_label (line_start, 0));
 			      continue;
 			    }
 #endif
@@ -3391,14 +3391,21 @@ do_repeat (size_t count, const char *start, const char *end,
   sb_terminate (&one);
 
   limit = (size_t) LONG_MAX < 0xffffffff ? (size_t) LONG_MAX : 0xffffffff;
-  if (_bfd_mul_overflow (count, one.len, &total) || total > limit)
+  bool expand_plus = expander && !*expander && strstr (one.ptr, "\\+");
+#ifdef TE_AMIGA
+  bool indexed = amiga_mot && !strcasecmp (start, "REPT") && one.len;
+#else
+  const bool indexed = false;
+#endif
+  if (_bfd_mul_overflow (count, one.len, &total) || total > limit
+      || (indexed && count > (limit - total) / 48))
     {
       as_bad_where (file, line,
 		    _("excessive count %zu for %s - ignored"), count, start);
       count = 1;
     }
 
-  if (expander != NULL && !*expander && strstr (one.ptr, "\\+") != NULL)
+  if (expand_plus || indexed)
     {
       /* The 3 here and below are arbitrary, added in an attempt to limit
 	 re-allocation needs in sb_add_...() for moderate repeat counts.  */
@@ -3409,6 +3416,21 @@ do_repeat (size_t count, const char *start, const char *end,
 	  const char *ptr, *bs;
 	  sb processed;
 
+#ifdef TE_AMIGA
+	  /* A SET between iterations also reaches macros invoked from
+	     the body.  The input stack restores the enclosing value.  */
+	  if (indexed)
+	    {
+	      char index[48];
+	      snprintf (index, sizeof (index), "REPTN SET %zu\n", done);
+	      sb_add_string (&many, index);
+	      if (!expand_plus)
+		{
+		  sb_add_sb (&many, &one);
+		  continue;
+		}
+	    }
+#endif
 	  sb_build (&processed, one.len + 3);
 
 	  for (ptr = one.ptr; (bs = strchr (ptr, '\\')) != NULL; )
@@ -4068,7 +4090,7 @@ parse_one_float (int float_type, char temp[MAXIMUM_NUMBER_OF_CHARS_FOR_FLOAT])
 	{
 	  char *name, *start = input_line_pointer;
 	  char c = get_symbol_name (&name);
-	  char *literal = amiga_float_literal (name);
+	  char *literal = amiga_float_literal (amiga_scope_label (name, 0));
 	  restore_line_pointer (c);
 	  if (literal)
 	    resume = input_line_pointer;
@@ -6799,6 +6821,10 @@ equals (char *sym_name, int reassign)
   if (flag_mri)
     stop = mri_comment_field (&stopc);
 
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    sym_name = amiga_scope_label (sym_name, 0);
+#endif
   assign_symbol (sym_name, reassign >= 0 ? !reassign : reassign);
 
 #ifdef TE_AMIGA

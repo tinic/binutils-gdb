@@ -1785,6 +1785,10 @@ operatorf (int *num_chars)
       return ret;
 
     case '=':
+#ifdef TE_AMIGA
+      if (amiga_mot && input_line_pointer[1] != '=')
+	return O_eq;
+#endif
       if (input_line_pointer[1] != '=')
 	return op_encoding[c];
 
