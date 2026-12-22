@@ -1118,7 +1118,13 @@ relative to a fixed label and one relative to the current location.
 
 The optimizer can replace immediate addition or subtraction by one
 through eight with ADDQ or SUBQ and a comparison against zero with
-TST. Destination fixups move with their extension words. A forward
+TST. OR and EOR with an immediate zero can also become TST on data
+registers. For memory destinations this rewrite requires explicit speed
+optimisation. It removes the write cycle, so avoid --amiga-opt-speed
+and OPT O+ for code that relies on writes to device registers. The status register
+and CCR retain their original instructions.
+
+Destination fixups move with their extension words. A forward
 ADDA.L label difference can use LEA when the existing distance bound
 proves it fits. TC is a register in MOVEC and PMOVE operands and can
 also name data elsewhere.

@@ -389,6 +389,12 @@ size equ *-hdr""", ["--amiga-opt-speed"], ["50805181 06420010 54834e75"]),
          " dc.l _CHIP\nsize equ 4", [], ["0000000e 00000012 00000014"]),
         ("base: nop\n.loop: nop\ntmp equr d0\nfield rs.b 1\n"
          " moveq #1,tmp\n bra.s .loop", [], ["4e714e71 700160fa"]),
+        (" ori.w #0,(a0)\n eori.b #0,(a1)\n eori.l #0,d3", [],
+         ["00500000 0a110000 4a83"]),
+        (" ori.w #0,0(a1,d0.w)\n or.w #0,(a1)+\n ori.l #0,-(a2)\n"
+         " eori.w #0,(a1)\n ori.w #0,sr\n ori.b #0,ccr\n ori.w #0,addr\n"
+         "addr: dc.l 0", ["--amiga-opt-speed"],
+         ["4a710000 4a594aa2 4a51007c 0000003c", "00004a79 00000018", "RELOC32"]),
         (" rsset 10\nD1 rs.b 1\nD2 rs.b 1\n dc.b D1,D2\n"
          " move.l #D1,d0\n move.l D1,D2", [], ["0a0b700a 2401"]),
         (" addq.l #finish-begin,a1\n subq.w #finish-begin,4(a2)\n"

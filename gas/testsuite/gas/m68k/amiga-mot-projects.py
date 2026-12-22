@@ -40,6 +40,28 @@ def stage_shape(args, root):
     shutil.copyfile(generated / "Strings.asm", args.out / "Strings.asm")
 
 
+def check_swaptro(load, path, archive, ks13):
+    image = load(path)
+    expected = load(archive)
+    if ks13:
+        # vlink places the second code hunk before BSS and omits its
+        # trailing zero storage. Verify the archived layout explicitly.
+        if (len(expected) != 3 or len(image) != 3
+                or [h[1] for h in expected] != [1001, 1001, 1003]
+                or expected[1][2] != 20321 or expected[1][0] != 0x40005000):
+            raise ValueError("unexpected archived 6_ks13 layout")
+        expected = [expected[i] for i in (0, 2, 1)]
+        for i, (size, kind, length, data, relocs) in enumerate(expected):
+            if i == 2:
+                length = size & 0x3fffffff
+                data = data.ljust(length * 4, b"\0")
+            mapped = sorted((offset, (0, 2, 1)[target]) for offset, target in relocs)
+            expected[i] = (size, kind, length, data, mapped)
+    if image != expected:
+        raise ValueError(f"{path} differs from {archive} after layout adjustment")
+    print(path.name, "matched", archive.name, "after layout adjustment" if ks13 else "load image")
+
+
 def check_tdw(path, edition):
     # Mirror rebuild.py's packaging step only after checking the complete
     # single-hunk layout. Preserve every code byte and relocation offset.
@@ -505,6 +527,10 @@ def cases(project, root, cpu):
     if project == "desire-fm":
         for source in [root / "_main.asm", *sorted(root.glob("*/*.asm"))]:
             yield source.relative_to(root).as_posix(), "68000", ["DEBUG=0"]
+        return
+    if project == "swaptro":
+        for variant in ("standard", "ks13"):
+            yield "6.s", "68000", [], variant
         return
     if project == "sakura":
         for source in sorted(root.rglob("*.s")):
@@ -1172,6 +1198,11 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project == "swaptro":
+                if mode == "ks13":
+                    cmd.extend(["--amiga-devpac", args.out / "nocase.s"])
+                else:
+                    cmd.append("--amiga-no-opt")
             if args.project == "desire-fm":
                 cmd.append("--amiga-opt-speed")
             if args.project == "sakura":
@@ -1311,6 +1342,9 @@ def probe(args, root, case):
             continue
         else:
             cmd = [args.reference, "-quiet", "-Fhunk"]
+            if args.project == "swaptro":
+                cmd.extend(["-devpac", "-nocase"] if mode == "ks13"
+                           else ["-ldots", "-no-opt", "-wfail"])
             if args.project == "desire-fm":
                 cmd.extend(["-opt-fconst", "-nowarn=62", "-x", "-linedebug"])
             if args.project == "sakura" and cwd.name == "RAWImageView":
@@ -1453,7 +1487,7 @@ def probe(args, root, case):
             elif args.project == "femu":
                 if name != "femu.asm":
                     cmd.append("-m68881")
-            elif args.project not in (*SHAPE, "desire-fm", "sakura", "circumvent", "moon70", "chalamet", "ramjam-compat", "ramjam", "zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
+            elif args.project not in (*SHAPE, "swaptro", "desire-fm", "sakura", "circumvent", "moon70", "chalamet", "ramjam-compat", "ramjam", "zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
                                       "playground-compat", "utils", "utils-compat", "sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
                                      "lessons", "lessons-compat"):
                 cmd.append("-phxass")
@@ -1611,7 +1645,7 @@ def probe(args, root, case):
             cmd[cmd.index("-Fhunk")] = "-Fhunkexe"
             if args.project == "boing":
                 cmd[cmd.index("-linedebug")] = "-nosym"
-            elif args.project in ("sakura", "tdw", "adoom-sound", "zero", "menace", "amigameboy", "egregious", "amimsx", "amipcengine", "amimastergear"):
+            elif args.project in ("swaptro", "sakura", "tdw", "adoom-sound", "zero", "menace", "amigameboy", "egregious", "amimsx", "amipcengine", "amimastergear"):
                 cmd.insert(1, "-nosym")
             cmd[cmd.index(obj)] = exe
             with (folder / "executable.log").open("wb") as log:
@@ -1620,7 +1654,12 @@ def probe(args, root, case):
                 target = folder / "gas.exe"
                 subprocess.run([args.project_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
                                timeout=15, check=True, stdout=log, stderr=subprocess.STDOUT)
-            if args.project == "tdw":
+            if args.project == "swaptro":
+                load = runpy.run_path(str(Path(__file__).with_name("amiga-mot-compare.py")))["load_image"]
+                archive = root / ("6_ks13" if mode == "ks13" else "6")
+                for image in (target, exe):
+                    check_swaptro(load, image, archive, mode == "ks13")
+            elif args.project == "tdw":
                 for image in (target, exe):
                     check_tdw(image, cwd.parent)
             elif target.read_bytes() != exe.read_bytes():
@@ -1819,7 +1858,7 @@ def stage_haujobb(args, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    subdir = {**dict.fromkeys(SHAPE, "."), "desire-fm": ".", "sakura": "ASM", "volamos-libs": "fixtures", "ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
+    subdir = {**dict.fromkeys(SHAPE, "."), "swaptro": "dec", "desire-fm": ".", "sakura": "ASM", "volamos-libs": "fixtures", "ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
               "sample": ".", "hagen": "Sources", "hagen-compat": "Sources", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
@@ -1873,7 +1912,7 @@ def main():
         p.error("--volamos requires volamos-libs, agaos, ahi, adoom-phx, devpac-phx or startup and --reference pointing at native PhxAss")
     if args.project == "devpac-context" and not args.extra_include:
         p.error("devpac-context requires --extra-include with devices/ahi.i")
-    if args.project not in ("desire-fm", "volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("swaptro", "desire-fm", "volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -1884,10 +1923,10 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("desire-fm", "sakura", "volamos-libs", "tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+        if (args.project not in ("swaptro", "desire-fm", "sakura", "volamos-libs", "tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
                 or not args.reference or (args.volamos and args.project != "volamos-libs")):
-            p.error("--project-ld requires volamos-libs with PhxAss or desire-fm, sakura, tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+            p.error("--project-ld requires volamos-libs with PhxAss or swaptro, desire-fm, sakura, tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
@@ -1896,7 +1935,7 @@ def main():
     args.out.mkdir()
     if args.project in SHAPE:
         stage_shape(args, root)
-    if args.project == "tdw":
+    if args.project in ("swaptro", "tdw"):
         (args.out / "nocase.s").write_text(" opt nocase\n")
     if args.project == "devpac-adjusted":
         stage_devpac(root, args.out / "headers")

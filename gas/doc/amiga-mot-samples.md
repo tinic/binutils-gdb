@@ -2035,3 +2035,24 @@ the display.
 The memory macros repeatedly add forward sizes to _CHIP. The font
 uses D1 through D4 for RS offsets, and logo.asm branches back across
 EQUR declarations. The smoke tests isolate all three cases.
+
+## Stage-Swaptro
+
+    python amiga-mot-projects.py swaptro AS CHECKOUT OUT --reference VASM --project-ld LD
+
+Ozzyboshi/Stage-Swaptro c63cd1b6 uses two builds of dec/6.s. The
+standard version disables optimization and the Kickstart 1.3 version
+uses Devpac mode with case folding. Both object comparisons match.
+For each variant, check the stripped GNU ld and direct vasm programs
+independently against the archived program.
+
+The standard load image matches dec/6. The archived vlink output
+dec/6_ks13 puts the second code hunk ahead of BSS and stores only
+81284 of its allocated 81920 bytes. The check verifies that layout,
+restores 636 zero bytes, reorders the hunks and remaps all relocation
+targets. Both images match after those adjustments. No patches are
+applied and the test does not check playback or boot a disk.
+
+The separate speed-mode sample dec/code_from_48000.asm matches vasm
+with a zero immediate OR rewritten to TST on indexed memory. This is
+not the command used to reproduce the archived programs.

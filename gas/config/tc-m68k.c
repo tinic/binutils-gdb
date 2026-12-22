@@ -2113,6 +2113,13 @@ amiga_select_encoding (const char *mnemonic)
       unsigned int replacement = 0;
       if ((op & 0xff00) == 0x0c00 && !imm && (op & 0x38) != 0)
 	replacement = 0x4a00 | (op & 0xff);
+      /* A memory TST drops the write cycle.  Require explicit speed
+	 optimisation for memory operands, which can address device I/O.  */
+      else if (!amiga_native_phx && !amiga_genam && !imm
+	       && ((op & 0xff00) == 0 || (op & 0xff00) == 0x0a00)
+	       && (op & 0x3f) != 0x3c
+	       && (amiga_opt_speed || (op & 0x38) == 0))
+	replacement = 0x4a00 | (op & 0xff);
       else if (!amiga_native_phx && !imm && (op & 0xff00) == 0x0200
 	       && (op & 0x3f) != 0x3c
 	       && (amiga_opt_clr || (current_architecture & (m68010 | m68020up))))
