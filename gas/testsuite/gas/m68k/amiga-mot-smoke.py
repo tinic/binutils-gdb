@@ -154,8 +154,13 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" machine 68010\n movem.l (sp)+,a0-a1\n movem.l (sp)+,d0-d1\n"
+         " movem.l d0-d1,-(sp)\n movem.l (sp)+,a0\n move.l #$30000,d1\n"
+         " cmpi.w #0,b-a(a0)\n subq.w #1,b-a(a5)\na:\nb: rts",
+         ["--amiga-vasm-16", "--amiga-phx-branches"],
+         ["4cdf0300 4cdf0003 48e7c000 205f223c", "00030000 4a505355 4e750000"]),
         (" MACRO<TEST>\n nop\n ENDM\n TEST\n cnop 0,8\n rts\n"
-         " section sprites,bss,chip\n ds.l 1", ["--amiga-zero-pad"],
+         " section sprites,bss,chip\n ds.l 1", ["--amiga-vasm-16"],
          ["4e710000 00000000 4e750000"]),
         ("count = (last-first)/2\n ds.w count*2\n ds.l count\n"
          "first: dc.w 1,2\nlast: dc.l $11223344", [],
@@ -1096,7 +1101,7 @@ other:
         invalid = d / "invalid.s"
         invalid.write_text(bad + "\n")
         run(args.assembler, "--amiga-mot", "-o", obj, invalid, expected=1)
-    for flags in (["--amiga-zero-pad"], ["--amiga-sdreg=5"], ["--amiga-mot", "--amiga-sdreg=8"]):
+    for flags in (["--amiga-vasm-16"], ["--amiga-sdreg=5"], ["--amiga-mot", "--amiga-sdreg=8"]):
         run(args.assembler, *flags, "-o", obj, source, expected=1)
     for cpu in ("68000", "68030", "68060"):
         run(args.assembler, "--amiga-mot", "--amiga-sdreg=5", "-m" + cpu,

@@ -313,7 +313,7 @@ def probe(args, root, case):
                 cmd.extend(["--amiga-case-macros", "--amiga-kick1-hunks",
                             "--defsym", "__VASM=1"])
             if args.project == "rocklobster":
-                cmd.append("--amiga-zero-pad")
+                cmd.append("--amiga-vasm-16")
             if args.project in ("haujobb-c2p", "rocklobster"):
                 cmd.append("--amiga-no-opt")
             if args.project == "haujobb":
@@ -424,6 +424,45 @@ def probe(args, root, case):
     return key, result
 
 
+def flat_binary(args, cwd, name, cpu, gas_flags, ref_flags):
+    marker = args.out / "end.s"
+    marker.write_text(" xdef __amiga_flat_end\n__amiga_flat_end:\n")
+    base = args.out / Path(name).stem
+    obj, raw, ref = (base.with_suffix(ext) for ext in (".o", ".raw", ".ref"))
+    subprocess.run([args.assembler, "--amiga-mot", *gas_flags,
+                    "-m" + cpu, "-l", "-o", obj, name, marker],
+                   cwd=cwd, check=True, timeout=30)
+    listing = subprocess.check_output([args.objdump, "-tr", obj],
+                                      text=True, timeout=30)
+    end = re.search(r"^([0-9a-fA-F]+)\s+g\s+CODE\s+.* __amiga_flat_end$",
+                    listing, re.MULTILINE)
+    # At origin zero the only supported fixups are absolute references
+    # to the same code section. Their addends are already in the bytes.
+    relocations = listing.split("RELOCATION RECORDS")[1:]
+    if not end or any(not re.fullmatch(r"FOR \[CODE\]:\s+OFFSET\s+TYPE\s+VALUE"
+                                        r"(?:\s+[0-9a-fA-F]+\s+RELOC32\s+CODE)*",
+                                        block.strip()) for block in relocations):
+        raise ValueError(f"{name} needs one flat code payload")
+    subprocess.run([args.objcopy, "-O", "binary", obj, raw],
+                   check=True, timeout=30)
+    # Hunk sizes include longword padding. Never strip actual trailing
+    # NOPs or zeros, or use the reference length to truncate GAS output.
+    data = raw.read_bytes()
+    size = int(end[1], 16)
+    if not 0 <= len(data) - size < 4:
+        raise ValueError(f"{name} has unexpected section padding")
+    if args.reference:
+        subprocess.run([args.reference, "-quiet", "-Fbin", *ref_flags,
+                        "-m" + cpu, "-o", ref, name],
+                       cwd=cwd, check=True, timeout=30)
+        if data[:size] != ref.read_bytes():
+            raise ValueError(f"{name} raw bytes differ")
+    result = data[:size]
+    raw.write_bytes(result)
+    print(name, size, "bytes", "matched" if args.reference else "assembled")
+    return result
+
+
 def stage_haujobb(args, root):
     """Build the INCBIN payloads in a private copy of wos."""
     if args.out.is_relative_to(root):
@@ -431,40 +470,9 @@ def stage_haujobb(args, root):
     stage = args.out / "wos"
     shutil.copytree(root, stage)
     sub = stage / "sub"
-    marker = args.out / "end.s"
-    marker.write_text(" xdef __c2p_end\n__c2p_end:\n")
     for name, cpu, _ in cases("haujobb-c2p", sub, None):
-        base = args.out / Path(name).stem
-        obj, raw, ref = (base.with_suffix(ext) for ext in (".o", ".raw", ".ref"))
-        subprocess.run([args.assembler, "--amiga-mot", "--amiga-no-opt",
-                        "-m" + cpu, "-l", "-o", obj, name, marker],
-                       cwd=sub, check=True, timeout=30)
-        listing = subprocess.check_output([args.objdump, "-tr", obj],
-                                          text=True, timeout=30)
-        end = re.search(r"^([0-9a-fA-F]+)\s+g\s+CODE\s+.* __c2p_end$",
-                        listing, re.MULTILINE)
-        # At origin zero the only supported fixups are absolute references
-        # to the same code section. Their addends are already in the bytes.
-        relocations = listing.split("RELOCATION RECORDS")[1:]
-        if not end or any(not re.fullmatch(r"FOR \[CODE\]:\s+OFFSET\s+TYPE\s+VALUE"
-                                            r"(?:\s+[0-9a-fA-F]+\s+RELOC32\s+CODE)*",
-                                            block.strip()) for block in relocations):
-            raise ValueError(f"{name} needs one flat code payload")
-        subprocess.run([args.objcopy, "-O", "binary", obj, raw],
-                       check=True, timeout=30)
-        # Hunk sizes include longword padding. Never strip actual trailing
-        # NOPs or zeros, or use the reference length to truncate GAS output.
-        data = raw.read_bytes()
-        size = int(end[1], 16)
-        if not 0 <= len(data) - size < 4:
-            raise ValueError(f"{name} has unexpected section padding")
-        if args.reference:
-            subprocess.run([args.reference, "-quiet", "-Fbin", "-no-opt",
-                            "-m" + cpu, "-o", ref, name],
-                           cwd=sub, check=True, timeout=30)
-            if data[:size] != ref.read_bytes():
-                raise ValueError(f"{name} raw bytes differ")
-        (sub / name).with_suffix(".bin").write_bytes(data[:size])
+        data = flat_binary(args, sub, name, cpu, ["--amiga-no-opt"], ["-no-opt"])
+        (sub / name).with_suffix(".bin").write_bytes(data)
     return stage
 
 
@@ -476,11 +484,11 @@ def main():
               "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
               "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
               "playsid": ".", "t7d": "framework", "t7d-examples": ".",
-              "t7d-demos": ".", "rocklobster": "demo"}
+              "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo"}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
-    p.add_argument("--objdump", type=Path, help="stage Haujobb with --objcopy")
-    p.add_argument("--objcopy", type=Path, help="stage Haujobb with --objdump")
+    p.add_argument("--objdump", type=Path, help="extract flat binaries with --objcopy")
+    p.add_argument("--objcopy", type=Path, help="extract flat binaries with --objdump")
     p.add_argument("--opt-speed", action="store_true",
                    help="enable MOVEQ/ADD constant synthesis (changes flags)")
     p.add_argument("--phx-opt", action="store_true",
@@ -500,7 +508,7 @@ def main():
         p.error("startup requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup") or not args.reference):
         p.error("--volamos requires agaos or startup and --reference pointing at native PhxAss")
-    if args.project not in ("devpac", "startup") and not args.ndk:
+    if args.project not in ("devpac", "startup", "rocklobster-flat") and not args.ndk:
         p.error("--ndk is required for application probes")
     args.extra_include = [p.resolve(strict=True) for p in args.extra_include]
     for key in ("assembler", "reference", "ndk", "locale", "volamos", "objdump", "objcopy"):
@@ -525,6 +533,15 @@ def main():
             if not dst.is_symlink() and dst.read_bytes() == target.encode("ascii"):
                 shutil.copyfile(dst.parent / target, dst)
         root = stage
+    if args.project == "rocklobster-flat":
+        if not (args.objdump and args.objcopy):
+            p.error("rocklobster-flat requires --objdump and --objcopy")
+        include = "-I" + str(root / "includes")
+        for name in ("launcher", "bootblock"):
+            flat_binary(args, root / "build", "../launcher/" + name + ".asm",
+                        "68010", ["--amiga-vasm-16", "--amiga-phx-branches", include],
+                        ["-phxass", include])
+        return 0
     if args.objdump or args.objcopy:
         if args.project != "haujobb" or not (args.objdump and args.objcopy):
             p.error("--objdump and --objcopy must be used together for haujobb")
