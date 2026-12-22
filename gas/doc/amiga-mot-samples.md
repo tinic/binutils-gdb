@@ -910,12 +910,23 @@ original scripts name Genam. It retains separate tool logs.
 | +Lib.s | 98,152 | 0 |
 | +Editor_Config.s | 18,872 | 0 |
 | +Interpreter_Config.s | 792 | 0 |
+| +Compiler_Config.s | 1,532 | 0 |
+| +Compiler_Config_restored.s | 1,532 | 0 |
 
-All seven load images match. Six whole files match. For +W.s GenAm
+All nine load images match. Eight whole files match. For +W.s GenAm
 reproduces the bundled AMOS/APSystem/AMOS.library byte for byte.
 GNU ld sets CHIP in the allocation table. GenAm repeats the flag on
 HUNK_DATA as well. The probe checks this single byte difference and
 rejects any other differences. This tests assembly and linking only.
+
+The official compiler source has EF BF BD in message 18 where both
+archived configurations contain A9. Compare both assemblers on the
+original first. In a separate staged copy restore that byte alone and
+check the entire padded hunk against AMOS/AMOSPro_Compiler_Config and
+AMOS/Tutorial/Extra_Configs/Compiler_Config.Backup. Both match.
+The original and restored payloads occupy 1531 and 1529 bytes before
+padding respectively. The archived copies also confirm that the
+apostrophe in message 41 does not quote the closing angle bracket.
 
 ### Knightmare
 

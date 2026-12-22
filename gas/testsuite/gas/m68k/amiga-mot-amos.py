@@ -13,6 +13,7 @@ def stage(root, work):
     work.mkdir()
     for path in root.glob("+*.s"):
         shutil.copyfile(path, work / path.name)
+    shutil.copyfile(root / "compiler/+Compiler_Config.s", work / "+Compiler_Config.s")
     for folder in ("includes", "bin"):
         shutil.copytree(root / folder, work / folder)
     for name in ("+LEqu.s", "+Lib_Size.s", "+Internal_Jumps.s",
@@ -24,6 +25,14 @@ def stage(root, work):
     for path in work.rglob("*"):
         if path.is_file() and path.suffix.lower() in (".s", ".asm", ".i"):
             path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
+    # The official source has UTF-8 replacement bytes in message 18.
+    # Keep the raw build too, so neither assembler gets a silent repair.
+    config = (work / "+Compiler_Config.s").read_bytes()
+    damaged = b"<\xef\xbf\xbd 1993 Europress Software Ltd.>"
+    if config.count(damaged) != 1:
+        raise ValueError("unexpected compiler message 18")
+    (work / "+Compiler_Config_restored.s").write_bytes(
+        config.replace(damaged, b"<\xa9 1993 Europress Software Ltd.>"))
     (work / "nocase.s").write_bytes(b" opt c-\n")
 
 
@@ -44,7 +53,8 @@ def main():
             subprocess.run(cmd, cwd=out, stdout=stream, stderr=subprocess.STDOUT,
                            check=True, timeout=90)
 
-    for name in ("W", "B", "Edit", "Monitor", "Lib", "Editor_Config", "Interpreter_Config"):
+    for name in ("W", "B", "Edit", "Monitor", "Lib", "Editor_Config", "Interpreter_Config",
+                 "Compiler_Config", "Compiler_Config_restored"):
         source = "+" + name + ".s"
         native = out / (name + ".native")
         exe = out / (name + ".ld")
@@ -59,6 +69,14 @@ def main():
         if image != load(exe):
             raise ValueError(f"{source} load image mismatch")
         expected = native.read_bytes()
+        if name == "Compiler_Config_restored":
+            # compiler/acdata extracts the padded code hunk for both files.
+            if len(image) != 1 or image[0][4]:
+                raise ValueError("expected one relocation-free configuration hunk")
+            for path in ("AMOS/AMOSPro_Compiler_Config",
+                         "AMOS/Tutorial/Extra_Configs/Compiler_Config.Backup"):
+                if image[0][3] != (root / path).read_bytes():
+                    raise ValueError(f"{source} differs from {path}")
         if name == "W":
             if expected != (root / "AMOS/APSystem/AMOS.library").read_bytes():
                 raise ValueError("native build differs from bundled AMOS.library")
