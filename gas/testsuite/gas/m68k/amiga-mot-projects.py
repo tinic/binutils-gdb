@@ -438,6 +438,14 @@ def cases(project, root, cpu):
     if project == "amimsx":
         yield "AmiMSX_Main_v3.1.asm", "68020", []
         return
+    if project == "planartunnel":
+        flags = ["TUNNEL_SCANLINES=64", "USE_BPL_SECTION=1", "USE_DBLBUF=1", "MATRIX_STACK_SIZE=0"]
+        yield "tunnel.s", "68000", flags, "release"
+        yield "tunnel.s", "68000", ["TUNNEL_SCANLINES=38", "USE_DBLBUF=1",
+                                     "MATRIX_STACK_SIZE=0", "COLORDEBUG=1"], "debug"
+        for stem in ("chordbase", "bassone", "exp-pi"):
+            yield "musicilario/singleinstr/" + stem + ".s", "68000", flags
+        return
     if project == "amipcengine":
         # Pin BUILDNUM so shallow clones produce identical titles.
         yield "src/Build.asm", "68020", ["BUILDNUM=455"], "test"
@@ -832,6 +840,8 @@ def probe(args, root, case):
         includes.extend(args.extra_include)
     if args.project == "amimsx":
         includes.insert(0, args.out)
+    if args.project == "planartunnel":
+        includes = [(root / name).parent, args.ndk]
     if args.project == "amipcengine":
         includes = [args.out, root / "src"]
     if args.project == "defender":
@@ -910,7 +920,7 @@ def probe(args, root, case):
         includes = [*args.extra_include, args.ndk, root, root / "Include"]
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
-    cwd = source.parent if args.project in ("defender", "amipcengine", "amigameboy", "ldos", "alpine", "t7d-examples", "t7d-demos") else root
+    cwd = source.parent if args.project in ("defender", "planartunnel", "amipcengine", "amigameboy", "ldos", "alpine", "t7d-examples", "t7d-demos") else root
     if args.project == "devpac-adjusted":
         cwd = args.out / "headers"
     if args.project == "tom":
@@ -1084,6 +1094,8 @@ def probe(args, root, case):
                 cmd.append("--amiga-phx-branches")
             if args.project in ("alpine", "blockyskies"):
                 cmd.append("--amiga-esc")
+            if args.project == "planartunnel":
+                cmd.extend(["--amiga-devpac", "--amiga-kick1-hunks", "--amiga-esc"])
             if args.project in ("vernon", "menace", "amigameboy", "egregious", "amimsx", "amipcengine", "amimastergear"):
                 cmd.append("--amiga-devpac")
                 if source.name.lower() in ("ccgame_start.s", "datastorm400.s"):
@@ -1217,6 +1229,8 @@ def probe(args, root, case):
                 cmd.append("-devpac")
                 if not name.startswith("hybrid/"):
                     cmd.append("-nocase")
+            elif args.project == "planartunnel":
+                cmd.extend(["-devpac", "-kick1hunks", "-esc"])
             elif args.project in ("vernon", "menace", "egregious"):
                 cmd.append("-devpac")
             elif args.project in ("chunky3d", "realtime3d", "monochrome"):
@@ -1413,7 +1427,7 @@ def probe(args, root, case):
                 subprocess.run([args.project_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
                                timeout=15, check=True, stdout=log, stderr=subprocess.STDOUT)
             if target.read_bytes() != exe.read_bytes():
-                if (args.project not in ("amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
+                if (args.project not in ("planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
                         and name not in ("src/dd.s", "AMBERMOON.S", "Protracker.asm", "src/boing.s")):
                     raise ValueError(f"{key} stripped executable differs")
                 compare = Path(__file__).with_name("amiga-mot-compare.py")
@@ -1566,7 +1580,7 @@ def main():
               "playground-flat": ".", "playground-compat": ".",
               "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
-              "renestraub-boot": ".", "defender": ".", "amimsx": ".", "amipcengine": ".", "amimastergear": "src", "amigameboy": "src", "egregious": ".", "prevue": ".",
+              "renestraub-boot": ".", "defender": ".", "amimsx": ".", "amipcengine": ".", "planartunnel": ".", "amimastergear": "src", "amigameboy": "src", "egregious": ".", "prevue": ".",
               "circumvent": ".", "moon70": ".", "nova68": "rom", "chalamet": ".", "ramjam-compat": "src", "ramjam": "src", "chunky3d": ".", "realtime3d": ".", "zero": "code", "atari800": "amiga68k", "ap040-flat": "tb", "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
               "knightmare": ".", "boing": ".", "darko": ".", "darko-kick1": ".",
               "pt4-compat": ".",
@@ -1620,10 +1634,10 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+        if (args.project not in ("planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
                 or not args.reference or args.volamos):
-            p.error("--project-ld requires amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+            p.error("--project-ld requires planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()

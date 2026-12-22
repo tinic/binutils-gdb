@@ -1788,3 +1788,19 @@ All seven 20-byte files round-tripped. The smoke suite also checks
 two simultaneous base registers, indexed access, and ENDB. The signed
 offset cases use vasm as the syntax reference. PhxAss 4.40 rejected
 the forward label with an offset in the test fixture.
+
+### Planartunnel
+
+Use Ozzyboshi/Planartunnel at 89436d42351208aad91e3db1441316011291851d
+with AProcessing initialized at b1326d6a4cbcd7d68e6e75ce741cb6c521b62092.
+
+    python amiga-mot-projects.py planartunnel AS CHECKOUT OUT --reference VASM --ndk INCLUDE --project-ld LD
+
+The two 68000 tunnel.s builds use 64 scanlines and a separate bitplane
+section, or 38 scanlines and COLORDEBUG. Both match on object contents,
+174 relocations each and decoded load images. The single-instrument
+programs chordbase, bassone and exp-pi also match, including the full
+8788, 7048 and 18712 executable bytes respectively. The Makefiles specify
+Devpac syntax, escape processing and Kickstart 1.x hunks. In particular
+vasm expands the DEBUG macro in Devpac mode. Its generic mode treats the
+name as a directive. Compression and disk packaging are outside this test.
