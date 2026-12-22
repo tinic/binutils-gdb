@@ -674,7 +674,11 @@ do_scrub_chars (size_t (*get) (char *, size_t), char *tostart, size_t tolen,
 	      state = old_state;
 	      PUT (ch);
 	    }
-	  else if (TC_STRING_ESCAPES && ch == '\\')
+	  else if (TC_STRING_ESCAPES && ch == '\\'
+#ifdef TE_AMIGA
+		   && (!amiga_mot || amiga_esc)
+#endif
+		   )
 	    {
 	      state = 6;
 	      PUT (ch);

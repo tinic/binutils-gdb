@@ -5156,7 +5156,13 @@ emit_expr_with_reloc (expressionS *exp,
 #ifndef WORKING_DOT_WORD
   /* If we have the difference of two symbols in a word, save it on
      the broken_words list.  See the code in write.c.  */
-  if (op == O_subtract && nbytes == 2)
+  if (op == O_subtract && nbytes == 2
+#ifdef TE_AMIGA
+      /* Motorola word tables store unsigned offsets too.  A synthesized
+	 branch island changes both the data and every following address.  */
+      && !amiga_mot
+#endif
+      )
     {
       struct broken_word *x;
 
@@ -5428,7 +5434,12 @@ parse_mri_cons (expressionS *exp, unsigned int nbytes)
 	      else
 		break;
 	    }
-	  result = (result << 8) | (*input_line_pointer++);
+#ifdef TE_AMIGA
+	  if (amiga_mot)
+	    result = (result << 8) | (unsigned char) *input_line_pointer++;
+	  else
+#endif
+	    result = (result << 8) | (*input_line_pointer++);
 	}
 
       /* Left justify.  */

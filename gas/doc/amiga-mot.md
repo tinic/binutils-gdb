@@ -36,6 +36,7 @@ native PhxAss rows and Planet Rocklobster (bundled vasm 1.6a).
 | agaos (native PhxAss 4.40) | 40 | 38 | 38 | 38 |
 | Parcade DevPac wrapper | 1 | 1 | 1 | 1 |
 | Symphonie (68020, -phxass) | 1 | 1 | 1 | 1 |
+| ReSource (warnings allowed, object mode) | 1 | 1 | 1 | 1 |
 | Planet Rocklobster demo objects | 23 | 23 | 23 | 23 |
 | T7D framework assembly rules | 12 | 12 | 12 | 12 |
 | T7D simple and examples paths | 39 | 39 | 39 | 39 |

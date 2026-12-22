@@ -103,6 +103,9 @@ def alpine_cases(root):
 
 
 def cases(project, root, cpu):
+    if project == "resource":
+        yield "ReSource.asm", "68000", []
+        return
     if project == "haujobb-c2p":
         rules = (root / "makefile").read_text()
         for name in re.findall(r"\$\(SRCDIR\)/([\w-]+\.s)", rules):
@@ -298,6 +301,11 @@ def probe(args, root, case):
     if args.project == "rocklobster":
         cwd = root / "build"
         includes = [args.ndk, root / "includes"]
+    if args.project == "resource":
+        source = folder / "ReSource.asm"
+        shutil.copyfile(root / source.name, source)
+        (folder / ".date").write_bytes(b"(21.12.2026)")
+        cwd, includes = folder, []
     result = {}
     kinds = ["gas", "reference"]
     if args.project == "devpac" and args.reference:
@@ -306,6 +314,9 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project == "resource":
+                cmd.extend(["--amiga-opt-size", "--amiga-opt-clr",
+                            "--amiga-phx-branches", "--disp-size-default-32"])
             if args.project == "playsid":
                 cmd.extend(["--amiga-kick1-hunks", "--defsym", "__VASM=1"])
             if hippo:
@@ -360,6 +371,9 @@ def probe(args, root, case):
                 cmd.extend(["-nowarn=62", "-kick1hunks", "-allmp"])
                 if cpu == "68010":
                     cmd.append("-no-opt")
+            elif args.project == "resource":
+                cmd.extend(["-ldots", "-nosym", "-opt-clr", "-opt-lsl",
+                            "-opt-nmoveq", "-opt-pea", "-opt-size", "-opt-allbra"])
             elif args.project == "jst":
                 cmd.extend(["-x", "-no-opt", "-nosym", "-kick1hunks"])
             elif args.project == "luett":
@@ -484,7 +498,7 @@ def main():
               "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
               "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
               "playsid": ".", "t7d": "framework", "t7d-examples": ".",
-              "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo"}
+              "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo", "resource": "."}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
     p.add_argument("--objdump", type=Path, help="extract flat binaries with --objcopy")
@@ -508,7 +522,7 @@ def main():
         p.error("startup requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup") or not args.reference):
         p.error("--volamos requires agaos or startup and --reference pointing at native PhxAss")
-    if args.project not in ("devpac", "startup", "rocklobster-flat") and not args.ndk:
+    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource") and not args.ndk:
         p.error("--ndk is required for application probes")
     args.extra_include = [p.resolve(strict=True) for p in args.extra_include]
     for key in ("assembler", "reference", "ndk", "locale", "volamos", "objdump", "objcopy"):

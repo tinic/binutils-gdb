@@ -71,7 +71,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [uhef/amiga-assembly-crashcourse](https://github.com/uhef/amiga-assembly-crashcourse/tree/4493056a59bf6f3b240e27cd60ca783455abe562) | 1 | 0 | [build](https://github.com/uhef/amiga-assembly-crashcourse/blob/4493056a59bf6f3b240e27cd60ca783455abe562/build.sh) | Single-file -kick1hunks, DATA_C | 1 / 1 / 1 |
 | [vilcans/amiga-startup](https://github.com/vilcans/amiga-startup/tree/089f9502d46fb628ee24ce9820fa494cb28200f0) | 5 | 0 | [build](https://github.com/vilcans/amiga-startup/blob/089f9502d46fb628ee24ce9820fa494cb28200f0/Makefile) | Startup code with -showopt | 2 / 2 / 5 |
 | [wepl/hrtmon](https://github.com/wepl/hrtmon/tree/3af8d5105f1e01ecc7961475568826e564995068) | 16 | 0 | [build](https://github.com/wepl/hrtmon/blob/3af8d5105f1e01ecc7961475568826e564995068/Makefile) | basm and vasm alternatives | pending |
-| [wepl/ReSource](https://github.com/wepl/ReSource/tree/58412ac97e322d37c44f0442aeae09d2dc648bb6) | 1 | 0 | [build](https://github.com/wepl/ReSource/blob/58412ac97e322d37c44f0442aeae09d2dc648bb6/Makefile) | Single source with basm and vasm alternatives | pending |
+| [wepl/ReSource](https://github.com/wepl/ReSource/tree/86f02653c4079f8e38261cef205d459f186a121b) | 1 | 0 | [build](https://github.com/wepl/ReSource/blob/86f02653c4079f8e38261cef205d459f186a121b/Makefile) | Single source with basm and vasm alternatives | 1/1 object matches without -wfail |
 | [wepl/winstalls](https://github.com/wepl/winstalls/tree/e94516aff19350f2100530118da307141c286d95) | 86 | 63 | [build](https://github.com/wepl/winstalls/blob/e94516aff19350f2100530118da307141c286d95/Makefile) | Slave build rules, per-directory includes | pending |
 
 The table uses standalone probes in sample mode, 68000
@@ -213,6 +213,27 @@ and libimagequant 2.18.0. The remaining 13 probes require additional
 assets including resized images and generated tile maps. The runner
 does not invoke host build scripts. Reference options include -esc.
 GAS uses --amiga-esc and --amiga-opt-speed.
+
+### ReSource
+
+```sh
+python "$probe" resource "$AS" "$RESOURCE" "$OUT/resource" --reference "$VASM"
+```
+
+The probe copies ReSource.asm unchanged and writes the fixed date
+(21.12.2026) to .date in the output folder. The Makefile uses -Fhunkexe
+and -wfail. vasm 2.0f reports warning 41 for the label ds, so the
+differential test uses -Fhunk and allows warnings. The three sections
+(237704, 352 and 1952 bytes) and all 1465 relocations agree. This result
+covers object generation only.
+
+Use --disp-size-default-32 for the long PC-indexed jumps, -l for ordinary
+address-register displacements and --amiga-phx-branches for -opt-allbra.
+The --amiga-opt-size switch includes the speed rewrites and can use shifts,
+NOT, NEG and PEA to reduce code size. These can change condition flags.
+Only use --amiga-opt-clr where a 68000 read before a write is acceptable.
+Unqualified Motorola DW and DC.W differences use a word fixup so unsigned
+offsets through 65535 can be stored without generating jump stubs.
 
 ### Planet Rocklobster
 

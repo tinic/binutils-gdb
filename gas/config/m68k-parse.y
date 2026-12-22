@@ -716,6 +716,14 @@ m68k_reg_parse (char **ccp)
   *p = 0;
   symbolp = symbol_find (start);
 #ifdef TE_AMIGA
+  /* A dotted identifier like PC.MSG is a symbol.  Keep the single
+     letter width suffix in register operands such as d0.w*2.  */
+  if (amiga_mot && c == '.' && is_part_of_name (p[1])
+      && is_part_of_name (p[2]))
+    {
+      *p = c;
+      return 0;
+    }
   if (amiga_mot && (*start == '.' || p[-1] == '$'))
     symbolp = symbol_find (amiga_scope_label (start, 0));
   /* The Apollo banks must not reserve labels on classic CPUs.

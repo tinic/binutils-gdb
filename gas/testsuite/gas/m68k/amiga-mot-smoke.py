@@ -154,6 +154,16 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        ("pc.msg: db '\\',0\nccr.msg: dw $1234\n dl ccr.msg-pc.msg\n"
+         " dx.b 2\n dx.w 1\n dx.l 1\n dw $1122\n lea (pc.msg-ccr.msg,a6),a0",
+         [], ["5c001234 00000002 00000000 00000000", "112241ee fffe4e71"]),
+        (" machine 68000\n move.l #129,d1\n move.l #$400,d2\n move.l #-130,d3\n"
+         " move.l #$ff81,d4\n move.l #$80000070,-(sp)\n move.l #later,d0\n"
+         " ori.b #0,d0\n move.w #0,(a0)+\nlater equ $2c00",
+         ["--amiga-opt-size", "--amiga-opt-clr"],
+         ["727e4601 7440e94a 76bfd643 787f4444", "48798000 00707058 ef484a00 42584e71"]),
+        ("base: dw target-base\n ds.b 65532\ntarget: rts", [],
+         ["0000 fffe0000", "fff0 00000000 00000000 00000000 00004e75"]),
         (" machine 68010\n movem.l (sp)+,a0-a1\n movem.l (sp)+,d0-d1\n"
          " movem.l d0-d1,-(sp)\n movem.l (sp)+,a0\n move.l #$30000,d1\n"
          " cmpi.w #0,b-a(a0)\n subq.w #1,b-a(a5)\na:\nb: rts",
@@ -1097,11 +1107,13 @@ other:
         raise ValueError(dump)
     print("Forward differences, fall-through branches and escapes passed")
     source = here / "amiga-mot-run.s"
-    for bad in (" MACRO<test\n ENDM", " section sprites,bss,unknown"):
+    for bad in ("base: dw target-base\n ds.b 65534\ntarget: rts",
+                " MACRO<test\n ENDM", " section sprites,bss,unknown"):
         invalid = d / "invalid.s"
         invalid.write_text(bad + "\n")
         run(args.assembler, "--amiga-mot", "-o", obj, invalid, expected=1)
-    for flags in (["--amiga-vasm-16"], ["--amiga-sdreg=5"], ["--amiga-mot", "--amiga-sdreg=8"]):
+    for flags in (["--amiga-opt-size"], ["--amiga-opt-clr"],
+                  ["--amiga-vasm-16"], ["--amiga-sdreg=5"], ["--amiga-mot", "--amiga-sdreg=8"]):
         run(args.assembler, *flags, "-o", obj, source, expected=1)
     for cpu in ("68000", "68030", "68060"):
         run(args.assembler, "--amiga-mot", "--amiga-sdreg=5", "-m" + cpu,
