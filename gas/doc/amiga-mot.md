@@ -19,7 +19,8 @@ native PhxAss rows and Planet Rocklobster (bundled vasm 1.6a).
 |---|---:|---:|---:|---:|
 | Breathless | 32 | 32 | 32 | 32 |
 | DevPac header wrappers (-devpac) | 287 | 274 | 274 | 274 |
-| ADoom | 23 | 19 | 19 | 19 |
+| ADoom (vasm sweep) | 23 | 19 | 19 | 19 |
+| ADoom (native PhxAss 4.40 smakefile rules) | 17 | 15 | 17 | 15 |
 | DoomAttack | 38 | 38 | 38 | 38 |
 | Ten generic project checkouts | 70 | 49 | 49 | 48 |
 | Same checkouts with --opt-speed | 70 | 49 | 49 | 49 |
@@ -32,7 +33,7 @@ native PhxAss rows and Planet Rocklobster (bundled vasm 1.6a).
 | fat95 subset (--opt-speed) | 9 | 8 | 8 | 8 |
 | JST with WHDLoad includes | 6 | 6 | 6 | 6 |
 | LDOS demos with branch relaxation | 2 | 2 | 2 | 2 |
-| Alpine examples with staged assets | 59 | 46 | 46 | 46 |
+| Alpine examples with staged assets | 59 | 59 | 59 | 59 |
 | AmigaAudioMixer object rules | 45 | 45 | 45 | 45 |
 | agaos (native PhxAss 4.40) | 40 | 38 | 38 | 38 |
 | Parcade DevPac wrapper | 1 | 1 | 1 | 1 |

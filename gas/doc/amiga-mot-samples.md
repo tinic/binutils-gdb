@@ -44,7 +44,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | Repository | Sources | Includes | Recipe | Coverage to check | Both / reference / total |
 |---|---:|---:|---|---|---:|
 | [alexalkis/library](https://github.com/alexalkis/library/tree/479c3bb6f32fc683cfe151622f8ac37a5e27e6d8) | 2 | 5 | [build](https://github.com/alexalkis/library/blob/479c3bb6f32fc683cfe151622f8ac37a5e27e6d8/Makefile) | vasm -esc and NDK angle brackets | 2 / 2 / 2 |
-| [alpine9000/amiga_examples](https://github.com/alpine9000/amiga_examples/tree/fd81af3cca204ba543dac8ef697aa41839b80155) | 147 | 50 | [build](https://github.com/alpine9000/amiga_examples/blob/fd81af3cca204ba543dac8ef697aa41839b80155/Makefile) | Trackdisk and music examples, VASM_EXTRA_ARGS | 46/59 match with staged assets |
+| [alpine9000/amiga_examples](https://github.com/alpine9000/amiga_examples/tree/fd81af3cca204ba543dac8ef697aa41839b80155) | 147 | 50 | [build](https://github.com/alpine9000/amiga_examples/blob/fd81af3cca204ba543dac8ef697aa41839b80155/Makefile) | Trackdisk and music examples, VASM_EXTRA_ARGS | 59/59 match with staged assets |
 | [amigadev/agaos](https://github.com/amigadev/agaos/tree/0462dd88f0888e8437e4187d54bd4ea5284c5509) | 41 | 1 | [build](https://github.com/amigadev/agaos/blob/0462dd88f0888e8437e4187d54bd4ea5284c5509/Makefile) | Native PhxAss, separate preprocessed .S | 38/40 match native 4.40 |
 | [amigadev/trackloader](https://github.com/amigadev/trackloader/tree/53679d83aeb1e4f686849cae0ca87e271cdb115e) | 3 | 1 | [build](https://github.com/amigadev/trackloader/blob/53679d83aeb1e4f686849cae0ca87e271cdb115e/Makefile) | vasm -Fvobj -m68000 boot blocks | 2 / 2 / 3 |
 | [arnaud-carre/ldos](https://github.com/arnaud-carre/ldos/tree/9eb7d694e30856c66d1529fad9c73545ff2638ca) | 15 | 2 | [build](https://github.com/arnaud-carre/ldos/blob/9eb7d694e30856c66d1529fad9c73545ff2638ca/demo/build.sh) | Demo build delegation to inspect | 2/2 match with branch relaxation |
@@ -176,6 +176,30 @@ The reference uses -allmp -kick1hunks -nowarn=62. GAS uses
 The C sources, generated executables and audio playback are outside
 this object comparison.
 
+### ADoom native PhxAss rules
+
+```sh
+python "$probe" adoom-phx "$AS" "$ADOOM" "$OUT/adoom-phx" --reference "$PHXASS" \
+  --volamos "$VOLAMOS" --ndk "$NDK" --extra-include "$DEVPAC/Include"
+python gas/testsuite/gas/m68k/amiga-mot-compare.py "$OBJDUMP" \
+  "$OUT/adoom-phx" "$OUT/adoom-phx/cmp.json" --project reference
+```
+
+This profile reads the 17 active PFLAGS object rules in the
+[ADoom smakefile](https://github.com/mheyer32/ADoom/blob/3d61e5d37db6b6764d1619949ca8ff2e3b766cb3/adoom_src/smakefile).
+The native commands use NOEXE MACHINE=68020 OPT=2 SMALLDATA=4,-2
+and SET for the two depths of c2p_020 and c2p_040. A trailing space in
+the SET argument triggers VolamOS 0.27 quoting for ReadArgs. The GAS
+profile combines --amiga-phxass=default with --amiga-phx-branches and
+--amiga-sdreg=4. It leaves forward label differences at their original
+width and distinguishes CMP immediate from explicit CMPI for local
+PC-relative addressing.
+
+GAS accepts all 17. PhxAss 4.40 reports undefined _W_CacheLumpNum
+and _R_GetColumn in amiga_plane.s and _R_ProjectSprite in amiga_things.s.
+All six checks agree for the other 15. The disabled Macro68 rule,
+sound server executable and C compilation are outside this profile.
+
 ### JST, LDOS and the Alpine examples
 
 ```sh
@@ -206,11 +230,29 @@ Alpine reads the literal module and object lists of the 27 enabled
 examples. It excludes the bootblocks that need linked program binaries.
 Use the original checkout for 32 matching objects, or stage a copy
 including tools/external and generate the makefile inputs under each
-example's out directory. The 46-object run used the two copper
+example's out directory. The first 46 objects used the two copper
 generators for 004 and 005, and imagecon for 001, 003, 006 through
 010, 017, 024 and 025. The host build used zlib 1.3.1, libpng 1.6.58
-and libimagequant 2.18.0. The remaining 13 probes require additional
-assets including resized images and generated tile maps. The runner
+and libimagequant 2.18.0. For all 59 objects, also stage the following
+inputs using each example's Makefile in a separate checkout.
+
+- For 011?015, 020 and 022 use tools/resize/reference/gigi.png as
+  out/image.png, selecting gigi_laced.png instead for 014 and 022.
+  These are the project's reference outputs for gigi_full.png at
+  320x256 and 320x512 interlaced. Run imagecon via the out/image-palette.s
+  target, or out/image-sham-copper.s for 015.
+- For 016 split assets/test.gif with ImageMagick 7.1.2-38 to out/%05d.png
+  and run convert.sh with the compiled copper_fun_generate to generate
+  out/copper-new.s. For 018 and 019 build out/image-palette.s with the
+  resize tool. Both host programs use GraphicsMagick 1.3.45.
+- For 023 build out/P61.breath_of_life.lz plus out/image1-ham.lz through
+  out/image7-ham.lz using the bundled doynamite68k encoder and imagecon.
+- Build tools/mapgen against [libtmx](https://github.com/baylej/tmx/tree/b671187d51a5616b80774c94650a360ce48a872f),
+  libxml2 and zlib. Generate out/main-map.s and out/tilemap.bin for 026.
+  For 027 generate the foreground and background .bin and -map.s files
+  and out/tilemap-palette.s.
+
+All 59 staged objects match. The runner
 does not invoke host build scripts. Reference options include -esc.
 GAS uses --amiga-esc and --amiga-opt-speed.
 

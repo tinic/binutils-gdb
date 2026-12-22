@@ -154,6 +154,16 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        ("start:\n movea.l #16,a1\n movea.l #tail-start,a1\n movea.l #tail,a2\n"
+         " move.l #tail-start,d2\n cmpa.l #42,a1\ntail: rts",
+         ["--amiga-phxass=default"],
+         ["327c0010 227c0000 001c247c 0000001c", "243c0000 001cb3fc 0000002a 4e754e71"]),
+        (" cmpa.l #1,a0\n cmpa.l #-1,a1\n cmpa.l #0,a0\n cmpa.l #$ff,a1\n"
+         " cmpa.w #0,a2\n rts", ["--amiga-phxass=all"],
+         ["b1fc0000 0001b3fc ffffffff 4a88b3fc", "000000ff 4a4a4e75"]),
+        (" cmpi.b #12,tail\n cmp.b #12,tail\n mc68040\n cmpi.b #12,tail\n"
+         " cmp.b #12,tail\ntail: rts", ["--amiga-phxass=default"],
+         ["0c3a000c 00180c39 000c0000 001c0c3a", "000c000a 0c39000c 0000001c"]),
         (" machine 68080\n perm #selector,a1,a3\nselector equ @3210", [], ["4cc9b688"]),
         (" machine 68080\n perm #@3210,d0,d0\n perm #0,a1,d2\n perm #$fff,a3,a4\n"
          " perm.l #1,d0,a0\n movs.b (a0)+,d0\n movs.w (a1),d2\n movz.b (a2),d3\n"

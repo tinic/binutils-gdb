@@ -1974,6 +1974,14 @@ amiga_select_encoding (const char *mnemonic)
       /* Reuse LEA relaxation for a simple symbol and addend.  External
 	 and out-of-range targets retain their absolute long relocation.  */
       expressionS *value = &the_ins.reloc[0].exp;
+      /* PhxAss keeps the width of a forward label difference.  OPT !
+	 still changes MOVEA to LEA with the same absolute operand.  */
+      if (amiga_native_phx && value->X_op == O_subtract)
+	{
+	  if (!amiga_phx_default && (op & 0xf1ff) == 0x207c)
+	    the_ins.opcode[0] = 0x41f9 | (reg << 9);
+	  return;
+	}
       if ((op & 0xf1ff) == 0x203c && !amiga_native_phx
 	  && (value->X_op == O_multiply || value->X_op == O_divide))
 	{
@@ -1994,7 +2002,7 @@ amiga_select_encoding (const char *mnemonic)
 	  add_frag (value->X_add_symbol, value->X_add_number,
 		    TAB (AMIGA_IMM, SZ_UNDEF));
 	}
-      else if ((op & 0xf1ff) != 0x207c)
+      else if ((op & 0xf1ff) != 0x207c || amiga_phx_default)
 	return;
       else if (value->X_op == O_symbol && value->X_add_symbol && !flag_long_jumps)
 	{
@@ -2027,6 +2035,20 @@ amiga_select_encoding (const char *mnemonic)
   if ((op & 0xf1ff) == (0x41d0 | reg) && the_ins.numo == 1)
     {
       the_ins.numo = 0;
+      return;
+    }
+  /* Native PhxAss preserves the CMPA size, including when a zero
+     immediate turns into TST on the 68020 and later.  */
+  if (amiga_native_phx && (op & 0xf0ff) == 0xb0fc)
+    {
+      bool wide = (op & 0x0100) != 0;
+      if ((current_architecture & m68020up)
+	  && the_ins.numo == (wide ? 3 : 2) && !the_ins.opcode[1]
+	  && (!wide || !the_ins.opcode[2]))
+	{
+	  the_ins.opcode[0] = (wide ? 0x4a88 : 0x4a48) | reg;
+	  the_ins.numo = 1;
+	}
       return;
     }
   /* MOVEA.W and CMPA.W sign extend the immediate to 32 bits.  */
@@ -4041,6 +4063,7 @@ m68k_ip (char *instring)
 		      && !flag_long_jumps
 #ifdef TE_AMIGA
 		      && !(amiga_native_phx && !strncasecmp (instring, "cmp", 3)
+			   && TOLOWER (instring[3]) != 'i'
 			   && (opsfound == 1 || the_ins.operands[0].mode == IMMED))
 #endif
 		      && !strchr ("~%&$?", s[0]))

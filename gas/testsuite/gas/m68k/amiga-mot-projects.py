@@ -167,6 +167,13 @@ def cases(project, root, cpu):
             elif not (root / path.with_suffix(".c")).is_file():
                 raise ValueError(f"missing source for {obj}")
         return
+    if project == "adoom-phx":
+        # Active stand-alone PhxAss NOEXE rules in smakefile.
+        for line in (root / "smakefile").read_text(encoding="latin1").splitlines():
+            if line.lstrip().startswith("$(PHXASS) $(PFLAGS) "):
+                depth = re.search(r'SET "(depth=[68])"', line)
+                yield line.split()[-1], "68020", [depth[1]] if depth else [], "default"
+        return
     if project == "fat95":
         for name in ("boot95", "dd", "debug95", "install95", "lsfsres", "setfilesize"):
             yield f"src/{name}.s", "68000", []
@@ -271,7 +278,7 @@ def cases(project, root, cpu):
                     yield name, "68060", ["version060=1"]
 
 
-def native_phxass(args, root, source, folder, mode, executable=False):
+def native_phxass(args, root, source, folder, mode, executable=False, defines=()):
     """Assemble a native object with guest writes confined to OUT."""
     cmd = [args.volamos, "--cpu", "68030", "--no-defaults",
            "-V", f"work:{root}", "--read-only", "work",
@@ -281,12 +288,21 @@ def native_phxass(args, root, source, folder, mode, executable=False):
         output = ["out:reference.exe"] if executable else ["out:reference.o", "NOEXE"]
         return cmd + ["work:", args.reference, "FROM", source.name, "TO",
                       *output, *options]
-    cmd.append("work:src")
+    cmd.append("work:" if args.project == "adoom-phx" else "work:src")
     paths = []
     for i, path in enumerate([args.ndk, *args.extra_include]):
         volume = f"inc{i}"
         paths.append(volume + ":")
         cmd.extend(["-V", f"{volume}:{path}", "--read-only", volume])
+    if args.project == "adoom-phx":
+        cmd.extend(["-a", "include:" + "+".join(paths), args.reference,
+                    "FROM", source.name, "TO", "out:reference.o", "NOEXE",
+                    "MACHINE", "68020", "OPT", "2", "SMALLDATA", "4,-2", "I", "include:"])
+        for define in defines:
+            # VolamOS quotes arguments containing a space. Literal quote
+            # characters become part of the symbol name in ReadArgs.
+            cmd.extend(["SET", define + " "])
+        return cmd
     return cmd + ["-a", "include:" + "+".join(paths), args.reference,
                   "FROM", source.relative_to(root / "src").as_posix(),
                   "TO", "out:reference.o", "OPT", "!", "NOEXE", "DL", "DS", "I", "/"]
@@ -428,6 +444,8 @@ def probe(args, root, case):
                 cmd.append("--amiga-phx-branches")
             if args.project in ("doomattack", "inflate"):
                 cmd.append("--amiga-spaces")
+            if args.project == "adoom-phx":
+                cmd.extend(["--amiga-sdreg=4", "--amiga-phx-branches"])
             if args.volamos:
                 cmd.append("--amiga-phxass=" + mode)
             elif args.phx_opt:
@@ -506,7 +524,7 @@ def probe(args, root, case):
                 cmd.append("-m68020up" if up else "-m" + cpu)
             cmd.extend("-D" + item for item in defines)
         if kind == "reference" and args.volamos:
-            cmd = native_phxass(args, root, source, folder, mode)
+            cmd = native_phxass(args, root, source, folder, mode, defines=defines)
         else:
             cmd.extend("-I" + p.as_posix() for p in includes)
             if kind == "reference" and args.project == "hippo-compat":
@@ -609,7 +627,7 @@ def stage_haujobb(args, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    subdir = {"adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
+    subdir = {"adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
               "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
@@ -637,10 +655,10 @@ def main():
                    help="additional project include root (repeatable)")
     p.add_argument("--locale", type=Path, help="identify FlexCat output directory")
     args = p.parse_args()
-    if args.project == "startup" and not args.volamos:
-        p.error("startup requires --volamos")
-    if args.volamos and (args.project not in ("agaos", "startup") or not args.reference):
-        p.error("--volamos requires agaos or startup and --reference pointing at native PhxAss")
+    if args.project in ("startup", "adoom-phx") and not args.volamos:
+        p.error(f"{args.project} requires --volamos")
+    if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx") or not args.reference):
+        p.error("--volamos requires agaos, adoom-phx or startup and --reference pointing at native PhxAss")
     if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom", "winstalls", "inflate", "fat95") and not args.ndk:
         p.error("--ndk is required for application probes")
     args.extra_include = [p.resolve(strict=True) for p in args.extra_include]
