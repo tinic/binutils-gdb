@@ -9853,6 +9853,7 @@ amiga_m68k_pop_insert (void)
       {"fo.b", amiga_fo, 1},
       {"fo.w", amiga_fo, 2},
       {"fo.l", amiga_fo, 4},
+      {"asciiz", stringer, 8 + 1},
       {"basereg", amiga_basereg, 1},
       {"endb", amiga_basereg, 0},
       {"printt", amiga_printt, 0},

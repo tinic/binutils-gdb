@@ -8250,6 +8250,7 @@ _find_end_of_line (char *s, int mri_string, int insn ATTRIBUTE_UNUSED,
 	  /* Match the scrubber's angle-delimited macro arguments.
 	     Apostrophes inside are literal text.  */
 	  if (insn && !inquote && *s == '<' && s[1] != '<' && s > start
+	      && s[1] != '"' && s[1] != '\''
 	      && (s[-1] == ',' || is_whitespace (s[-1]))
 	      && s[1 + strcspn (s + 1, ">\n")] == '>')
 	    inquote = '>';

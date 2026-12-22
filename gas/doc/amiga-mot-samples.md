@@ -1849,3 +1849,28 @@ In Ozzyboshi/rc at 3038d29c1f29c0a7033b7b8d5ec37fdf1fbf5170,
 rc_ocs/src/inputroutines/parallelport.s differs with --opt-speed.
 GAS retains ANDI.B #$FF,_ciabddra. Replacing it with TST.B as vasm
 does would remove a write to a CIA register.
+
+### Assemble 68xxx
+
+Use dverite/assemble-amiga at 8870160bd3a5bab6d516cbf8521ec200b695f59e.
+
+    python amiga-mot-assemble.py AS LD OBJDUMP CHECKOUT OUT --volamos VOLAMOS
+
+The runner builds all twelve makefile inputs unmodified, compares export
+names against obj/ and links each set separately with the fork's GNU ld.
+The script groups TEXT and CODE in input order for branch reachability.
+The GAS image is 148308 bytes and the historical objects link to 148828
+bytes. This is an export and link check, not byte identity. The current
+assembler warns about OPT OW- and W- and two unsigned MOVEQ operands.
+
+VolamOS 0.27 cannot open input.device. Both links then fail at DoIO.
+The optional runtime check builds one extra copy of amigfile.s in OUT,
+replacing the calls to InitHandler and RemHandler with NOPs. It uses the
+resulting assembler to build a six-line program, checks its eight bytes
+including two ASCIIZ strings, and runs it for exit code 42. It does not
+exercise the handlers. Keep the input tree and historical objects intact.
+
+For standalone comparisons, vasm treats a Ctrl-Z in an evone68k.s
+comment as EOF. Replacing that byte by a space in the reference input
+alone matched all 4688 bytes and 19 relocations. The regular sample
+profile retains the original mismatch.

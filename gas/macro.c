@@ -296,9 +296,28 @@ getstring (size_t idx, sb *in, sb *acc)
       if (in->ptr[idx] == '<')
 	{
 	  int nest = 0;
+#ifdef TE_AMIGA
+	  char quote = 0;
+#endif
 	  idx++;
 	  while (idx < in->len)
 	    {
+#ifdef TE_AMIGA
+	      /* A quoted macro argument may itself contain < or >.
+		 Preserve its delimiters for the expanded statement.  */
+	      if (amiga_mot && (quote || in->ptr[idx] == '"'
+				|| in->ptr[idx] == '\'' || in->ptr[idx] == '`'))
+		{
+		  char ch = in->ptr[idx++];
+		  sb_add_char (acc, ch);
+		  /* An unmatched apostrophe can be literal text.  */
+		  if (!quote && memchr (in->ptr + idx, ch, in->len - idx))
+		    quote = ch;
+		  else if (ch == quote)
+		    quote = 0;
+		  continue;
+		}
+#endif
 	      if (in->ptr[idx] == '!' && idx + 1 < in->len
 #ifdef TE_AMIGA
 		  && !amiga_mot

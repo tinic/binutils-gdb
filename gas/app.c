@@ -1574,7 +1574,8 @@ do_scrub_chars (size_t (*get) (char *, size_t), char *tostart, size_t tolen,
 	      int next = GET ();
 	      if (next != EOF)
 		UNGET (next);
-	      if (next != '<')
+	      /* A leading string owns any angle brackets in its text.  */
+	      if (next != '<' && next != '"' && next != '\'')
 		{
 		  quotechar = '>';
 		  old_state = 9;

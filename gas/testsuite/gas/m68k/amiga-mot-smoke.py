@@ -337,6 +337,13 @@ faraway: rts""", ["--amiga-opt-speed"], ["706bd040 4e7151c9 00046006 4ef90000"])
  rts
 hdr: ds.l 8
 size equ *-hdr""", ["--amiga-opt-speed"], ["50805181 06420010 54834e75"]),
+        (r"""prt macro
+ dc.b \1,0
+ endm
+ prt <"a > b">
+ prt <'x < y'>
+ prt <"c,d">""", [], ["61203e20 62007820 3c207900 632c6400"]),
+        (' asciiz ".o"\n asciiz ""', [], ["2e6f0000"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"
