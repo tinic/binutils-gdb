@@ -231,6 +231,25 @@ and _R_GetColumn in amiga_plane.s and _R_ProjectSprite in amiga_things.s.
 All six checks agree for the other 15. The disabled Macro68 rule,
 sound server executable and C compilation are outside this profile.
 
+### ADoom sound library
+
+    python amiga-mot-projects.py adoom-sound AS ADOOM OUT --ndk DEVPAC/Include --reference VASM --project-ld LD
+
+Use the ADoom revision above and WDrijver/DevPac at 979237ca. The source
+comments immediately after the missing devpac:system.gs include list
+ten headers and the CALLSYS and CALLDOS macros. The runner removes the
+leading comment markers in OUT/system.gs for each CPU. GAS receives the
+original source with a devpac: assignment. Only the hosted vasm copy
+substitutes a quoted filename for that volume path. Both assemblers
+warn about redefining CALLDOS because the project uses PC-relative
+_DOSBase instead of the macro in dos/dos_lib.i. GAS ignores the OUTPUT
+path in favor of -o.
+
+The 68020 and 68030 objects match all six checks including 409
+relocations each. The stripped files differ in encoding but match as
+decoded Hunk load images. The 68000 cannot encode the scaled indexing
+and long division. This profile does not install or run the library.
+
 ### JST, LDOS and the Alpine examples
 
 ```sh

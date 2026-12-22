@@ -631,6 +631,10 @@ def cases(project, root, cpu):
         yield "Drivers/Paula/paula_audio.a", "68020", []
         yield "Examples/Low-level/PT-AHIPlay/PT-AHIPlay.s", "68000", ["TEST=0"]
         return
+    if project == "adoom-sound":
+        for model in ("68020", "68030"):
+            yield "doomsound.library.s", model, []
+        return
     if project == "adoom-phx":
         # Active stand-alone PhxAss NOEXE rules in smakefile.
         for line in (root / "smakefile").read_text(encoding="latin1").splitlines():
@@ -922,6 +926,17 @@ def probe(args, root, case):
             includes.append(args.ndk)
         if args.project in ("agaos", "symphonie", "resid"):
             includes.extend(args.extra_include)
+    if args.project == "adoom-sound":
+        # The source lists the contents of the missing Devpac global
+        # symbols file as a commented block, including its own CALLDOS.
+        lines = source.read_bytes().splitlines()
+        start, = (i for i, line in enumerate(lines) if b"devpac:system.gs" in line)
+        block = lines[start + 2:start + 21]
+        if (len(block) != 19 or not all(line.startswith(b";") for line in block)
+                or b"exec/exec.i" not in block[0] or b"CALLDOS" not in block[15]):
+            raise ValueError("unexpected doomsound.library.s header")
+        (folder / "system.gs").write_bytes(b"\n".join(line[1:] for line in block) + b"\n")
+        includes = [folder, args.ndk]
     if args.project in ("t7d-examples", "t7d-demos"):
         # Windows Git can materialize this symlink as its target name.
         if (name == "examples/simple_bootblock/part1.entry.s"
@@ -1118,6 +1133,8 @@ def probe(args, root, case):
                 cmd.append("--amiga-phx-branches")
             if args.project in ("alpine", "blockyskies"):
                 cmd.append("--amiga-esc")
+            if args.project == "adoom-sound":
+                cmd.extend(["--amiga-devpac", "--amiga-assign=devpac=" + folder.as_posix()])
             if args.project == "planartunnel":
                 cmd.extend(["--amiga-devpac", "--amiga-kick1-hunks", "--amiga-esc"])
             if args.project in ("vernon", "menace", "amigameboy", "egregious", "amimsx", "amipcengine", "amimastergear"):
@@ -1253,6 +1270,12 @@ def probe(args, root, case):
                 cmd.append("-devpac")
                 if not name.startswith("hybrid/"):
                     cmd.append("-nocase")
+            elif args.project == "adoom-sound":
+                cmd.append("-devpac")
+                # Hosted vasm cannot resolve an Amiga volume path.
+                data = source.read_bytes().replace(b"devpac:system.gs", b'"system.gs"')
+                source = folder / "reference.s"
+                source.write_bytes(data)
             elif args.project == "planartunnel":
                 cmd.extend(["-devpac", "-kick1hunks", "-esc"])
             elif args.project in ("vernon", "menace", "egregious"):
@@ -1441,7 +1464,7 @@ def probe(args, root, case):
             cmd[cmd.index("-Fhunk")] = "-Fhunkexe"
             if args.project == "boing":
                 cmd[cmd.index("-linedebug")] = "-nosym"
-            elif args.project in ("zero", "menace", "amigameboy", "egregious", "amimsx", "amipcengine", "amimastergear"):
+            elif args.project in ("adoom-sound", "zero", "menace", "amigameboy", "egregious", "amimsx", "amipcengine", "amimastergear"):
                 cmd.insert(1, "-nosym")
             cmd[cmd.index(obj)] = exe
             with (folder / "executable.log").open("wb") as log:
@@ -1451,7 +1474,7 @@ def probe(args, root, case):
                 subprocess.run([args.project_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
                                timeout=15, check=True, stdout=log, stderr=subprocess.STDOUT)
             if target.read_bytes() != exe.read_bytes():
-                if (args.project not in ("planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
+                if (args.project not in ("adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
                         and name not in ("src/dd.s", "AMBERMOON.S", "Protracker.asm", "src/boing.s")):
                     raise ValueError(f"{key} stripped executable differs")
                 compare = Path(__file__).with_name("amiga-mot-compare.py")
@@ -1593,7 +1616,7 @@ def stage_haujobb(args, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
+    subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
               "sample": ".", "hagen": "Sources", "hagen-compat": "Sources", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
@@ -1658,10 +1681,10 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+        if (args.project not in ("adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
                 or not args.reference or args.volamos):
-            p.error("--project-ld requires planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+            p.error("--project-ld requires adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
