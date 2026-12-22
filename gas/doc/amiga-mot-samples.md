@@ -339,6 +339,17 @@ for -align, and omits the shared listing file. All nine agree on section
 contents, exports and relocations. This comparison excludes debug records,
 the C modules, linking and execution.
 
+The older targets in this checkout are excluded from the nine matches.
+For ab3d/4000test.s the Makefile passes CD32VER=0 while the source defines
+it as 1. Both assemblers also miss endfont0. Removing that definition
+from the command and adding media/includes reveals a missing uglymonster.pal.
+For ab3d2_old_source/lazerbolt.s both miss graphics/graphics_lib.i with the
+current NDK. Supplying legacy headers also exposes missing CALLEXEC and
+chunky.s on the given include path. No placeholder assets were used.
+The OPT C+ and C- forms select case-sensitive and insensitive lookup for
+subsequent symbols. D+ and D- toggle GAS local-symbol retention. LINE warns
+that the requested line records are unsupported.
+
 ### SonnetAmiga
 
 Use DevPac Include plus the assembly headers from

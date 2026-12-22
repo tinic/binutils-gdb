@@ -8447,6 +8447,17 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 
 #ifdef TE_AMIGA
       if (amiga_mot && (c == '+' || c == '-')
+	  && (!strcasecmp (s, "c") || !strcasecmp (s, "d")))
+	{
+	  if (TOLOWER (*s) == 'c')
+	    symbols_case_sensitive = c == '+';
+	  else
+	    flag_keep_locals = c == '+';
+	  restore_line_pointer (c);
+	  ++input_line_pointer;
+	  continue;
+	}
+      if (amiga_mot && (c == '+' || c == '-')
 	  && (!strcasecmp (s, "m") || !strcasecmp (s, "w")
 	      || !strcasecmp (s, "ow") || !strcasecmp (s, "x")))
 	{

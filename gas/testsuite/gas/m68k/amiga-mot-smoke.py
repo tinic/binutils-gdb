@@ -154,6 +154,8 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" opt P=68020,D+,LINE\n opt c+,d+\nFoo equ 1\nfoo equ 2\n dc.b foo,Foo\n"
+         " opt c-,d-\nMixedName equ 3\n dc.b mixedname", [], ["02010300"]),
         (r'''val set 42
 emit MACRO
  dc.b "a\<val> b\<$val>"
