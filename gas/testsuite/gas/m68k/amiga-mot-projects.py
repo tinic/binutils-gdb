@@ -352,7 +352,9 @@ def cases(project, root, cpu):
         elif project == "mediapoint" and path.suffix.lower() in (".s", ".asm", ".a"):
             yield name, "68000", []
         elif path.suffix.lower() in (".s", ".asm"):
-            if project == "sample":
+            if project == "rcman":
+                yield name, "68000", []
+            elif project == "sample":
                 yield name, cpu, []
             elif project == "adoom":
                 if path.stem in ("c2p_020", "c2p_040"):
@@ -479,6 +481,10 @@ def probe(args, root, case):
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
     cwd = source.parent if args.project in ("ldos", "alpine", "t7d-examples", "t7d-demos") else root
+    if args.project == "rcman":
+        cwd = source.parent
+        shared = root / "Random_Unfixed"
+        includes = [root, shared, shared / "include", args.ndk]
     if args.project == "kalms":
         cwd, includes = source.parent, [args.ndk]
     if args.project in ("coppi", "coppi-extra"):
@@ -601,7 +607,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-no-opt")
             if args.project in ("identify", "xsysinfo"):
                 cmd.extend(["--amiga-esc", "--amiga-small-code", "--amiga-opt-speed"])
-            elif (args.opt_speed or hippo or args.project == "mediapoint"
+            elif (args.opt_speed or hippo or args.project in ("mediapoint", "rcman")
                   or args.project in ("blockyskies", "alpine", "haujobb", "symphonie", "resid", "fat95",
                                       "t7d", "t7d-examples", "t7d-demos")
                   or (args.project == "mixer" and cpu != "68010")):
@@ -717,7 +723,7 @@ def probe(args, root, case):
                 cmd.append("-opt-allbra")
             elif args.project in ("t7d-examples", "t7d-demos"):
                 cmd.append("-opt-speed")
-            elif args.project not in ("sample", "t7d", "mediapoint"):
+            elif args.project not in ("sample", "t7d", "mediapoint", "rcman"):
                 cmd.append("-phxass")
             if args.project in ("adoom", "doomattack"):
                 cmd.extend(["-nosym", "-ldots"])
@@ -855,6 +861,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
               "sample": ".", "storm": ".", "fa18": "original", "fa18-flat": "original",
+              "rcman": "Assembler",
               "kalms": "player/vendor/kalms-c2p",
               "coppi": "ASM/sources/amiga_game_prog_assembly",
               "coppi-extra": "ASM/sources/amiga_game_prog_assembly",

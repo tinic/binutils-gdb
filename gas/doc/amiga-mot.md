@@ -67,6 +67,7 @@ native PhxAss rows, the Ambermoon 1.9 row and Planet Rocklobster (bundled vasm 1
 | UADE amigasrc with staged SDK | 186 | 163 | 165 | 163 |
 | Storm C output, seven reference copies normalized | 32 | 32 | 32 | 32 |
 | F/A-18 Interceptor original, HUNKEXE object | 1 | 1 | 1 | 1 |
+| All Amiga Code standalone assembler sources | 232 | 167 | 175 | 166 |
 | NTC packed Amiga builds, with and without logging | 32 | 32 | 32 | 32 |
 | MintVID bundled Kalms C2P and test data | 35 | 35 | 35 | 35 |
 | Coppi chapter Makefile inputs | 188 | 188 | 188 | 188 |

@@ -2469,6 +2469,7 @@ m68k_ip (char *instring)
   the_ins.movem_operand = amiga_mot && !strncasecmp (instring, "movem", 5);
   the_ins.control_operand = (amiga_mot
 			     && (!strncasecmp (instring, "movec", 5)
+				 || !strncasecmp (instring, "pvalid", 6)
 				 || !strncasecmp (instring, "pmove", 5)));
   the_ins.fp_control_operand = amiga_mot && !strncasecmp (instring, "fmove", 5);
   if (amiga_mot && *p == '#' && p[1] && strchr ("$%@", p[1]))
@@ -5476,6 +5477,12 @@ crack_operand (char *str, struct m68k_op *opP)
       opP->mode = CONTROL;
       opP->reg = TC;
     }
+  else if (the_ins.control_operand
+	   && (!strcasecmp (beg_str, "val") || !strcasecmp (beg_str, "crp")))
+    {
+      opP->mode = CONTROL;
+      opP->reg = TOLOWER (*beg_str) == 'v' ? VAL : CRP;
+    }
   else if (the_ins.control_operand && !strncasecmp (beg_str, "bad", 3)
 	   && beg_str[3] >= '0' && beg_str[3] <= '7' && !beg_str[4])
     {
@@ -5878,6 +5885,7 @@ init_regtable (void)
       /* Keep the CCR spelling, leaving CC available as a label.
 	 MASK belongs to ColdFire.  Parse TC in control operands.  */
       if (amiga_mot && (strcmp (init_table[i].name, "tc") == 0
+			|| init_table[i].number == VAL || init_table[i].number == CRP
 			|| strcmp (init_table[i].name, "control") == 0
 			|| (init_table[i].number >= BAD0 && init_table[i].number <= BAD7)
 			|| strcmp (init_table[i].name, "cc") == 0
@@ -7159,6 +7167,15 @@ md_convert_frag_1 (fragS *fragP)
 	if (fragP->fr_subtype == TAB (AMIGA_IMM, SHORT)
 	    && (fragP->fr_opcode[0] & 0xf0) == 0x70)
 	  {
+	    if (fragP->tc_frag_data.displacement.late_half)
+	      {
+		valueT v = (S_GET_VALUE (fragP->fr_symbol) + fragP->fr_offset
+			    - S_GET_VALUE (fragP->tc_frag_data.displacement.subtract));
+		if ((v & 1) || v < 128 || v > 254)
+		  as_bad_where (fragP->fr_file, fragP->fr_line,
+				_("aligned MOVEQ pair out of range"));
+		fragP->fr_opcode[1] = v / 2;
+	      }
 	    md_number_to_chars (fragP->fr_literal + fragP->fr_fix,
 				fragP->tc_frag_data.displacement.extension, 2);
 	    fragP->fr_fix += 2;
@@ -7261,6 +7278,59 @@ amiga_fixed_difference (symbolS *a, symbolS *b, valueT *result)
     return false;
   *result = S_GET_VALUE (a) - S_GET_VALUE (b) + adjust;
   return true;
+}
+
+/* Word alignment can separate two strings of fixed length.  Track the
+   parity at the first fragment, then count every byte in the span.
+   M68k instruction relaxation only adds or removes complete words.  */
+static bool
+amiga_word_span (symbolS *base, symbolS *target, offsetT *adjustment,
+		 valueT *extra)
+{
+  fragS *first = symbol_get_frag (base);
+  fragS *last = symbol_get_frag (target);
+  if (frag_offset_fixed_p (first, last, adjustment))
+    return true;
+  fragS *f = seg_info (S_GET_SEGMENT (base))->frchainP->frch_root;
+  valueT pos = 0, start = 0;
+  bool known = true, inside = false;
+  for (; f; f = f->fr_next)
+    {
+      if (f == first)
+	{
+	  if (!known)
+	    return false;
+	  start = pos;
+	  inside = true;
+	}
+      if (f == last)
+	{
+	  *adjustment = first->fr_address - last->fr_address + pos - start;
+	  return inside;
+	}
+      pos += f->fr_fix;
+      if (f->fr_type == rs_fill)
+	pos += f->fr_offset * f->fr_var;
+      else if ((f->fr_type == rs_align || f->fr_type == rs_align_code)
+	       && f->fr_offset > 0 && !f->fr_subtype)
+	{
+	  if (inside && f->fr_offset > 1)
+	    {
+	      /* Beyond the known parity adjustment, CNOP can add any
+		 even number of bytes up to the remaining boundary.  */
+	      if (f->fr_offset > 8)
+		return false;
+	      *extra += ((valueT) 1 << f->fr_offset) - 2;
+	    }
+	  pos += pos & 1;
+	  known = true;
+	}
+      else if (inside)
+	return false;
+      else if (f->fr_type != rs_machine_dependent)
+	known = false;
+    }
+  return false;
 }
 
 static bool
@@ -7521,11 +7591,11 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	    break;
 	  }
 	offsetT adjustment = 0;
+	valueT extra = 0;
 	int budget = 32;
 	if (!adda && !movea && !amiga_native_phx
 	    && (base ? (amiga_distance_fits (target, base, 65535)
-			&& frag_offset_fixed_p (symbol_get_frag (base),
-						symbol_get_frag (target), &adjustment))
+			&& amiga_word_span (base, target, &adjustment, &extra))
 		     : amiga_fixed_arithmetic (target, &budget)))
 	  {
 	    valueT v = (resolve_symbol_value (target) + fragP->fr_offset + adjustment
@@ -7535,8 +7605,14 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	    unsigned second
 	      = amiga_constant_pair (v, reg, &byte,
 				     fragP->tc_frag_data.displacement.no_swap);
+	    /* A MOVEQ followed by ADD.W is valid throughout this range.
+	       Fill in the actual half-distance after alignment settles.  */
+	    if (extra && ((second & 0xf000) != 0xd000 || v < 128
+			  || v > 254 || extra > 254 - v))
+	      second = 0;
 	    if (second)
 	      {
+		fragP->tc_frag_data.displacement.late_half = extra != 0;
 		fragP->tc_frag_data.displacement.extension = second;
 		fragP->fr_opcode[0] = 0x70 | (reg << 1);
 		fragP->fr_opcode[1] = byte;

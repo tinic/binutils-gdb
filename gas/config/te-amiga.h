@@ -22,6 +22,7 @@ struct amiga_frag_data
 	struct symbol *subtract;
 	struct symbol *word_immediate;
 	unsigned short extension;
+	bool late_half;
 	bool baserel;
 	bool source;
 	bool no_swap;

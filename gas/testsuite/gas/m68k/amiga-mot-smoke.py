@@ -160,6 +160,16 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" mc68851\n pmove crp,(a0)\n pvalid val,(a1)", [], ["f0104e00 f0112800"]),
+        ("val: dc.w 1\nCRP: dc.w 2\n lea CRP(pc),a1\n move.w val(pc),d0",
+         [], ["00010002 43fafffc 303afff6"]),
+        (" dc.b 'ok' ,3\n dc.b \"hi\" ,5", [], ["6f6b0368 6905"]),
+        (" move.l #tail-msg,d3\nmsg: dcb.b 190,0\n cnop 0,4\ntail: nop",
+         ["--amiga-opt-speed"], ["7660d643"]),
+        (" move.l #tail-msg,d3\n nop\nmsg: dcb.b 190,0\n cnop 0,4\ntail: nop",
+         ["--amiga-opt-speed"], ["765fd643 4e71"]),
+        (" move.l #tail-msg,d3\nmsg: dcb.b 254,0\n cnop 0,4\ntail: nop",
+         ["--amiga-opt-speed"], ["263c0000 00fe"]),
         (" rsreset\nitem rs.l 2\nsize rs.w\n dc.w size,__RS", [], ["00080008"]),
         (" rsset 3\nfoo rs.w cnt\nbar rs.l cnt2\nlast rs.b 0\n"
          " dc.w foo,bar,last,__RS\n rsreset\ncnt equ 7\ncnt2 equ 10",

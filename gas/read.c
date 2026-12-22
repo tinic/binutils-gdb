@@ -1738,6 +1738,8 @@ mri_comment_field (char *stopcp)
 	    && s > input_line_pointer && s[-1] == ',')
 #endif
 #ifdef TE_AMIGA
+	|| (amiga_mot && is_whitespace (*s) && s > input_line_pointer
+	    && (s[-1] == '\'' || s[-1] == '"') && s[1] == ',')
 	|| (amiga_spaces && is_whitespace (*s)
 	    && !(s[1] == '*' && is_whitespace (s[2])))
 #endif
@@ -5193,6 +5195,11 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
       emit_expr_with_reloc (&exp, nbytes, ret);
 #ifdef TC_CONS_FIX_CHECK
       TC_CONS_FIX_CHECK (&exp, nbytes, *cur_fix);
+#endif
+#ifdef TE_AMIGA
+      if (amiga_mot && is_whitespace (*input_line_pointer)
+	  && input_line_pointer[1] == ',')
+	++input_line_pointer;
 #endif
       ++c;
     }

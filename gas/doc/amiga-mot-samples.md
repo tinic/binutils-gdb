@@ -400,6 +400,25 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### All Amiga Code
+
+Use the [rcman snapshot](https://github.com/rcman/All_Amiga_Code/tree/c19323520d06e85b224d372caa9fe97110a3cbbb/Assembler).
+The 68000 sweep uses each source directory, the Assembler directory,
+Random_Unfixed, its include directory and the NDK. The two readme
+filenames that collide on Windows are outside the assembly selection.
+
+```sh
+python "$probe" rcman "$AS" "$RCMAN" "$OUT/rcman" --reference "$VASM" --ndk "$NDK"
+```
+
+Of 232 inputs, 57 failed on both assemblers and eight were accepted
+only by GAS. All 167 jointly accepted objects have matching contents.
+166 match on all six checks. In Random_Unfixed/asms/test_x.asm the
+JSR ObjInit(a0,a1) extension word is 9000. GAS locates the EXT_ABSREF8
+fixup at byte 9 (the displacement). Vasm 2.0f records byte 8 (the
+index register and size). Both encode the literal 4(a0,a1) as 9004.
+Keep the offset check enabled to expose this discrepancy.
+
 ### NTC BASIC
 
 Use the [NTC snapshot](https://github.com/PrimalNinja/ntc/tree/2ec8140dbc4e373464419b0c3e157b5fcba05e1c)
