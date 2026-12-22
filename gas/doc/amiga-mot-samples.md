@@ -400,6 +400,55 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Leonardo, Jetpac, Scoopex and Amiga Playground
+
+The following probes use a case-insensitive filesystem. All four use
+68000 mode. The Jetpac and Playground probes use --amiga-opt-speed.
+
+```sh
+for mode in leonardo leonardo-compat; do
+  python "$probe" "$mode" "$AS" "$LEONARDO" "$OUT/$mode" \
+    --extra-include "$DEVPAC/Include" --ndk "$NDK" --reference "$VASM"
+done
+python "$probe" jetpac "$AS" "$JETPAC" "$OUT/jetpac" --reference "$VASM"
+python "$probe" scoopex "$AS" "$SCOOPEX" "$OUT/scoopex" --reference "$VASM"
+python "$probe" scoopex-flat "$AS" "$SCOOPEX" "$OUT/scoopex-flat" \
+  --reference "$VASM" --objcopy "$OBJCOPY" --objdump "$OBJDUMP"
+python "$probe" playground "$AS" "$PLAYGROUND" "$OUT/playground" \
+  --extra-include "$DEVPAC/Include" --ndk "$NDK" --reference "$VASM"
+```
+
+[Leonardo at c5918b51](https://github.com/renestraub/amiga-leonardo/tree/c5918b51fe597b9eb6b7513eb45f8f9731866fd0)
+uses CSEG and DSEG. A named BSS declaration reserves bytes and leaves
+the current segment active. Bare BSS still switches sections. In a
+reduced test vasm 2.0f accepted BSS name,size but left name undefined.
+Of 68 inputs GAS accepted 31, with 29 pairs and 20 exact object matches.
+For leonardo-compat the vasm copy spells out PUSHSECTION, BSS, a labeled
+DS.B, and POPSECTION. All 29 pairs then match. Booter.S has overlapping
+origins and cannot be extracted as a single flat image with either tool.
+
+[Jetpac at 03033a5f](https://github.com/rozensoftware/astronautjetpac/tree/03033a5f04e07ef9613341cb3f8a0eb646f5e82d)
+provides 86 checked-in asset and code inputs. All six measures match
+for all 86. The probe does not generate code from the game sources.
+
+[Scoopex at ae1e1ade](https://github.com/spec-chum/Amiga-Scoopex-C/tree/ae1e1adec9ea6488b8b4f3428824087a1c874fcc)
+requests case folding in ASMSKOOL1-47. Three copper palette files contain
+NUL-separated records. In the vasm copies only, use LF for each NUL and
+remove the trailing Ctrl-Z. Of 53 object inputs, 44 pairs have identical
+contents and 43 match all measures. The standalone 1.04 wrapper has
+a RELRELOC16 at offset 76 to DEMO in GAS and Demo in vasm. Nine shared
+failures include absent startup version 1.02 and missing player settings.
+The five raw images from tutorials 7 through 11 match (270, 330, 590,
+618 and 5,546 bytes). The 20 support/*.s files listed under s_sources
+in the makefiles use GNU syntax and are excluded. They assembled separately
+with m68k ELF GAS -m68000 --register-prefix-optional -D.
+
+[Amiga Playground at 23b1b148](https://github.com/bronxc/amiga-playground-1/tree/23b1b1488f50ee50ced3c3e950831e7924111377)
+has 99 inputs. With original paths, 35 pairs match all measures and one
+additional file assembles in GAS. Hunk names can include spaces, including
+a trailing space in Rally.s. The comparison uses the contents heading to
+disambiguate objdump's padded section name.
+
 ### BlizKick and FBlit
 
 Use [amiga_m68k_utils at 37718386](https://github.com/threader/amiga_m68k_utils/tree/377183866cb21de740808dd4b3b8be289d08d205)

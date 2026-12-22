@@ -1453,6 +1453,25 @@ Label macro
             or "DATA_F" not in dump or "BSS_C" not in dump):
         raise ValueError(dump)
     bss = d / "reserve.s"
+    bss.write_text(""" cseg
+ lea buf,a0
+ bss buf,5
+ rts
+ dseg
+ bss more,3*2
+ dc.l more
+ cseg
+ nop
+ xdef buf,more
+""")
+    run(args.assembler, "--amiga-mot", "-l", "-m68000", "-o", obj, bss)
+    dump = run(args.objdump, "-hsrt", obj)
+    if (not re.search(r"BSS\s+0000000c", dump)
+            or not re.search(r"^00000005\s+g\s+BSS.* more$", dump, re.M)
+            or "41f90000 00004e75 4e714e71" not in dump
+            or dump.count("RELOC32           BSS") != 2
+            or "Contents of section DATA:" not in dump):
+        raise ValueError(dump)
     bss.write_text(""" section regs,bss
  org $1000
  xdef first,second

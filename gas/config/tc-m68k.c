@@ -9348,6 +9348,8 @@ amiga_m68k_pop_insert (void)
       {"text", obj_amiga_short_section, 0},
       {"code", obj_amiga_short_section, 0},
       {"data", obj_amiga_short_section, 1},
+      {"cseg", obj_amiga_short_section, 0},
+      {"dseg", obj_amiga_short_section, 1},
       {"code_c", obj_amiga_short_section, 3},
       {"data_c", obj_amiga_short_section, 4},
       {"bss_c", obj_amiga_short_section, 5},

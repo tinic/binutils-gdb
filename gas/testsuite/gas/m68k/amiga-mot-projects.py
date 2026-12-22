@@ -232,7 +232,25 @@ def utility_reference(data):
     return re.sub(rb"(?m)^[^;\r\n]+", reorder, data)
 
 
+def leonardo_reference(data):
+    return re.sub(rb"(?im)^[ \t]*bss[ \t]+(\w+),([^;\r\n]+)",
+                  rb" pushsection\n bss\n\1: ds.b \2\n popsection", data)
+
+
 def cases(project, root, cpu):
+    if project in ("leonardo", "leonardo-compat", "jetpac", "scoopex", "scoopex-flat", "playground"):
+        for path in sorted(root.rglob("*")):
+            if not path.is_file() or path.suffix.lower() not in (".s", ".asm"):
+                continue
+            if project.startswith("scoopex"):
+                # These support files are assembled by GCC in GNU syntax.
+                if path.parent.name == "support" and path.suffix.lower() == ".s":
+                    continue
+                fixed = path.name.lower() in ("tut7.s", "tut8.s", "tut9.s", "tut10.s", "tut11.s")
+                if fixed != (project == "scoopex-flat"):
+                    continue
+            yield path.relative_to(root).as_posix(), "68000", []
+        return
     if project in ("utils", "utils-compat"):
         for path in sorted(root.rglob("*")):
             if (path.is_file() and path.suffix.lower() in (".s", ".asm")
@@ -668,6 +686,13 @@ def probe(args, root, case):
         cwd = source.parent
         includes = [*args.extra_include, args.ndk, root / "BlizKick/BlizKick/Modules",
                     root / "fblit_source/FBlit_Library", root / "fblit_source"]
+    if args.project in ("leonardo", "leonardo-compat", "jetpac", "scoopex", "playground"):
+        cwd, includes = source.parent, [source.parent, root]
+        includes.extend(p for p in (root / "ASMSKOOL1-47", root / "macros",
+                                    root / "source", root / "pengi") if p.is_dir())
+        includes.extend(args.extra_include)
+        if args.ndk:
+            includes.append(args.ndk)
     if args.project == "knightmare":
         cwd, includes = root, []
     if args.project in ("darko", "darko-kick1"):
@@ -752,7 +777,8 @@ def probe(args, root, case):
                     cmd.append("-m68881")
             if args.project == "alkis":
                 cmd.append("--amiga-esc")
-            if args.project in ("utils", "utils-compat") and name.startswith("fblit_source/"):
+            if (args.project in ("jetpac", "playground")
+                    or (args.project in ("utils", "utils-compat") and name.startswith("fblit_source/"))):
                 cmd.append("--amiga-opt-speed")
             if args.project == "knightmare":
                 cmd.extend(["--amiga-include-once", "--amiga-opt-speed"])
@@ -946,7 +972,8 @@ def probe(args, root, case):
                 cmd.append("-opt-allbra")
             elif args.project in ("t7d-examples", "t7d-demos"):
                 cmd.append("-opt-speed")
-            elif args.project not in ("utils", "utils-compat", "sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
+            elif args.project not in ("leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
+                                      "utils", "utils-compat", "sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
                                      "lessons", "lessons-compat"):
                 cmd.append("-phxass")
             if args.project in ("adoom", "doomattack"):
@@ -1016,6 +1043,17 @@ def probe(args, root, case):
             if args.project in ("hagen", "hagen-compat"):
                 includes = [args.out / kind, *includes, root / "Argon-ShootEmUp-Game",
                             root / "Beast-Scroller/med-res", root / "Argon-ShootEmUp-Game/old/raw"]
+            if args.project == "scoopex" and name.startswith("ASMSKOOL1-47/"):
+                cmd.append("-nocase" if kind == "reference" else args.out / "nocase.s")
+                # The three palette files use NUL as the record separator.
+                if kind == "reference" and name.lower().endswith(".copper.s"):
+                    data = source.read_bytes().rstrip(b"\x1a").replace(b"\0", b"\n")
+                    source = folder / "palette.s"
+                    source.write_bytes(data)
+            if kind == "reference" and args.project == "leonardo-compat":
+                data = leonardo_reference(source.read_bytes())
+                source = folder / "manx.s"
+                source.write_bytes(data)
             cmd.extend("-I" + p.as_posix() for p in includes)
             if kind == "reference" and args.project == "utils-compat" and name.startswith("fblit_source/"):
                 source = args.out / "vasm-src" / name
@@ -1087,7 +1125,7 @@ def fixed_image(args, root, name, cpu):
     folder = args.out / name
     folder.mkdir(parents=True)
     obj, raw, ref = (folder / f for f in ("gas.o", "gas.bin", "reference.bin"))
-    tom = args.project == "tom-flat"
+    tom = args.project in ("tom-flat", "scoopex-flat")
     fold = tom and src.name != "tut7.S"
     mode = "--amiga-opt-speed" if tom else "--amiga-devpac"
     subprocess.run([args.assembler, "--amiga-mot", mode, "--amiga-org",
@@ -1188,6 +1226,8 @@ def main():
               "vernon": ".", "vernon-flat": ".",
               "code198x": "commodore-amiga",
               "ab3di": ".",
+              "jetpac": "assets", "scoopex": ".", "scoopex-flat": ".", "playground": ".",
+              "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
               "knightmare": ".", "boing": ".", "darko": ".", "darko-kick1": ".",
               "pt4-compat": ".",
@@ -1228,7 +1268,7 @@ def main():
         p.error(f"{args.project} requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
-    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("jetpac", "scoopex", "scoopex-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -1259,7 +1299,9 @@ def main():
         (args.out / "nocase.s").write_text(" opt c-\n")
         if args.project == "lessons-compat":
             root = stage_lessons(root, args.out)
-    if args.project in ("tom", "tom-flat", "hagen", "hagen-compat"):
+    if args.project == "scoopex":
+        (args.out / "nocase.s").write_text(" opt c-\n")
+    if args.project in ("scoopex-flat", "tom", "tom-flat", "hagen", "hagen-compat"):
         (args.out / "nocase.s").write_text(" opt c-\n")
         if args.reference:
             if args.out.is_relative_to(root):
@@ -1276,7 +1318,7 @@ def main():
                     dest.write_bytes(data)
     if args.project in ("hagen", "hagen-compat"):
         hagen_paths(root, args.out, args.reference)
-    if args.project in ("tom-flat", "vernon-flat"):
+    if args.project in ("scoopex-flat", "tom-flat", "vernon-flat"):
         if not args.objcopy or not args.objdump:
             p.error("fixed images require --objcopy and --objdump")
         for name, cpu, _ in cases(args.project, root, args.sample_cpu):

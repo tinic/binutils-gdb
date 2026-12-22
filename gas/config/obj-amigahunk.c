@@ -325,6 +325,26 @@ obj_amiga_short_section (int index)
       SEC_ALLOC | SEC_LOAD | SEC_RELOC | SEC_DATA, SEC_ALLOC };
   static const int memory[] = { MEMF_ANY, MEMF_CHIP, MEMF_FAST };
 
+  /* Manx BSS name,size reserves bytes without changing the section
+     used by the next statement.  Bare BSS remains a section switch.  */
+  if (index == 2 && is_name_beginner (*input_line_pointer))
+    {
+      char *name;
+      char delim = get_symbol_name (&name);
+      if (delim == ',')
+	{
+	  segT saved = now_seg;
+	  subsegT sub = now_subseg;
+	  amiga_select_section (names[index], SEC_ALLOC, MEMF_ANY);
+	  colon (name);
+	  restore_line_pointer (delim);
+	  ++input_line_pointer;
+	  s_space (1);
+	  subseg_set (saved, sub);
+	  return;
+	}
+      restore_line_pointer (delim);
+    }
   demand_empty_rest_of_line ();
   amiga_select_section (names[index], flags[index % 3], memory[index / 3]);
 }

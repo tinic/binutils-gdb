@@ -41,7 +41,8 @@ def inspect(objdump, path):
             name = content_key(line[len("Contents of section "):-1])
             contents[name] = bytearray()
         elif part == "headers" and re.match(r"^\s*\d+\s", line):
-            _, section, size, _, _, _, align = line.split()
+            # A quoted Hunk name may contain spaces.
+            section, size, _, _, _, align = line.split(maxsplit=1)[1].rsplit(maxsplit=5)
             sections.append((section, int(size, 16), align, lines[i+1].strip()))
         elif part == "symbols" and re.match(r"^[\da-f]{8}\s+g\s", line):
             value, _, section, _, _, symbol = line.split(maxsplit=5)
@@ -53,10 +54,19 @@ def inspect(objdump, path):
             contents[name].extend(bytes.fromhex(line.split(maxsplit=1)[1][:35]))
     if not sections:
         raise ValueError(f"No Hunk sections found in {path}")
-    occurrences.clear()
-    for section, size, _, flags in sections:
-        if "CONTENTS" in flags and size and len(contents.get(content_key(section), b"")) != size:
+    # objdump pads header names with spaces. Only the contents heading
+    # preserves a quoted trailing space in names such as "Frantic - ".
+    payloads = iter(contents.items())
+    for index, (section, size, align, flags) in enumerate(sections):
+        if "CONTENTS" not in flags or not size:
+            continue
+        key, payload = next(payloads, ("", b""))
+        actual = key.split("\0", 1)[0]
+        if actual.rstrip() != section or len(payload) != size:
             raise ValueError(f"Could not read {path} section {section}")
+        sections[index] = (actual, size, align, flags)
+    if next(payloads, None) is not None:
+        raise ValueError(f"Unexpected section contents in {path}")
     return sections, symbols, relocs, contents
 
 
