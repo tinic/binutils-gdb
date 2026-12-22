@@ -284,9 +284,11 @@ def cases(project, root, cpu):
         for i in range(1, 10):
             yield f"src/Program_{i:02}.s", "68000", []
         return
-    if project == "zero":
-        for path in sorted(root.rglob("*.s")):
-            yield path.relative_to(root).as_posix(), "68020", []
+    if project in ("zero", "ramjam", "ramjam-compat"):
+        for path in sorted(root.rglob("*")):
+            if path.is_file() and path.suffix.lower() in (".s", ".asm"):
+                cpu = "68020" if project == "zero" else "68000"
+                yield path.relative_to(root).as_posix(), cpu, []
         return
     if project == "atari800":
         yield "c2p1x1_8_c5_040.s", "68060", []
@@ -645,7 +647,7 @@ def cases(project, root, cpu):
         elif path.suffix.lower() in (".s", ".asm"):
             if project == "rcman":
                 yield name, "68000", []
-            elif project in ("sample", "hagen", "hagen-compat"):
+            elif project in ("chalamet", "sample", "hagen", "hagen-compat"):
                 yield name, cpu, []
             elif project == "adoom":
                 if path.stem in ("c2p_020", "c2p_040"):
@@ -726,7 +728,10 @@ def probe(args, root, case):
     folder = args.out / key
     folder.mkdir(parents=True)
     includes = [root, (root / name).parent]
-    if args.project == "realtime3d":
+    if args.project == "chalamet":
+        includes = [root, (root / name).parent, root / "Common", root / "Datas",
+                    args.out / "aliases", *args.extra_include, args.ndk]
+    elif args.project == "realtime3d":
         includes = [root / "src/lib", root / "include"]
     elif args.project == "jst":
         includes = [root, args.ndk, root.parent / "include", *args.extra_include]
@@ -872,7 +877,7 @@ def probe(args, root, case):
             if args.project in ("hagen", "hagen-compat"):
                 cmd.append("--amiga-assign=makros=" + str(root / "Makros"))
                 cmd.extend(f"--amiga-assign={v}={args.out / kind}" for v in HAGEN_VOLUMES)
-            if args.project == "chunky3d":
+            if args.project in ("chunky3d", "chalamet"):
                 cmd.append("--amiga-opt-speed")
             if args.project == "zero":
                 cmd.append(f"--amiga-assign=ZERO={root}")
@@ -1090,7 +1095,7 @@ def probe(args, root, case):
             elif args.project == "femu":
                 if name != "femu.asm":
                     cmd.append("-m68881")
-            elif args.project not in ("zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
+            elif args.project not in ("chalamet", "ramjam-compat", "ramjam", "zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
                                       "playground-compat", "utils", "utils-compat", "sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
                                      "lessons", "lessons-compat"):
                 cmd.append("-phxass")
@@ -1161,10 +1166,20 @@ def probe(args, root, case):
             if args.project in ("hagen", "hagen-compat"):
                 includes = [args.out / kind, *includes, root / "Argon-ShootEmUp-Game",
                             root / "Beast-Scroller/med-res", root / "Argon-ShootEmUp-Game/old/raw"]
-            if args.project == "zero" and kind == "reference":
+            if args.project in ("zero", "ramjam", "ramjam-compat") and kind == "reference":
                 cwd = args.out / "reference"
                 source = cwd / name
                 includes = [cwd, source.parent]
+            if args.project == "ramjam-compat":
+                # Only these listings mix case in references to local definitions.
+                if name.lower() in ("ramjam_sorgenti3d01/3d1/rotation.s",
+                                    "ramjam_sorgenti3d02/3dstars1.s"):
+                    cmd.append("-nocase" if kind == "reference" else args.out / "nocase.s")
+                if kind == "gas":
+                    cmd.append("--amiga-opt-speed")
+                includes.extend([cwd / "RamJam_Sorgenti07/Include", cwd / "RamJam_Sorgenti07"])
+                if kind == "reference":
+                    cmd.append("-ldots")
             if args.project == "playground-compat" and kind == "reference":
                 source = args.out / "reference" / name
                 includes = [args.out / "reference", *includes]
@@ -1393,7 +1408,7 @@ def main():
               "playground-flat": ".", "playground-compat": ".",
               "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
-              "chunky3d": ".", "realtime3d": ".", "zero": "code", "atari800": "amiga68k", "ap040-flat": "tb", "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
+              "chalamet": ".", "ramjam-compat": "src", "ramjam": "src", "chunky3d": ".", "realtime3d": ".", "zero": "code", "atari800": "amiga68k", "ap040-flat": "tb", "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
               "knightmare": ".", "boing": ".", "darko": ".", "darko-kick1": ".",
               "pt4-compat": ".",
               "lessons": "DISKS", "lessons-compat": "DISKS",
@@ -1433,7 +1448,7 @@ def main():
         p.error(f"{args.project} requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
-    if args.project not in ("chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -1483,6 +1498,35 @@ def main():
                     dest.write_bytes(data)
     if args.project in ("hagen", "hagen-compat"):
         hagen_paths(root, args.out, args.reference)
+    if args.project == "chalamet":
+        aliases = args.out / "aliases"
+        shutil.copytree(root / "Common", aliases / "sources")
+        (aliases / "misc").mkdir()
+        shutil.copyfile(root / "Sources/ALU_System/Macros.i", aliases / "misc/macros.i")
+    if args.project == "ramjam-compat":
+        (args.out / "nocase.s").write_text(" opt c-\n")
+        tree = args.out / "corrected"
+        shutil.copytree(root, tree)
+        root = tree
+        # Disk directories in this extraction use different numbers.
+        disks = {2: 1, 4: 3, 6: 4, 7: 5, 8: 6}
+        for path in tree.rglob("*"):
+            if not path.is_file() or path.suffix.lower() not in (".s", ".asm"):
+                continue
+            data = path.read_bytes()
+            data = re.sub(rb"(?im)^([ \t]*(?:and|cmp|or))i(\.[bl][ \t]+d[0-7],d[0-7]\b)",
+                          rb"\1\2", data)
+            data = re.sub(rb'(?i)"(?:assembler[23]|df0):sorgenti([24678])/',
+                          lambda m: f'"RamJam_Sorgenti{disks[int(m[1])]:02}/'.encode(), data)
+            path.write_bytes(data)
+    if args.project in ("ramjam", "ramjam-compat") and args.reference:
+        tree = args.out / "reference"
+        shutil.copytree(root, tree)
+        for path in tree.rglob("*"):
+            if path.is_file() and path.suffix.lower() in (".s", ".asm", ".i"):
+                data = path.read_bytes()
+                if data.startswith(b"\xef\xbb\xbf"):
+                    path.write_bytes(data[3:])
     if args.project == "zero" and args.reference:
         tree = args.out / "reference"
         shutil.copytree(root, tree)

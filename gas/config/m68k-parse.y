@@ -739,6 +739,12 @@ m68k_reg_parse (char **ccp)
     }
   if (amiga_mot && (*start == '.' || p[-1] == '$'))
     symbolp = symbol_find (amiga_scope_label (start, 0));
+  if (amiga_mot && symbolp && S_GET_SEGMENT (symbolp) != reg_section)
+    {
+      symbolS *alias = amiga_equr_alias (symbolp, false);
+      if (alias)
+	symbolp = alias;
+    }
   /* Devpac permits a data label named sp outside register operands.  */
   if (amiga_devpac && !strcasecmp (start, "sp"))
     {

@@ -1196,6 +1196,9 @@ read_a_source_file (const char *name)
 		    {
 		      char *line_start;
 		      int mri_line_macro;
+#ifdef TE_AMIGA
+		      bool equr = false;
+#endif
 
 #ifdef TE_AMIGA
 		      /* A label before a conditional is part of the skipped
@@ -1239,6 +1242,8 @@ read_a_source_file (const char *name)
 			  if (is_whitespace (*rest))
 			    ++rest;
 #ifdef TE_AMIGA
+			  equr = (amiga_mot && !strncasecmp (rest, "equr", 4)
+				  && is_whitespace (rest[4]));
 			  if (amiga_mot && (next_char == '=' || *rest == '='))
 			    {
 			      if (next_char != '=')
@@ -1281,8 +1286,13 @@ read_a_source_file (const char *name)
 #ifdef TE_AMIGA
 			  if (amiga_mot)
 			    line_start = amiga_scope_label (line_start, 1);
+			  symbolS *label = equr ? symbol_find (line_start) : NULL;
+			  if (label && S_IS_DEFINED (label)
+			      && S_GET_SEGMENT (label) != reg_section)
+			    line_label = amiga_equr_alias (label, true);
+			  else
 #endif
-			  line_label = colon (line_start);
+			    line_label = colon (line_start);
 			}
 		      else
 			line_label = symbol_create (line_start,

@@ -145,6 +145,19 @@ input_file_open (const char *filename,
 
   c = getc (f_in);
 #ifdef TE_AMIGA
+  /* UTF-8 exports may have a byte order mark in each source and
+     include file.  Preserve a nonmatching Latin-1 prefix verbatim.  */
+  if (amiga_mot && c == 0xef)
+    {
+      fpos_t after_first;
+      if (fgetpos (f_in, &after_first) == 0)
+	{
+	  if (getc (f_in) == 0xbb && getc (f_in) == 0xbf)
+	    c = getc (f_in);
+	  else if (fsetpos (f_in, &after_first) != 0)
+	    as_bad (_("cannot restore source position"));
+	}
+    }
   /* Asm-One sources may carry a four-byte signature followed by ten
      saved editor positions.  Some text exports keep only the signature.  */
   if (amiga_mot && c == 0xf9)

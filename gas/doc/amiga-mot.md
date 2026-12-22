@@ -41,7 +41,9 @@ Use `-I` to supply files from other disks. Other unmapped paths still
 follow the normal search order.
 For INCLUDE and INCBIN the original filename takes precedence. If it
 cannot be opened, the assembler retries non-ASCII names by converting
-Latin-1 to UTF-8. The assembler does not run editor commands such as
+Latin-1 to UTF-8. At the beginning of a seekable source or INCLUDE
+file GAS skips a UTF-8 byte order mark. INCBIN preserves those bytes.
+The assembler does not run editor commands such as
 AUTO J/WB.
 
 Unresolved local references in Hunk objects use the enclosing global
@@ -517,11 +519,13 @@ The first movement references now have DREL16 offsets 2, 8 and 0x14.
 All 32 assemblies and six GNU ld checks still pass. The 030 text gap
 is now 768 bytes (0x1c144 versus 0x1be44).
 
-Run the independent smoke test with four executable paths.
+Run the independent smoke test with four executable paths. Use the
+linker built from this branch. Older linkers can reject RELOC8 in the
+indexed displacement test.
 
 ```sh
 python gas/testsuite/gas/m68k/amiga-mot-smoke.py \
-  ../mot-build/gas/as-new m68k-amigaos-objdump m68k-amigaos-ld volamos
+  ../mot-build/gas/as-new m68k-amigaos-objdump ../mot-ld/ld/ld-new volamos
 ```
 
 It verifies fixture bytes, relocations, visibility, rejected options,

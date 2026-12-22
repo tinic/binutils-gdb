@@ -2036,7 +2036,11 @@ amiga_select_encoding (const char *mnemonic)
       && !(the_ins.opcode[1] & 0x400))
     the_ins.opcode[1] |= (the_ins.opcode[1] >> 12) & 7;
 
-  if (the_ins.nfrag)
+  /* A pending An displacement follows the immediate.  Removing the
+     immediate only moves the start of that fragment.  */
+  if (the_ins.nfrag
+      && !(the_ins.nfrag == 1 && the_ins.fragb[0].fragty == TAB (AMIGA_DISP, SHORT)
+	   && the_ins.operands[0].mode == IMMED && !the_ins.word_immediate))
     return;
   if (amiga_devpac && (op & 0xf1ff) == 0x207c && the_ins.nrel)
     return;
@@ -2076,6 +2080,8 @@ amiga_select_encoding (const char *mnemonic)
 	      return;
 	  for (int i = 0; i < the_ins.nrel; ++i)
 	    the_ins.reloc[i].n -= 2 * words;
+	  if (the_ins.nfrag)
+	    the_ins.fragb[0].fragoff -= words;
 	  the_ins.opcode[0] = replacement;
 	  the_ins.numo -= words;
 	  memmove (the_ins.opcode + 1, the_ins.opcode + 1 + words,
@@ -2083,6 +2089,9 @@ amiga_select_encoding (const char *mnemonic)
 	  return;
 	}
     }
+
+  if (the_ins.nfrag)
+    return;
 
   /* An as-yet undefined CMPI.W/L immediate may be a zero equate.
      Keep the original field width until the symbol is defined.  */
@@ -2401,11 +2410,17 @@ static bool
 amiga_low_ea_destination (unsigned op)
 {
   return ((op & 0xffc0) == 0x0800  /* BTST */
+	  || (op & 0xff00) == 0x0000  /* ORI */
 	  || (op & 0xff00) == 0x0200  /* ANDI */
+	  || (op & 0xff00) == 0x0400  /* SUBI */
+	  || (op & 0xff00) == 0x0a00  /* EORI */
 	  || (op & 0xff00) == 0x0600  /* ADDI */
 	  || (op & 0xb100) == 0x9100  /* ADD/SUB Dn,<ea> */
 	  || (op & 0xff00) == 0x0c00  /* CMPI */
 	  || (op & 0xff00) == 0x4a00  /* TST after folding CMPI #0 */
+	  || (op & 0xff00) == 0x4600  /* NOT after folding EORI #-1 */
+	  || (op & 0xff00) == 0x4200  /* CLR after folding ANDI #0 */
+	  || (op & 0xff80) == 0x4880  /* MOVEM registers to memory */
 	  || (op & 0xf000) == 0x5000); /* ADDQ/SUBQ */
 }
 #endif
@@ -4064,6 +4079,7 @@ m68k_ip (char *instring)
 			      || (the_ins.opcode[0] & 0xf100) == 0xb000
 			      || (the_ins.opcode[0] & 0xf100) == 0xd000
 			      || (the_ins.opcode[0] & 0xf0c0) == 0xd0c0
+			      || (the_ins.opcode[0] & 0xff80) == 0x4c80
 			      || (the_ins.opcode[0] & 0xff80) == 0x4e80
 			      || (the_ins.opcode[0] & 0xff00) == 0x4a00
 			      || (the_ins.opcode[0] & 0xff00) == 0x4200
@@ -4078,15 +4094,6 @@ m68k_ip (char *instring)
 		{
 		  if (op (&opP->disp) == O_symbol && opP->reg == amiga_near_reg)
 		    opP->disp.baserel = 1;
-		  /* A pending displacement bypasses the final immediate
-		     optimizer.  Fold a known CMPI.W #0 before emitting it.  */
-		  if (opP == &the_ins.operands[1] && !amiga_devpac
-		      && (the_ins.opcode[0] & 0xffc0) == 0x0c40
-		      && the_ins.numo == 2 && !the_ins.nrel && !the_ins.opcode[1])
-		    {
-		      the_ins.opcode[0] = 0x4a40;
-		      the_ins.numo = 1;
-		    }
 		  /* A zero EQU can remove the immediate as well as the
 		     displacement. Keep a single word pending until layout.  */
 		  if (opP == &the_ins.operands[1] && the_ins.nrel == 1
@@ -9665,7 +9672,8 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 	}
       if (amiga_mot && (c == '+' || c == '-')
 	  && (!strcasecmp (s, "m") || !strcasecmp (s, "w")
-	      || !strcasecmp (s, "ow") || !strcasecmp (s, "x")))
+	      || !strcasecmp (s, "ow") || !strcasecmp (s, "x")
+	      || (!strncasecmp (s, "ow", 2) && s[2] >= '1' && s[2] <= '9' && !s[3])))
 	{
 	  as_warn (_("Amiga OPT %s%c has no effect yet"), s, c);
 	  restore_line_pointer (c);
@@ -9771,10 +9779,11 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 #ifdef TE_AMIGA
 	  /* These control the Amiga assembler's output, not the CPU.
 	     Never silently promise metadata we do not yet emit.  */
-	  if (amiga_mot && t && (strcasecmp (s, "alink") == 0
-				 || strcasecmp (s, "debug") == 0
-				 || strcasecmp (s, "line") == 0))
-	    as_warn (_("Amiga OPT %s has no effect yet"), s);
+	  if (amiga_mot && ((t && !strcasecmp (s, "alink"))
+			    || !strcasecmp (s, "debug") || !strcasecmp (s, "line")
+			    || !strcasecmp (s, "hcln") || !strcasecmp (s, "chkbit")
+			    || !strcasecmp (s, "chkimm")))
+	    as_warn (_("Amiga OPT %s%s has no effect yet"), t ? "" : "NO", s);
 	  else
 #endif
 	  as_bad (_("option `%s' not recognized"), s);
@@ -9785,6 +9794,13 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 
   /* Move back to terminating character.  */
   --input_line_pointer;
+#ifdef TE_AMIGA
+  if (amiga_mot && !amiga_spaces && is_whitespace (*input_line_pointer))
+    {
+      ignore_rest_of_line ();
+      return;
+    }
+#endif
   demand_empty_rest_of_line ();
 }
 
@@ -9847,6 +9863,36 @@ opt_list_symbols (int arg ATTRIBUTE_UNUSED, int on)
   else
     listing &= ~LISTING_SYMBOLS;
 }
+
+#ifdef TE_AMIGA
+/* EQUR can reuse a data label.  Keep the register out of the symbol
+   table in that case so expressions still refer to the original label.
+   Only collisions need this side list.  */
+symbolS *
+amiga_equr_alias (symbolS *label, bool create)
+{
+  struct equr_entry
+  {
+    symbolS *label, *alias;
+    struct equr_entry *next;
+  };
+  static struct equr_entry *head;
+
+  for (struct equr_entry *p = head; p; p = p->next)
+    if (p->label == label)
+      return p->alias;
+  if (!create)
+    return NULL;
+
+  struct equr_entry *p = notes_alloc (sizeof (*p));
+  p->label = label;
+  p->alias = symbol_create (S_GET_NAME (label), absolute_section,
+			    &zero_address_frag, 0);
+  p->next = head;
+  head = p;
+  return p->alias;
+}
+#endif
 
 /* Handle the MRI REG pseudo-op.  */
 

@@ -217,6 +217,16 @@ limit
          " cmp.w #zero,field(a1)\n cmp.w #0,zero(a0)\n cmp.w #one,zero(a0)\n"
          "zero equ 0\none equ 1\nfield equ 16",
          [], ["90504a69 00104a69 00104a50 0c500001"]),
+        (" opt NODEBUG,NOLINE,NOHCLN\n opt O+,OW-,OW1+,OW6+\n opt NOCHKBIT,CHKIMM\n"
+         " or.w #$c000,mask-base(a6)\n eor.w #1,mask-base(a5)\n"
+         " sub.w #12,mask-base(a4)\nbase:\nmask: dc.l 0",
+         [], ["0056c000 0a550001 0454000c 00000000"]),
+        (" movem.l d0-d1,field-base(a5)\n movem.l field-base(a5),d0-d1\n"
+         "base:\nfield: dc.l 0", [], ["48d50003 4cd50003 00000000"]),
+        (" move.w Y(pc),d1\nY dc.w 3\nY equr d1\n add.w Y,Y\n dc.l Y",
+         [], ["323a0002 0003d241 00000004", "00000008 RELOC32"]),
+        (" opt O+,OW-,C+ trailing comment\n eor.b #$ff,field-base(a5)\n"
+         "base: dc.w 0\nfield: dc.w 0", [], ["462d0002 00000000"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"
@@ -718,6 +728,12 @@ field equ 16
     run(args.assembler, "--amiga-mot", "--amiga-assign=src=unused",
         f"--amiga-assign=SRC={files}", "-o", obj, forward)
     assert "1234abcd" in run(args.objdump, "-s", obj)
+    bom = b"\xef\xbb\xbf"
+    (files / "marked.i").write_bytes(bom + b" dc.b $12\n")
+    (files / "marked.bin").write_bytes(bom)
+    forward.write_bytes(bom + b" include marked.i\n incbin marked.bin\n")
+    run(args.assembler, "--amiga-mot", "-I", files, "-o", obj, forward)
+    assert "12efbbbf" in run(args.objdump, "-s", obj)
     (files / "raw.bin").write_bytes(bytes.fromhex("abcd"))
     forward.write_text(" include :data.i\nblob incbin :raw.bin\n incbin ':raw.bin'\n")
     run(args.assembler, "--amiga-mot", "-I", files, "-o", obj, forward)
@@ -846,6 +862,15 @@ here: dc.l there-here
     dump = run(args.objdump, "-s", d / "pc")
     if "0000000c 0000000c 00000004 4e75" not in dump:
         raise ValueError(dump)
+    # A brief index uses the low byte for its displacement. A fixup one
+    # byte early changes the index scale instead.
+    pc.write_text(" section .text,code\n xref field\n move.w field(a2,d0.w),54(a5)\n rts\n")
+    run(args.assembler, "--amiga-mot", "-l", "-m68000", "-o", obj, pc)
+    assert "00000003 RELOC8" in run(args.objdump, "-r", obj)
+    pc.write_text(" xdef field\nfield equ 6\n")
+    run(args.assembler, "--amiga-mot", "-m68000", "-o", target, pc)
+    run(args.ld, "-T", script, "-o", d / "indexed", obj, target)
+    assert "3b720006 00364e75" in run(args.objdump, "-s", d / "indexed")
     pc.write_text(""" cmpi.l #0,(a1)+
  addi.l #1,d1
  subi.w #2,(a0)

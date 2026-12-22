@@ -400,6 +400,54 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Chalamet and MuzafferB archives
+
+Run `amiga-mot-projects.py chalamet AS CHECKOUT OUT --reference VASM
+--extra-include DevPac/Include --ndk NDK` with pchalamet/amiga-sources
+at `035ca5c5e327a7a43de750bf7ce42f26f99d26e3`. Use a case-insensitive
+filesystem. The runner maps Common under sources/ and ALU_System/Macros.i
+under misc/ for both tools and includes Datas. On 68000, 102 of 243
+standalone inputs assemble with both tools and match in bytes. Four more
+assemble with GAS only and one with vasm only (Rubber_Vektors.s).
+The sweep includes fragments and code for later CPUs.
+
+101 pairs match all six checks. In 3d_InconvexII_original.s, the undefined
+f_FrontColor indexes a MOVE.W. GAS places RELOC8 at offset 2549 and vasm
+2.0f at 2548. With a test definition of 6, the fork's ld gives extension
+word 0006 for GAS and 0600 for vasm. The latter changes the index scale.
+Keep this discrepancy visible. The smoke test verifies the displacement
+byte after linking. Debug, line, HCLN, CHKBIT, CHKIMM and numbered OW
+options can warn about unsupported behavior. Metadata and diagnostic
+parity are outside the object comparison.
+
+The generic `sample` profile with NDK and vasm on MuzafferB/AmigaAssembly
+at `90f9d08de396d302c4ee4bbc41e47e3543b0e6e5` gave 192 full matches
+among 712 standalone inputs. GAS alone accepted 11. This archive overlaps
+the RamJam material. Some translated sources lose indentation or use
+typographic quotation marks in includes.
+
+### RamJam listings
+
+Use kant2002/amiga-book at `40770d367157df40ddd60c80ab7b1215e1b06f5f`
+on a case-insensitive filesystem. Run `amiga-mot-projects.py PROFILE AS
+CHECKOUT OUT --reference VASM` with separate output directories. Both
+profiles scan the same 403 files on 68000. Compare the jointly accepted
+objects even if the runner reports other inputs failed.
+
+* `ramjam` leaves the GAS inputs intact. The vasm 2.0f copy removes only
+  leading UTF-8 byte order marks in assembly and include files. All 171
+  jointly accepted files match on all six checks. GAS alone accepts
+  eight and both reject 224.
+* `ramjam-compat` stages corrections for both assemblers. The repeated
+  register operands in ANDI.L, CMPI.L and ORI.B require AND, CMP and OR.
+  GenAm and PhxAss also reject these immediate mnemonics with register
+  sources. Disk paths for sorgenti 2, 4, 6, 7 and 8 map to extraction
+  directories 01, 03, 04, 05 and 06 respectively. Use the Sorgenti07
+  headers, allow dots in reference labels and fold case in Rotation.s
+  and 3DStars1.s. GAS uses --amiga-opt-speed. All 298 jointly accepted
+  inputs match on all six checks. GAS alone accepts eight. Both reject
+  97, including listings that reference absent graphics and modules.
+
 ### Amiga3dEngine
 
 For Iceman1975/Amiga3dEngine at
