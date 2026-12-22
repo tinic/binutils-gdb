@@ -400,6 +400,37 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Storm C
+
+The [eXtropiaNG snapshot](https://github.com/0xABADCAFE/ancient-amigaos-exng/tree/ceb17ef81b0358ec6052ec999443ca15bdd8ebff)
+mixes assembly dialects. Use the Storm C banner to select 32 compiler
+outputs with MC68030 and MC68881. All 32 objects match with optimization
+disabled on both sides. GAS uses original input throughout.
+
+```sh
+python "$probe" storm "$AS" "$EXNG" "$OUT/storm" --reference "$VASM"
+```
+
+For seven reference inputs the runner joins the 32-bit groups in 67
+raw floating-point literals, spells 15 register-only FP operations with
+.X and uses .W for the four FBOGE.B instructions in quickmath.s.
+GAS warns about the word displacement. Both assemblers warn and discard
+the text after an empty byte string in iolib_test2/test.s line 577,
+including the intended format placeholder and trailing zero. Matching
+those bytes does not validate the resulting message.
+
+### F/A-18 Interceptor
+
+The [original build](https://github.com/MarkyTurtle/FA18-Interceptor---Amiga/tree/c23bc5d3ac1f10981406406fc68af56c515c6b5b/original)
+provides separate section-based and flat assembly paths. Select HUNKEXE
+with optimization disabled and compare relocatable Hunk objects before
+linking. All 185 sections and 8,441 relocation records match. This check
+does not cover the repeated ORG 0 directives of the flat build.
+
+```sh
+python "$probe" fa18 "$AS" "$FA18" "$OUT/fa18" --reference "$VASM"
+```
+
 ### UADE
 
 The [UADE snapshot](https://github.com/IntuitionAmiga/uade/tree/09015ae7913984b864fe8a59d0160e10f2d23587/amigasrc)

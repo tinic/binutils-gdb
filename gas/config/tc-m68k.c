@@ -644,6 +644,7 @@ struct m68k_it
 #ifdef TE_AMIGA
   bool source_disp;
   bool raw_fp_immediate;
+  bool storm_fp_immediate;
   bool control_operand;
   bool movem_operand;
   symbolS *immediate_base;
@@ -2251,6 +2252,18 @@ m68k_ip (char *instring)
   *p = '\0';
   opcode = str_hash_find (op_hash, instring);
 #ifdef TE_AMIGA
+  /* Storm C uses .B for the shortest FBcc displacement.  The hardware
+     supports only word and long forms.  GAS spells the word form FBcc.  */
+  if (amiga_mot && !opcode && pdot && p == pdot + 1
+      && !strncasecmp (instring, "fb", 2) && (*pdot == 'w' || *pdot == 'b'))
+    {
+      char suffix = *pdot;
+      *pdot = 0;
+      opcode = str_hash_find (op_hash, instring);
+      *pdot = suffix;
+      if (opcode && suffix == 'b')
+	as_warn (_("floating-point branch uses word displacement"));
+    }
   /* PhxAss accepts register-only FP arithmetic without the .X suffix.
      Use the ordinary extended form and its CPU/operand checks.  */
   if (amiga_mot && !opcode && !pdot && TOLOWER (*instring) == 'f'
@@ -2368,6 +2381,8 @@ m68k_ip (char *instring)
 				 || !strncasecmp (instring, "pmove", 5)));
   if (amiga_native_phx && *p == '#' && p[1] && strchr ("$%@", p[1]))
     the_ins.raw_fp_immediate = true;
+  the_ins.storm_fp_immediate = (amiga_mot && TOLOWER (*instring) == 'f'
+			       && !strncmp (p, "#$.", 3));
 #endif
   for (opP = &the_ins.operands[0]; *p; opP++)
     {
@@ -2402,11 +2417,12 @@ m68k_ip (char *instring)
 	  v->X_add_number -= 256;
 	}
     }
-  /* An FP register source has no memory format field.  PhxAss
+  /* An FP register source has no memory format field.  Storm C
      accepts .S and .D here but emits the same operation as .X.  */
-  if (amiga_native_phx && pdot && pdot - instring < 30
-      && TOLOWER (*instring) == 'f' && opsfound == 2
-      && the_ins.operands[0].mode == FPREG && the_ins.operands[1].mode == FPREG
+  if (amiga_mot && pdot && pdot - instring < 30
+      && TOLOWER (*instring) == 'f'
+      && (opsfound == 1 || (opsfound == 2 && the_ins.operands[1].mode == FPREG))
+      && the_ins.operands[0].mode == FPREG
       && (TOLOWER (pdot[1]) == 's' || TOLOWER (pdot[1]) == 'd'))
     {
       char extended[32];
@@ -3600,6 +3616,13 @@ m68k_ip (char *instring)
 		  valueT val;
 		  int gencnt;
 
+#ifdef TE_AMIGA
+		  if (amiga_mot && op (&opP->disp) != O_constant)
+		    {
+		      opP->error = _("floating-point immediate must be constant");
+		      break;
+		    }
+#endif
 		  /* Can other cases happen here?  */
 		  if (op (&opP->disp) != O_constant)
 		    abort ();
@@ -5263,6 +5286,21 @@ crack_operand (char *str, struct m68k_op *opP)
   c = *str;
   *str = '\0';
 #ifdef TE_AMIGA
+  /* Storm C spells IEEE bits as #$.xxxxxxxx or #$.xxxxxxxx.xxxxxxxx.
+     Parse a compact hexadecimal copy without changing the input line.  */
+  char storm[19];
+  if (the_ins.storm_fp_immediate && opP == the_ins.operands
+      && (str - beg_str == 11 || (str - beg_str == 20 && beg_str[11] == '.'))
+      && strspn (beg_str + 3, "0123456789abcdefABCDEF") == 8
+      && (str - beg_str == 11 || strspn (beg_str + 12, "0123456789abcdefABCDEF") == 8))
+    {
+      memcpy (storm, "#$", 2);
+      memcpy (storm + 2, beg_str + 3, 8);
+      if (str - beg_str == 20)
+	memcpy (storm + 10, beg_str + 12, 8);
+      storm[str - beg_str == 11 ? 10 : 18] = 0;
+      beg_str = storm;
+    }
   if (the_ins.movem_operand && amiga_movem_regs
       && !strcmp (beg_str, "_MOVEMREGS"))
     {
@@ -8271,14 +8309,15 @@ amiga_machine (int cpu)
 	  && ISDIGIT (input_line_pointer[2]))
 	input_line_pointer += 2;
       offsetT n = get_absolute_expression ();
-      if (n == 68851 || n == 68881 || n == 68882)
-	{
-	  current_architecture |= n == 68851 ? m68851 : m68881;
-	  demand_empty_rest_of_line ();
-	  return;
-	}
-      if (n >= 68000 && n <= 68080)
+      if ((n >= 68000 && n <= 68080)
+	  || n == 68851 || n == 68881 || n == 68882)
 	cpu = n;
+    }
+  if (cpu == 68851 || cpu == 68881 || cpu == 68882)
+    {
+      current_architecture |= cpu == 68851 ? m68851 : m68881;
+      demand_empty_rest_of_line ();
+      return;
     }
   SKIP_WHITESPACE ();
   bool pmmu = (!strncasecmp (input_line_pointer, "pmmu", 4)
@@ -8408,6 +8447,9 @@ amiga_m68k_pop_insert (void)
       {"mc68040", amiga_machine, 68040},
       {"mc68060", amiga_machine, 68060},
       {"mc68080", amiga_machine, 68080},
+      {"mc68851", amiga_machine, 68851},
+      {"mc68881", amiga_machine, 68881},
+      {"mc68882", amiga_machine, 68882},
       {"blk.b", s_space, 1},
       {"blk.w", s_space, 2},
       {"blk.l", s_space, 4},

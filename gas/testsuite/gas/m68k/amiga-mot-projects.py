@@ -167,6 +167,16 @@ def cases(project, root, cpu):
             elif not (root / path.with_suffix(".c")).is_file():
                 raise ValueError(f"missing source for {obj}")
         return
+    if project == "fa18":
+        yield "f18_main.s", "68000", ["HUNKEXE=1"]
+        return
+    if project == "storm":
+        for path in sorted(root.rglob("*")):
+            if path.is_file() and path.suffix.lower() in (".s", ".asm"):
+                with path.open("rb") as stream:
+                    if b"Storm C Compiler" in stream.read(60):
+                        yield path.relative_to(root).as_posix(), "68030", []
+        return
     if project == "uade":
         for path in sorted(root.rglob("*")):
             if path.is_file() and path.suffix.lower() in (".s", ".asm"):
@@ -465,6 +475,10 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project in ("storm", "fa18"):
+                cmd.append("--amiga-no-opt")
+            if args.project == "fa18":
+                cmd.append("--amiga-kick1-hunks")
             if args.project == "uade":
                 cmd.extend(["--amiga-phx-branches", "--amiga-opt-speed"])
             if ambermoon:
@@ -546,6 +560,19 @@ def probe(args, root, case):
             cmd = [args.reference, "-quiet", "-Fhunk"]
             if kind == "devpac" or args.project == "parcade":
                 cmd.append("-devpac")
+            elif args.project == "fa18":
+                cmd.extend(["-no-opt", "-kick1hunks", "-nosym"])
+            elif args.project == "storm":
+                cmd.append("-no-opt")
+                data = source.read_bytes()
+                if b"#$." in data:
+                    # vasm requires contiguous raw bits and architectural sizes.
+                    data = re.sub(rb"#\$\.([\da-fA-F]{8})(?:\.([\da-fA-F]{8}))?",
+                                  rb"#$\1\2", data)
+                    data = re.sub(rb"(fneg|fmove)\.s(\s+fp\d(?:,fp\d)?\s*$)",
+                                  rb"\1.x\2", data, flags=re.M)
+                    source = folder / "vasm-compat.s"
+                    source.write_bytes(data.replace(b"fboge.b", b"fboge.w"))
             elif args.project == "fat95":
                 cmd.append("-nosym")
                 if name == "src/fat95.s":
@@ -738,7 +765,8 @@ def stage_haujobb(args, root):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     subdir = {"ahi": ".", "adoom-phx": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include",
-              "sample": ".", "luett": ".", "identify": ".", "xsysinfo": ".",
+              "sample": ".", "storm": ".", "fa18": "original",
+              "luett": ".", "identify": ".", "xsysinfo": ".",
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
               "uade": "amigasrc", "ambermoon": "AmbermoonSource/src", "ambermoon-19": "AmbermoonSource/src",
               "ab3d2": "ab3d2_source", "blockyskies": "game", "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
@@ -770,7 +798,9 @@ def main():
         p.error(f"{args.project} requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
-    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom", "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19") and not args.ndk:
+    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+                            "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
+                            "storm", "fa18") and not args.ndk:
         p.error("--ndk is required for application probes")
     args.extra_include = [p.resolve(strict=True) for p in args.extra_include]
     for key in ("assembler", "reference", "ndk", "locale", "volamos", "objdump", "objcopy"):

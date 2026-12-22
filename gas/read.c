@@ -5046,9 +5046,14 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
       if (amiga_mot && nbytes == 1 && !rva
 	  && (*input_line_pointer == '\'' || *input_line_pointer == '"')
 	  && input_line_pointer[1] == *input_line_pointer
-	  && (input_line_pointer[2] == ',' || is_end_of_stmt (input_line_pointer[2])))
+	  && input_line_pointer[2] != *input_line_pointer)
 	{
 	  input_line_pointer += 2;
+	  if (*input_line_pointer != ',' && !is_end_of_stmt (*input_line_pointer))
+	    {
+	      as_warn (_("ignoring trailing text after empty DC.B string"));
+	      input_line_pointer = find_end_of_line (input_line_pointer, 1);
+	    }
 	  continue;
 	}
       if (amiga_esc && nbytes == 1 && !rva

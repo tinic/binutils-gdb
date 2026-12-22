@@ -56,6 +56,8 @@ native PhxAss rows, the Ambermoon 1.9 row and Planet Rocklobster (bundled vasm 1
 | Ambermoon with bundled vasm 1.9 | 3 | 3 | 3 | 3 |
 | Ambermoon with vasm 2.0f | 3 | 3 | 3 | 3 |
 | UADE amigasrc with staged SDK | 186 | 163 | 165 | 163 |
+| Storm C output, seven reference copies normalized | 32 | 32 | 32 | 32 |
+| F/A-18 Interceptor original, HUNKEXE object | 1 | 1 | 1 | 1 |
 | AmigaAudioMixer object rules | 45 | 45 | 45 | 45 |
 | agaos (native PhxAss 4.40) | 40 | 38 | 38 | 38 |
 | Parcade DevPac wrapper | 1 | 1 | 1 | 1 |
