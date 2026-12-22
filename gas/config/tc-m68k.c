@@ -4222,6 +4222,20 @@ m68k_ip (char *instring)
 	    case PRE:
 	    case BASE:
 	      nextword = 0;
+#ifdef TE_AMIGA
+	      /* In unoptimized memory-indirect operands an explicit zero
+		 has a word field.  An omitted displacement has none.  */
+	      if (amiga_mot && amiga_no_opt
+		  && (opP->mode == PRE || opP->mode == POST))
+		{
+		  if (opP->disp.size == SIZE_UNSPEC
+		      && op (&opP->disp) == O_constant && !offs (&opP->disp))
+		    opP->disp.size = SIZE_WORD;
+		  if (opP->odisp.size == SIZE_UNSPEC
+		      && op (&opP->odisp) == O_constant && !offs (&opP->odisp))
+		    opP->odisp.size = SIZE_WORD;
+		}
+#endif
 	      baseo = get_num (&opP->disp, 90);
 #ifdef TE_AMIGA
 	      if (amiga_mot && amiga_near_reg && opP->reg == amiga_near_reg
@@ -9601,6 +9615,12 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
       c = get_symbol_name (&s);
 
 #ifdef TE_AMIGA
+      if (amiga_mot && !strcasecmp (s, "l1"))
+	{
+	  /* Accept the PhxAss listing option for object-only builds.  */
+	  restore_line_pointer (c);
+	  continue;
+	}
       if (amiga_mot && (c == '+' || c == '-')
 	  && (!strcasecmp (s, "a") || !strcasecmp (s, "o3")
 	      || !strcasecmp (s, "l")))

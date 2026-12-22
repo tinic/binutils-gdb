@@ -204,7 +204,13 @@ limit
          ["--amiga-genam"], ["3080343c 000c0003 41fa0006 00000010", "0000000c RELOC32"]),
         ("offset1 equ 8\n move.l (d3*4,offset1,a3),d0\n move.l d0,(d3*4,offset1,a4)\n"
          " move.l (d3.l*4,-4,a3),d0\n rts", [], ["20333408 29803408 20333cfc 4e754e71"]),
+        (" move.l ([0,a3,d7.l],4),d2\n move.l ([a3,d7.l],4),d2\n"
+         " move.l ([0,a3],d7.l,0),d2\n move.l ([a3],d7.l),d2\n move.l ([a3],0),d2",
+         ["--amiga-no-opt"], ["24337922 00000004 24337912 00042433",
+                              "79260000 00002433 79152433 01520000"]),
         (" nop\n cnop 8,4\n rts", [], ["4e714e71 4e714e71 4e714e71 4e754e71"]),
+        (" opt P=68040,L1,O+\n beq.s target\n ds.b 132\ntarget: rts",
+         ["--amiga-phx-branches"], ["67000086"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"

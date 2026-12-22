@@ -400,6 +400,29 @@ bytes with 1.9, and 323,796 and 324,480 bytes with 2.0f. GAS warns about
 a truncated decimal power in HULL/NUMERIC.S. Its emitted low longword
 matches both references. No game data or execution is required.
 
+### Atari800 for 68060
+
+Use `amiga-mot-projects.py atari800 AS CHECKOUT OUT --reference VASM`
+with Estrayk/Atari800-Amiga060 at
+`86037fd76a2378e7dbc102e6699475b769a1ea49`. The chunky-to-planar
+routine and four CPU builds match vasm 2.0f with -phxass on all six
+object checks. The CPU builds vary NEW_CYCLE_EXACT and PC6502_SAMPLE
+with MEMORY_MEM_POINTER enabled. GAS uses --amiga-phx-branches to
+widen short jumps to SOLVE. The assembler accepts L1 in the source
+OPT list without changing the object output. Listing behavior is untested.
+
+### AP68040 testbench
+
+At ranzbak/AP68040-pipelined `0a07062640212e245b82e2a46647762d0f55368f`,
+run `amiga-mot-projects.py ap040-flat AS CHECKOUT OUT --reference VASM
+--objdump OBJDUMP --objcopy OBJCOPY`. The 100 standalone assembly
+programs under tb/{asm,cache_asm,irq_asm,mmu_asm,pipe_asm} matched
+vasm 2.0f across 1003880 bytes. Both tools target 68040 with optimization
+disabled. Keep gaps between origins in the binary. Three inputs depend
+on the distinction between an omitted memory-indirect displacement
+and an explicit zero word. This excludes the generated FPSP payload
+and the perf harness. The check compares binaries without running RTL.
+
 ### femu
 
 At nonarkitten/femu `57ed60a4a357529d39a8684459a189e82858ae21`, run

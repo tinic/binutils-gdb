@@ -277,6 +277,19 @@ def leonardo_reference(data):
 
 
 def cases(project, root, cpu):
+    if project == "atari800":
+        yield "c2p1x1_8_c5_040.s", "68060", []
+        for cycle in ("0", "1"):
+            for sampling in ([], ["PC6502_SAMPLE=1"]):
+                yield "cpu-amiga.asm", "68060", [
+                    "MEMORY_MEM_POINTER=1", "NEW_CYCLE_EXACT=" + cycle, *sampling]
+        return
+    if project == "ap040-flat":
+        for path in sorted(root.glob("*_asm/*.s")) + sorted((root / "asm").glob("*.s")):
+            # fpsp_lib depends on generated binaries outside the source tree.
+            if path.parent.name != "fpsp_asm":
+                yield path.relative_to(root).as_posix(), "68040", []
+        return
     if project == "femu":
         for model in ("020", "040"):
             flags = ["CPU" + model + "=1", "STACK" + model + "=1"]
@@ -907,7 +920,7 @@ def probe(args, root, case):
                 cmd.append("--amiga-opt-speed" if name == "femu.asm" else "-m68881")
             if args.project == "haujobb":
                 cmd.append("-m68881")
-            if args.project == "symphonie":
+            if args.project in ("symphonie", "atari800"):
                 cmd.append("--amiga-phx-branches")
             if args.project in ("alpine", "blockyskies"):
                 cmd.append("--amiga-esc")
@@ -1234,6 +1247,8 @@ def fixed_image(args, root, name, cpu):
     fold = tom and src.name != "tut7.S"
     playground = args.project == "playground-flat"
     modes = ["--amiga-opt-speed" if tom or playground else "--amiga-devpac"]
+    if args.project == "ap040-flat":
+        modes = ["--amiga-no-opt"]
     relax = playground and src.parent.name.lower() == "melonsf2"
     if playground:
         modes.extend(playground_flags(args.out))
@@ -1266,13 +1281,17 @@ def fixed_image(args, root, name, cpu):
     raw.write_bytes(image)
     if args.reference:
         ref_flags = (["-nocase"] if fold else []) if tom else ["-devpac"]
+        if args.project == "ap040-flat":
+            ref_flags = ["-no-opt"]
         ref_src = args.out / "vasm-src" / name if tom else src
         if playground:
             ref_flags = ["-I" + (args.out / "reference").as_posix()]
             ref_src = args.out / "reference" / name
             if relax:
                 ref_flags.append("-opt-allbra")
-        subprocess.run([args.reference, "-quiet", "-Fbin", "-coalesced", "-m" + cpu,
+        # The AP040 testbench loads a continuous image including ORG gaps.
+        layout = [] if args.project == "ap040-flat" else ["-coalesced"]
+        subprocess.run([args.reference, "-quiet", "-Fbin", *layout, "-m" + cpu,
                         *ref_flags, "-o", ref, ref_src],
                        cwd=src.parent, check=True, timeout=30)
         if image != ref.read_bytes():
@@ -1352,7 +1371,7 @@ def main():
               "playground-flat": ".", "playground-compat": ".",
               "leonardo": ".", "leonardo-compat": ".",
               "utils": ".", "utils-compat": ".",
-              "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
+              "atari800": "amiga68k", "ap040-flat": "tb", "femu": "src", "ptplayer": ".", "menace": ".", "monochrome": ".",
               "knightmare": ".", "boing": ".", "darko": ".", "darko-kick1": ".",
               "pt4-compat": ".",
               "lessons": "DISKS", "lessons-compat": "DISKS",
@@ -1392,7 +1411,7 @@ def main():
         p.error(f"{args.project} requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup", "adoom-phx", "ahi") or not args.reference):
         p.error("--volamos requires agaos, ahi, adoom-phx or startup and --reference pointing at native PhxAss")
-    if args.project not in ("femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -1444,7 +1463,7 @@ def main():
         hagen_paths(root, args.out, args.reference)
     if args.project in ("playground-flat", "playground-compat"):
         playground_paths(root, args.out, args.reference)
-    if args.project in ("playground-flat", "scoopex-flat", "tom-flat", "vernon-flat"):
+    if args.project in ("ap040-flat", "playground-flat", "scoopex-flat", "tom-flat", "vernon-flat"):
         if not args.objcopy or not args.objdump:
             p.error("fixed images require --objcopy and --objdump")
         for name, cpu, _ in cases(args.project, root, args.sample_cpu):
