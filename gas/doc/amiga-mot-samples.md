@@ -1815,3 +1815,16 @@ contains DBRA D0,$8 at offset 18. The target is a section offset and the
 word at offset 20 is -12. The test compares assembler outputs, without
 assuming the generated source matches any original binary. The numeric
 target rule applies outside the two explicit ORG modes.
+
+### Timer arithmetic and register names
+
+Thaolia/KickSlopStart at d4411dc420a5ceb2e960bed6bb916555b226a5bc
+uses // for the remainder in src/exec/timer.s and srp for a variable
+in tests/clipreg.s. Both objects match in the 68000 sample profile with
+--opt-speed. PMOVE and MOVEC still recognize SRP as a control register.
+This probes Hunk assembly only, outside the project's VOBJ ROM build.
+
+In Ozzyboshi/rc at 3038d29c1f29c0a7033b7b8d5ec37fdf1fbf5170,
+rc_ocs/src/inputroutines/parallelport.s differs with --opt-speed.
+GAS retains ANDI.B #$FF,_ciabddra. Replacing it with TST.B as vasm
+does would remove a write to a CIA register.

@@ -293,6 +293,11 @@ limit
          [], ["4e7161ff fffffffc 66000000 55c8fff6", "60ee4e71"]),
         (" opt o+\n nop\n bra $0\n bsr $0\n bne $4",
          [], ["4e716000 fffc6100 fff86600 fff84e71"]),
+        (" machine 68030\n pmove srp,(a0)\n pmove (a1),srp\n machine 68040\n"
+         " movec srp,d0\n movec d1,srp\n move.l srp(pc),a1\nsrp: dc.l 0",
+         [], ["f0104a00 f0114800 4e7a0807 4e7b1807", "227a0002 00000000"]),
+        (" dc.w 17//5,17/5,-17//5,-17/5\n mulu #100003//1000,d1",
+         [], ["00020003 fffefffd c2fc0003"]),
         (" iif 1 nop\n iif 0 dc.w 42\n iif 1>0 moveq #3,d2\n rts",
          ["--amiga-genam"], ["4e717403 4e750000"]),
         ("height = (rows-1)*h\nstride = 180*h\nh = 32\nrows = 12\nitem = (height/4)-32-4\n"

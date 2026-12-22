@@ -5947,6 +5947,11 @@ crack_operand (char *str, struct m68k_op *opP)
       opP->mode = CONTROL;
       opP->reg = SCC;
     }
+  else if (the_ins.control_operand && !strcasecmp (beg_str, "srp"))
+    {
+      opP->mode = CONTROL;
+      opP->reg = SRP;
+    }
   else if (the_ins.control_operand && !strcasecmp (beg_str, "tc"))
     {
       opP->mode = CONTROL;
@@ -6370,6 +6375,7 @@ init_regtable (void)
 	 MASK belongs to ColdFire.  Parse TC in control operands.  */
       if (amiga_mot && (strcmp (init_table[i].name, "tc") == 0
 			|| init_table[i].number == VAL || init_table[i].number == CRP
+			|| init_table[i].number == SRP
 			|| init_table[i].number == SFC || init_table[i].number == DFC
 			|| init_table[i].number == SCC || init_table[i].number == BC
 			|| init_table[i].number == DC

@@ -1803,6 +1803,16 @@ operatorf (int *num_chars)
 #endif
       return ret;
 
+#ifdef TE_AMIGA
+    case '/':
+      if (amiga_mot && input_line_pointer[1] == '/')
+	{
+	  *num_chars = 2;
+	  return O_modulus;
+	}
+      return op_encoding[c];
+#endif
+
     case '+':
     case '-':
       return op_encoding[c];
