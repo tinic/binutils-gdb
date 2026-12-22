@@ -103,6 +103,14 @@ def alpine_cases(root):
 
 
 def cases(project, root, cpu):
+    if project == "inflate":
+        options = ("TABLE_LOOKUP", "INLINE_FUNCTIONS", "UNROLL_COPY_LOOP",
+                   "STORAGE_OFFSTACK", "PREGENERATE_TABLES")
+        for mask in range(1 << len(options)):
+            yield "inflate.asm", "68000", [
+                f"OPT_{option}={(mask >> bit) & 1}"
+                for bit, option in enumerate(options)]
+        return
     if project in ("adebug", "adebug-compat"):
         yield "adebug.s", "68000", []
         yield "adebug.s", "68000", ["debug=1", "C_EVAL=1"]
@@ -399,7 +407,7 @@ def probe(args, root, case):
                 cmd.append("-I" + str(source.parent))
             if args.project in ("adoom", "doomattack", "ldos"):
                 cmd.append("--amiga-phx-branches")
-            if args.project == "doomattack":
+            if args.project in ("doomattack", "inflate"):
                 cmd.append("--amiga-spaces")
             if args.volamos:
                 cmd.append("--amiga-phxass=" + mode)
@@ -413,6 +421,8 @@ def probe(args, root, case):
             cmd = [args.reference, "-quiet", "-Fhunk"]
             if kind == "devpac" or args.project == "parcade":
                 cmd.append("-devpac")
+            elif args.project == "inflate":
+                cmd.append("-spaces")
             elif args.project == "mixer":
                 cmd.extend(["-nowarn=62", "-kick1hunks", "-allmp"])
                 if cpu == "68010":
@@ -561,7 +571,7 @@ def main():
               "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
               "playsid": ".", "t7d": "framework", "t7d-examples": ".",
               "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo", "resource": ".", "hrtmon": ".", "diagrom": ".", "sonnet": ".", "winstalls": ".",
-              "adebug": "src", "adebug-compat": "src"}
+              "adebug": "src", "adebug-compat": "src", "inflate": "inflate"}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
     p.add_argument("--objdump", type=Path, help="extract flat binaries with --objcopy")
@@ -585,7 +595,7 @@ def main():
         p.error("startup requires --volamos")
     if args.volamos and (args.project not in ("agaos", "startup") or not args.reference):
         p.error("--volamos requires agaos or startup and --reference pointing at native PhxAss")
-    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom", "winstalls") and not args.ndk:
+    if args.project not in ("devpac", "startup", "rocklobster-flat", "resource", "diagrom", "winstalls", "inflate") and not args.ndk:
         p.error("--ndk is required for application probes")
     args.extra_include = [p.resolve(strict=True) for p in args.extra_include]
     for key in ("assembler", "reference", "ndk", "locale", "volamos", "objdump", "objcopy"):

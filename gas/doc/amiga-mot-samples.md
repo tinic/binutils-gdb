@@ -56,7 +56,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [erique/playsid.library](https://github.com/erique/playsid.library/tree/76445fbbe2780f1d7d69c55727697ef565af635b) | 2 | 3 | [build](https://github.com/erique/playsid.library/blob/76445fbbe2780f1d7d69c55727697ef565af635b/Makefile) | -m68060 -kick1hunks and external includes | 0 / 0 / 2 generic, 1/1 with project rule |
 | [itslauri/amiga-startup](https://github.com/itslauri/amiga-startup/tree/349c4341e48b1c51b854a3ea73c7fb4eedb29bf0) | 4 | 6 | [README](https://github.com/itslauri/amiga-startup/blob/349c4341e48b1c51b854a3ea73c7fb4eedb29bf0/README) | Startup and C2P | 4/4 generic and 4/4 native probes match |
 | [jotd666/jst](https://github.com/jotd666/jst/tree/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685) | 25 | 32 | [build](https://github.com/jotd666/jst/blob/14ef776af3eb8ae61c5c2817b6ab0b87f6f45685/src/Makefile) | -no-opt and local include roots | 6/6 match with WHDLoad headers |
-| [keirf/amiga-stuff](https://github.com/keirf/amiga-stuff/tree/fdf7f28e6eb8e6084581df083d37d363052527fd) | 22 | 2 | [build](https://github.com/keirf/amiga-stuff/blob/fdf7f28e6eb8e6084581df083d37d363052527fd/Makefile) | GNU as control, mixed toolchains | pending |
+| [keirf/amiga-stuff](https://github.com/keirf/amiga-stuff/tree/fdf7f28e6eb8e6084581df083d37d363052527fd) | 22 | 2 | [build](https://github.com/keirf/amiga-stuff/blob/fdf7f28e6eb8e6084581df083d37d363052527fd/Makefile) | inflate.asm and GNU inflate.S runtime controls | 32/32 object matches, 64 executions |
 | [koobo/HippoPlayer](https://github.com/koobo/HippoPlayer/tree/00200975c036ff908c3b0d8658f6df5e85e95cb1) | 87 | 27 | [build](https://github.com/koobo/HippoPlayer/blob/00200975c036ff908c3b0d8658f6df5e85e95cb1/Makefile) | -kick1hunks -Fhunkexe with DEBUG variants | 3 GAS objects, 3 matches with adjusted reference |
 | [leifo/haujobb-amiga](https://github.com/leifo/haujobb-amiga/tree/4ecc4f6e7a125dd7e0193422f8b7970aa8b9eda3) | 50 | 43 | [build](https://github.com/leifo/haujobb-amiga/blob/4ecc4f6e7a125dd7e0193422f8b7970aa8b9eda3/makefile) | -m68020 -m68882 floating point | 25/25 converters and 3/3 top-level objects match |
 | [MastaTabs/Symphonie](https://github.com/MastaTabs/Symphonie/tree/c7d8854f9c9dafa9f74cb339838009072a20a404) | 9 | 47 | [build](https://github.com/MastaTabs/Symphonie/blob/c7d8854f9c9dafa9f74cb339838009072a20a404/build.sh) | -phxass -m68020 with NDK 3.9 | 1/1 object matches |
@@ -250,6 +250,28 @@ All 19 assembly rules in the Makefile match at DEBUG=0 with -no-opt,
 including DOSearlystart.s. The data.s check includes seven absolute
 exports from double-colon EQU declarations. These results cover assembly
 only. The C objects, ROM packaging, checksums and hardware remain untested.
+
+### amiga-stuff inflate
+
+```sh
+python "$probe" inflate "$AS" "$AMIGA_STUFF" "$OUT/inflate" --reference "$VASM"
+python gas/testsuite/gas/m68k/amiga-mot-inflate.py "$AMIGA_STUFF" "$GCC" "$BASELINE_AS" "$AS" "$LD" "$VOLAMOS"
+```
+
+The object probe runs the 32 combinations of table lookup, inlining,
+copy-loop unrolling, off-stack storage and pre-generated tables in
+inflate/inflate.asm. Use spaced expressions for both assemblers. Without
+--amiga-spaces the subtraction in pregen_dispatch loses its right operand.
+
+The second command uses a cross GCC preprocessor, an unmodified Amiga GAS,
+the candidate assembler, GNU ld and VolamOS. It compares the GNU inflate.S
+test objects byte for byte against the baseline. It then runs both source
+forms assembled by the candidate on stored, fixed and dynamic Huffman
+blocks, checking 2960 output bytes and a trailing sentinel for each.
+All 64 executions returned 42. Only the eight configurations per dialect
+with both off-stack storage and pre-generation enabled use inflate_gentables
+and inflate_fromtables because those entry points expect a workspace in A6.
+The other configurations call inflate directly.
 
 ### Adebug
 
