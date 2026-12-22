@@ -923,6 +923,41 @@ find_no_app (char *s, char next_char)
   return NULL;
 }
 
+#ifdef TE_AMIGA
+/* Equates bypass colon (), so record their export before equals ().
+   A SET is mutable and does not create an exported absolute constant.  */
+static void
+amiga_export_equate (char *name, char delimiter, const char *rest)
+{
+  if (amiga_mot && delimiter == ':' && *rest == ':')
+    {
+      ++rest;
+      if (is_whitespace (*rest))
+	++rest;
+      if (*rest == '=' || (!strncasecmp (rest, "equ", 3)
+			   && is_whitespace (rest[3])))
+	{
+	  symbolS *sym = symbol_find_or_make (amiga_scope_label (name, 0));
+	  S_SET_EXTERNAL (sym);
+	}
+    }
+}
+#endif
+
+/* Consume the delimiter for either column-one or indented labels.  */
+static void
+consume_label_colon (void)
+{
+  ++input_line_pointer;
+#ifdef TE_AMIGA
+  if (amiga_mot && *input_line_pointer == ':')
+    {
+      S_SET_EXTERNAL (line_label);
+      ++input_line_pointer;
+    }
+#endif
+}
+
 /* We read the file, putting things into a web that represents what we
    have been reading.  */
 void
@@ -1096,6 +1131,9 @@ read_a_source_file (const char *name)
 			{
 			  char *rest = input_line_pointer + 1;
 
+#ifdef TE_AMIGA
+			  amiga_export_equate (line_start, next_char, rest);
+#endif
 			  if (*rest == ':')
 			    ++rest;
 			  if (is_whitespace (*rest))
@@ -1153,16 +1191,7 @@ read_a_source_file (const char *name)
 
 		      next_char = restore_line_pointer (nul_char);
 		      if (next_char == ':')
-			{
-			  input_line_pointer++;
-#ifdef TE_AMIGA
-			  if (amiga_mot && *input_line_pointer == ':')
-			    {
-			      S_SET_EXTERNAL (line_label);
-			      input_line_pointer++;
-			    }
-#endif
-			}
+			consume_label_colon ();
 		    }
 		}
 	    }
@@ -1202,6 +1231,9 @@ read_a_source_file (const char *name)
 		{
 		  if (flag_m68k_mri)
 		    {
+#ifdef TE_AMIGA
+		      amiga_export_equate (s, next_char, rest);
+#endif
 		      /* In MRI mode, \tsym: set 0 is permitted.  */
 		      if (*rest == ':')
 			++rest;
@@ -1226,7 +1258,7 @@ read_a_source_file (const char *name)
 #endif
 		  line_label = colon (s);	/* User-defined label.  */
 		  restore_line_pointer (nul_char);
-		  ++ input_line_pointer;
+		  consume_label_colon ();
 #ifdef tc_check_label
 		  tc_check_label (line_label);
 #endif

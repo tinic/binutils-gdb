@@ -36,6 +36,7 @@ native PhxAss rows and Planet Rocklobster (bundled vasm 1.6a).
 | agaos (native PhxAss 4.40) | 40 | 38 | 38 | 38 |
 | Parcade DevPac wrapper | 1 | 1 | 1 | 1 |
 | Symphonie (68020, -phxass) | 1 | 1 | 1 | 1 |
+| DiagROMV2 with generated globalvars.i | 19 | 19 | 19 | 19 |
 | HRTmon (warnings allowed, object mode) | 3 | 3 | 3 | 3 |
 | ReSource (warnings allowed, object mode) | 1 | 1 | 1 | 1 |
 | Planet Rocklobster demo objects | 23 | 23 | 23 | 23 |

@@ -348,6 +348,17 @@ field equ 16
         run(args.assembler, "--amiga-mot", "-l", "-m68020", *flags, "-o", obj, forward)
         dump = run(args.objdump, "-sr", obj)
         assert all(chunk in dump for chunk in chunks), (source, dump)
+    forward.write_text("""first:: equ 42
+    second:: equ 99
+third:: = 17
+fourth:: set 9
+    fifth:: dc.l first,second,third,fourth
+""")
+    run(args.assembler, "--amiga-mot", "-o", obj, forward)
+    exports = run(args.objdump, "-t", obj)
+    for value, name in [(42, "first"), (99, "second"), (17, "third"), (0, "fifth")]:
+        assert re.search(rf"^{value:08x}\s+g\s+.* {name}$", exports, re.M), exports
+    assert " fourth" not in exports
     forward.write_text(""" jmp next
 
 next: move.l #last-first,d0

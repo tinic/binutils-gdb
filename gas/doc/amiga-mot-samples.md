@@ -49,7 +49,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [amigadev/trackloader](https://github.com/amigadev/trackloader/tree/53679d83aeb1e4f686849cae0ca87e271cdb115e) | 3 | 1 | [build](https://github.com/amigadev/trackloader/blob/53679d83aeb1e4f686849cae0ca87e271cdb115e/Makefile) | vasm -Fvobj -m68000 boot blocks | 2 / 2 / 3 |
 | [arnaud-carre/ldos](https://github.com/arnaud-carre/ldos/tree/9eb7d694e30856c66d1529fad9c73545ff2638ca) | 15 | 2 | [build](https://github.com/arnaud-carre/ldos/blob/9eb7d694e30856c66d1529fad9c73545ff2638ca/demo/build.sh) | Demo build delegation to inspect | 2/2 match with branch relaxation |
 | [AxisOxy/Planet-Rocklobster](https://github.com/AxisOxy/Planet-Rocklobster/tree/3eba7836b18aca13ddbf2c9b579ba926d0aa8b86) | 46 | 186 | [build](https://github.com/AxisOxy/Planet-Rocklobster/blob/3eba7836b18aca13ddbf2c9b579ba926d0aa8b86/demo/build/build.bat) | 68000 objects and 68010 launcher | 23/23 objects and both flat files match |
-| [ChuckyGang/DiagROMV2](https://github.com/ChuckyGang/DiagROMV2/tree/7d7b1658274c5e73a99819bd392accfb26de956c) | 19 | 6 | [build](https://github.com/ChuckyGang/DiagROMV2/blob/7d7b1658274c5e73a99819bd392accfb26de956c/Makefile) | Diagnostic ROM with multiple entry files | pending |
+| [ChuckyGang/DiagROMV2](https://github.com/ChuckyGang/DiagROMV2/tree/7d7b1658274c5e73a99819bd392accfb26de956c) | 19 | 6 | [build](https://github.com/ChuckyGang/DiagROMV2/blob/7d7b1658274c5e73a99819bd392accfb26de956c/Makefile) | Diagnostic ROM with multiple entry files | 19/19 objects match |
 | [cnvogelg/romdisk](https://github.com/cnvogelg/romdisk/tree/8c5b2fcb0e57424f8c73f27c0ad235df3c0fb879) | 6 | 0 | [build](https://github.com/cnvogelg/romdisk/blob/8c5b2fcb0e57424f8c73f27c0ad235df3c0fb879/Makefile) | -m68000 -Fhunk disk driver, EQUR | 6 / 6 / 6 |
 | [DutchRetroGuy/AmigaAudioMixer](https://github.com/DutchRetroGuy/AmigaAudioMixer/tree/e132dc03bf19e761aa18c39fe477765770709fde) | 32 | 56 | [build](https://github.com/DutchRetroGuy/AmigaAudioMixer/blob/e132dc03bf19e761aa18c39fe477765770709fde/makefile) | Mixer and converter with shared headers | 45/45 object probes match |
 | [dverite/adebug-amiga](https://github.com/dverite/adebug-amiga/tree/4dc370c86b62273405b996f736ad8b7118a83a7e) | 20 | 0 | [build](https://github.com/dverite/adebug-amiga/blob/4dc370c86b62273405b996f736ad8b7118a83a7e/src/Makefile) | Native asm with debugging defines | pending |
@@ -213,6 +213,24 @@ and libimagequant 2.18.0. The remaining 13 probes require additional
 assets including resized images and generated tile maps. The runner
 does not invoke host build scripts. Reference options include -esc.
 GAS uses --amiga-esc and --amiga-opt-speed.
+
+### DiagROMV2
+
+Use a separate staging checkout with libclang 16.0.6 in its Python
+environment. Generate the offsets from the project's C header and use
+the same fixed build date on both sides.
+
+```sh
+(cd "$DIAG" && mkdir -p build/srcs && \
+  python tools/h2i.py srcs/globalvars.h -o build/srcs/globalvars.i -- -I libc && \
+  printf '2026-12-21\n' > build/srcs/builddate.i)
+python "$probe" diagrom "$AS" "$DIAG" "$OUT/diagrom" --reference "$VASM"
+```
+
+All 19 assembly rules in the Makefile match at DEBUG=0 with -no-opt,
+including DOSearlystart.s. The data.s check includes seven absolute
+exports from double-colon EQU declarations. These results cover assembly
+only. The C objects, ROM packaging, checksums and hardware remain untested.
 
 ### HRTmon
 
