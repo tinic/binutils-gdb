@@ -502,6 +502,11 @@ def cases(project, root, cpu):
     if project == "amimsx":
         yield "AmiMSX_Main_v3.1.asm", "68020", []
         return
+    if project == "sakura":
+        for source in sorted(root.rglob("*.s")):
+            cpu = "68020" if source.name.startswith("Show320x256x8") else "68000"
+            yield source.relative_to(root).as_posix(), cpu, []
+        return
     if project in SHAPE:
         mods = re.search(r'^MODS="([A-Za-z0-9 ]+)"', (root / "build.sh").read_text(), re.M)
         if not mods or len(mods[1].split()) != 24:
@@ -1052,6 +1057,20 @@ def probe(args, root, case):
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
     cwd = source.parent if args.project in ("tdw", "defender", "planartunnel", "amipcengine", "amigameboy", "ldos", "alpine", "t7d-examples", "t7d-demos") else root
+    if args.project == "sakura":
+        cwd = source.parent
+        includes = [args.ndk]
+        if cwd.name == "RAWImageView":
+            # Model the two RAM: layouts in the sources. Use lower-case
+            # aliases for the filenames that differ on case-sensitive hosts.
+            ram = folder / "ram"
+            assets = ram if source.name.startswith("640") else ram / "raw"
+            assets.mkdir(parents=True)
+            for path in (cwd / "RAW").iterdir():
+                if path.is_file():
+                    alias = {"Kubus16.raw": "kubus16.raw", "Lilia.raw": "lilia.raw"}
+                    shutil.copyfile(path, assets / alias.get(path.name, path.name))
+            includes.insert(0, ram)
     if args.project == "devpac-adjusted":
         cwd = args.out / "headers"
     if args.project == "tom":
@@ -1149,6 +1168,10 @@ def probe(args, root, case):
         obj = folder / (kind + ".o")
         if kind == "gas":
             cmd = [args.assembler, "--amiga-mot", "-l", "-m" + cpu]
+            if args.project == "sakura":
+                cmd.extend(["--amiga-opt-speed", "--amiga-assign=includes=" + args.ndk.as_posix()])
+                if cwd.name == "RAWImageView":
+                    cmd.append("--amiga-assign=ram=" + ram.as_posix())
             if args.project in SHAPE:
                 cmd.append("--amiga-no-opt" if name in SHAPE_FIXED else "--amiga-opt-speed")
             if args.project in ("hagen", "hagen-compat"):
@@ -1282,6 +1305,12 @@ def probe(args, root, case):
             continue
         else:
             cmd = [args.reference, "-quiet", "-Fhunk"]
+            if args.project == "sakura" and cwd.name == "RAWImageView":
+                data = source.read_bytes()
+                if data.startswith(bytes.fromhex("f9faf9fa")):
+                    data = data[44:]
+                source = folder / "reference.s"
+                source.write_bytes(data.replace(b"ram:", b""))
             if args.project in SHAPE:
                 cmd.extend(["-phxass", "-x", "-noesc"])
                 if name in SHAPE_FIXED:
@@ -1416,7 +1445,7 @@ def probe(args, root, case):
             elif args.project == "femu":
                 if name != "femu.asm":
                     cmd.append("-m68881")
-            elif args.project not in (*SHAPE, "circumvent", "moon70", "chalamet", "ramjam-compat", "ramjam", "zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
+            elif args.project not in (*SHAPE, "sakura", "circumvent", "moon70", "chalamet", "ramjam-compat", "ramjam", "zero", "ptplayer", "leonardo", "leonardo-compat", "jetpac", "scoopex", "playground",
                                       "playground-compat", "utils", "utils-compat", "sample", "hagen", "hagen-compat", "t7d", "mediapoint", "rcman", "tom", "ab3di",
                                      "lessons", "lessons-compat"):
                 cmd.append("-phxass")
@@ -1573,7 +1602,7 @@ def probe(args, root, case):
             cmd[cmd.index("-Fhunk")] = "-Fhunkexe"
             if args.project == "boing":
                 cmd[cmd.index("-linedebug")] = "-nosym"
-            elif args.project in ("tdw", "adoom-sound", "zero", "menace", "amigameboy", "egregious", "amimsx", "amipcengine", "amimastergear"):
+            elif args.project in ("sakura", "tdw", "adoom-sound", "zero", "menace", "amigameboy", "egregious", "amimsx", "amipcengine", "amimastergear"):
                 cmd.insert(1, "-nosym")
             cmd[cmd.index(obj)] = exe
             with (folder / "executable.log").open("wb") as log:
@@ -1586,7 +1615,7 @@ def probe(args, root, case):
                 for image in (target, exe):
                     check_tdw(image, cwd.parent)
             elif target.read_bytes() != exe.read_bytes():
-                if (args.project not in ("adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
+                if (args.project not in ("sakura", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "darko", "darko-kick1")
                         and name not in ("src/dd.s", "AMBERMOON.S", "Protracker.asm", "src/boing.s")):
                     raise ValueError(f"{key} stripped executable differs")
                 compare = Path(__file__).with_name("amiga-mot-compare.py")
@@ -1781,7 +1810,7 @@ def stage_haujobb(args, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    subdir = {**dict.fromkeys(SHAPE, "."), "volamos-libs": "fixtures", "ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
+    subdir = {**dict.fromkeys(SHAPE, "."), "sakura": "ASM", "volamos-libs": "fixtures", "ahi": ".", "adoom-phx": "adoom_src", "adoom-sound": "adoom_src", "adoom-midi": "adoom_src", "adoom-c2p-compat": "adoom_src", "adoom": "adoom_src", "doomattack": "gnudoom", "devpac": "Include", "devpac-phx": "Include", "devpac-context": "Include", "devpac-adjusted": "Include",
               "sample": ".", "hagen": "Sources", "hagen-compat": "Sources", "storm": ".", "fa18": "original", "fa18-flat": "original",
               "rcman": "Assembler",
               "tom": "SOURCES", "tom-flat": "SOURCES",
@@ -1846,10 +1875,10 @@ def main():
         if path:
             setattr(args, key, path.resolve(strict=True))
     if args.project_ld:
-        if (args.project not in ("volamos-libs", "tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
+        if (args.project not in ("sakura", "volamos-libs", "tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
                 or not args.reference or (args.volamos and args.project != "volamos-libs")):
-            p.error("--project-ld requires volamos-libs with PhxAss or tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+            p.error("--project-ld requires volamos-libs with PhxAss or sakura, tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()

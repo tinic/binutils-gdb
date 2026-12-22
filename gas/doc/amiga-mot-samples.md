@@ -1990,3 +1990,20 @@ character codes numerically and limits the complemented mask to 16 bits
 in OUT2. All 27 object comparisons matched including section bytes,
 exported symbols and relocations. This covers the assembly modules only.
 The C modules, final link and Macintosh emulation remain untested here.
+
+## Sakura-IT programming examples
+
+    python amiga-mot-projects.py sakura AS CHECKOUT OUT --reference VASM --ndk NDK --project-ld LD
+
+Sakura-IT/Amiga-programming-examples at 4529f339 has 16 assembly inputs
+under ASM. Use 68020 for Show320x256x8SimpleRaw and 68000 for the rest.
+GAS sees unmodified sources, including two with 44-byte editor headers.
+Map includes: to the NDK and ram: to private copies of the supplied RAW
+assets, with the spelling and subdirectory expected by each example.
+For vasm only, strip the two editor headers and remove ram: from the
+five RAWImageView inputs so -I finds the same assets.
+
+All 16 objects and decoded load images matched. Both executables in
+OUT/68000/HelloWorld/helloworld.s printed Hello World! and returned
+zero under VolamOS 0.27. Display, blitter and input hardware behavior
+was not tested.
