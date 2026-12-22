@@ -476,6 +476,23 @@ inputs. filter_f0_data.s matches. Standalone resid-68k.s differs from
 offset 2001 when the generic profile omits __VASM and the surrounding
 library's OPT directives.
 
+The separate reSID Makefile builds two programs for the 68020. Stage
+devices/timer_lib.i from DevPac as libraries/timer_lib.i under EXTRA
+for the historical include spelling. The probe also checks resid-68k.s
+in isolation with __VASM=1, branch relaxation and speed optimizations.
+
+```sh
+python "$probe" resid "$AS" "$PLAYSID" "$OUT/resid" --reference "$VASM" \
+  --ndk "$DEVPAC/Include" --extra-include "$EXTRA" --resid-ld "$LD"
+python gas/testsuite/gas/m68k/amiga-mot-compare.py "$OBJDUMP" \
+  "$OUT/resid" "$OUT/resid/cmp.json" --project reference
+```
+
+All three objects match. GNU ld --unique -s produces byte-identical
+testAudio (79896 bytes, 58 relocations) and testCycles (58412 bytes,
+50 relocations) against vasm -Fhunkexe -kick1hunks -nosym. These are
+file comparisons only. Neither hardware test was run.
+
 ### HippoPlayer
 
 The checkout in the table needs the author's

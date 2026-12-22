@@ -40,6 +40,7 @@ native PhxAss rows and Planet Rocklobster (bundled vasm 1.6a).
 | DiagROMV2 with generated globalvars.i | 19 | 19 | 19 | 19 |
 | winstalls file probes (warnings allowed) | 86 | 67 | 67 | 67 |
 | amiga-stuff inflate.asm (five binary switches) | 32 | 32 | 32 | 32 |
+| reSID core and 68020 test programs | 3 | 3 | 3 | 3 |
 | Adebug (original sources) | 3 | 1 | 3 | 1 |
 | Adebug (six CCR suffixes adjusted for vasm only) | 3 | 3 | 3 | 3 |
 | HRTmon (warnings allowed, object mode) | 3 | 3 | 3 | 3 |

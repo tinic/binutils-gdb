@@ -166,6 +166,10 @@ def cases(project, root, cpu):
             elif not (root / path.with_suffix(".c")).is_file():
                 raise ValueError(f"missing source for {obj}")
         return
+    if project == "resid":
+        for name in ("testAudio.s", "testCycles.s", "resid-68k.s"):
+            yield name, "68020", []
+        return
     if project == "playsid":
         yield "playsid.asm", "68060", []
         return
@@ -304,7 +308,7 @@ def probe(args, root, case):
         source = root / name
         if args.ndk and args.ndk not in includes:
             includes.append(args.ndk)
-        if args.project in ("agaos", "symphonie"):
+        if args.project in ("agaos", "symphonie", "resid"):
             includes.extend(args.extra_include)
     if args.project in ("t7d-examples", "t7d-demos"):
         # Windows Git can materialize this symlink as its target name.
@@ -369,7 +373,7 @@ def probe(args, root, case):
             if args.project == "resource":
                 cmd.extend(["--amiga-opt-size", "--amiga-opt-clr",
                             "--amiga-phx-branches", "--disp-size-default-32"])
-            if args.project == "playsid":
+            if args.project in ("playsid", "resid"):
                 cmd.extend(["--amiga-kick1-hunks", "--defsym", "__VASM=1"])
             if hippo:
                 # Select the CLI build and the MC68020 guard around xxhash32.
@@ -399,13 +403,14 @@ def probe(args, root, case):
             if args.project in ("identify", "xsysinfo"):
                 cmd.extend(["--amiga-esc", "--amiga-small-code", "--amiga-opt-speed"])
             elif (args.opt_speed or hippo
-                  or args.project in ("alpine", "haujobb", "symphonie", "t7d", "t7d-examples", "t7d-demos")
+                  or args.project in ("alpine", "haujobb", "symphonie", "resid",
+                                      "t7d", "t7d-examples", "t7d-demos")
                   or (args.project == "mixer" and cpu != "68010")):
                 cmd.append("--amiga-opt-speed")
             if args.project == "identify":
                 # vasm also searches the source file's directory.
                 cmd.append("-I" + str(source.parent))
-            if args.project in ("adoom", "doomattack", "ldos"):
+            if args.project in ("adoom", "doomattack", "ldos", "resid"):
                 cmd.append("--amiga-phx-branches")
             if args.project in ("doomattack", "inflate"):
                 cmd.append("--amiga-spaces")
@@ -453,8 +458,10 @@ def probe(args, root, case):
                 cmd.extend(["-esc", "-sc"])
             elif args.project == "alpine":
                 cmd.append("-esc")
-            elif args.project == "playsid":
-                cmd.extend(["-kick1hunks", "-nosym", "-showcrit"])
+            elif args.project in ("playsid", "resid"):
+                cmd.extend(["-kick1hunks", "-nosym"])
+                if args.project == "playsid":
+                    cmd.append("-showcrit")
             elif hippo:
                 cmd.extend(["-kick1hunks", "-nosym"])
             elif args.project == "rocklobster":
@@ -502,6 +509,19 @@ def probe(args, root, case):
                 status = "timeout"
         result[kind] = dict(status=status, ok=status == 0 and obj.is_file()
                             and obj.stat().st_size > 0)
+        if kind == "reference" and args.resid_ld and name != "resid-68k.s":
+            exe = folder / "reference.exe"
+            cmd[cmd.index("-Fhunk")] = "-Fhunkexe"
+            cmd[cmd.index(obj)] = exe
+            with (folder / "executable.log").open("wb") as log:
+                subprocess.run(cmd, cwd=root, timeout=15, check=True,
+                               stdout=log, stderr=subprocess.STDOUT)
+                target = folder / "gas.exe"
+                subprocess.run([args.resid_ld, "--unique", "-s", "-o", target, folder / "gas.o"],
+                               timeout=15, check=True, stdout=log, stderr=subprocess.STDOUT)
+            if target.read_bytes() != exe.read_bytes():
+                raise ValueError(f"{name} stripped executable differs")
+            print(name, target.stat().st_size, "executable bytes matched")
     if args.project == "startup":
         cmd = native_phxass(args, root, source, folder, mode, executable=True)
         with (folder / "executable.log").open("wb") as log:
@@ -569,11 +589,12 @@ def main():
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
               "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
               "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
-              "playsid": ".", "t7d": "framework", "t7d-examples": ".",
+              "playsid": ".", "resid": "resid-68k", "t7d": "framework", "t7d-examples": ".",
               "t7d-demos": ".", "rocklobster": "demo", "rocklobster-flat": "demo", "resource": ".", "hrtmon": ".", "diagrom": ".", "sonnet": ".", "winstalls": ".",
               "adebug": "src", "adebug-compat": "src", "inflate": "inflate"}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
+    p.add_argument("--resid-ld", type=Path, help="compare reSID test executables")
     p.add_argument("--objdump", type=Path, help="extract flat binaries with --objcopy")
     p.add_argument("--objcopy", type=Path, help="extract flat binaries with --objdump")
     p.add_argument("--opt-speed", action="store_true",
@@ -602,6 +623,10 @@ def main():
         path = getattr(args, key)
         if path:
             setattr(args, key, path.resolve(strict=True))
+    if args.resid_ld:
+        if args.project != "resid" or not args.reference or args.volamos:
+            p.error("--resid-ld requires resid with a vasm reference")
+        args.resid_ld = args.resid_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()
