@@ -58,6 +58,7 @@ static bool amiga_tune_060;
 static symbolS *amiga_cpu_symbol;
 static bool amiga_explicit_fpu;
 static symbolS *amiga_rs_symbol;
+static symbolS *amiga_so_symbol;
 static symbolS *amiga_fo_symbol;
 
 /* PhxAss 4.40 evaluates decimal constants in double precision before
@@ -271,13 +272,14 @@ amiga_label_prefix (const char *name)
   return notes_concat (id, name, NULL);
 }
 
-/* Dot labels belong to the most recent ordinary source label.  */
+/* Leading dots and trailing dollars share the current global scope.  */
 char *
 amiga_scope_label (char *name, int definition)
 {
   static const char *scope = ".L0.";
 
-  if (*name != '.')
+  size_t len = strlen (name);
+  if (*name != '.' && !(len > 1 && name[len - 1] == '$'))
     {
       if (definition)
 	scope = amiga_label_prefix (name);
@@ -5759,6 +5761,12 @@ md_begin (void)
 				       &zero_address_frag, 0);
       symbol_table_insert (amiga_rs_symbol);
     }
+  if (amiga_mot && !symbol_find ("__SO"))
+    {
+      amiga_so_symbol = symbol_create ("__SO", absolute_section,
+				       &zero_address_frag, 0);
+      symbol_table_insert (amiga_so_symbol);
+    }
   if (amiga_mot && !symbol_find ("__CPU"))
     {
       int cpu = 0;
@@ -7363,6 +7371,8 @@ amiga_offset (int width, bool frame)
   counters[frame] = offset;
   if (counter)
     S_SET_VALUE (counter, offset);
+  if (!frame && amiga_so_symbol)
+    S_SET_VALUE (amiga_so_symbol, offset);
   if (width)
     {
       demand_empty_rest_of_line ();
@@ -7420,6 +7430,100 @@ static void
 amiga_fo (int width)
 {
   amiga_offset (width, true);
+}
+
+/* CARGS describes stack arguments after the return address.  Even a
+   byte argument occupies a word, independent of the RS counter.  */
+static void
+amiga_cargs (int unused ATTRIBUTE_UNUSED)
+{
+  char stopc, *stop = mri_comment_field (&stopc);
+  valueT offset = 4;
+  if (*input_line_pointer == '#')
+    {
+      ++input_line_pointer;
+      offset = get_absolute_expression ();
+      if (*input_line_pointer != ',')
+	goto bad;
+      ++input_line_pointer;
+    }
+  for (;;)
+    {
+      char *name;
+      SKIP_WHITESPACE ();
+      if (!is_name_beginner (*input_line_pointer))
+	goto bad;
+      char delim = get_symbol_name (&name);
+      char *dot = strrchr (name, '.');
+      int width = 2;
+      if (dot && dot != name)
+	{
+	  if (!dot[1] || dot[2] || !strchr ("bBwWlL", dot[1]))
+	    {
+	      restore_line_pointer (delim);
+	      goto bad;
+	    }
+	  if (TOLOWER (dot[1]) == 'l')
+	    width = 4;
+	  *dot = 0;
+	}
+      symbolS *sym = symbol_find_or_make (amiga_scope_label (name, 0));
+      if (S_IS_DEFINED (sym))
+	as_bad (_("symbol `%s' is already defined"), name);
+      else
+	{
+	  S_SET_SEGMENT (sym, absolute_section);
+	  S_SET_VALUE (sym, offset);
+	  symbol_set_frag (sym, &zero_address_frag);
+	}
+      if (dot && dot != name)
+	*dot = '.';
+      restore_line_pointer (delim);
+      offset += width;
+      if (delim != ',')
+	break;
+      ++input_line_pointer;
+    }
+  demand_empty_rest_of_line ();
+  mri_comment_end (stop, stopc);
+  return;
+
+ bad:
+  as_bad (_("expected CARGS [#offset,]name[.b|.w|.l],..."));
+  mri_comment_end (stop, stopc);
+}
+
+/* Restore the actual hunk, including duplicate names and memory flags.  */
+static void
+amiga_section_stack (int push)
+{
+  struct saved_section
+  {
+    struct saved_section *next;
+    segT segment;
+    subsegT subsegment;
+  };
+  static struct saved_section *top;
+  struct saved_section *entry;
+
+  demand_empty_rest_of_line ();
+  if (push)
+    {
+      entry = XNEW (struct saved_section);
+      entry->segment = now_seg;
+      entry->subsegment = now_subseg;
+      entry->next = top;
+      top = entry;
+    }
+  else if (top)
+    {
+      entry = top;
+      top = entry->next;
+      subseg_set (entry->segment, entry->subsegment);
+      free (entry);
+    }
+  else
+    as_bad (_("POPSECTION without PUSHSECTION"));
 }
 
 static void
@@ -7680,6 +7784,7 @@ amiga_m68k_pop_insert (void)
       {"ifmacrond", s_ifdef, 3},
       {"machine", amiga_machine, 0},
       {"fpu", amiga_fpu, 0},
+      {"text", obj_amiga_short_section, 0},
       {"code", obj_amiga_short_section, 0},
       {"data", obj_amiga_short_section, 1},
       {"code_c", obj_amiga_short_section, 3},
@@ -7719,6 +7824,15 @@ amiga_m68k_pop_insert (void)
       {"dr.b", amiga_dr, 1},
       {"dr.w", amiga_dr, 2},
       {"dr.l", amiga_dr, 4},
+      {"cargs", amiga_cargs, 0},
+      {"pushsection", amiga_section_stack, 1},
+      {"popsection", amiga_section_stack, 0},
+      {"clrso", amiga_rs, 0},
+      {"setso", amiga_rs, -1},
+      {"so", amiga_rs, 2},
+      {"so.b", amiga_rs, 1},
+      {"so.w", amiga_rs, 2},
+      {"so.l", amiga_rs, 4},
       {"rsreset", amiga_rs, 0},
       {"rsset", amiga_rs, -1},
       {"rs", amiga_rs, 2},
@@ -8020,6 +8134,11 @@ s_reg (int single)
   s = input_line_pointer;
   while (ISALNUM (*input_line_pointer)
 	 || (single && *input_line_pointer == '_')
+#ifdef TE_AMIGA
+	 || (amiga_mot && (*input_line_pointer == '$'
+			  || *input_line_pointer == '.'
+			  || *input_line_pointer == '_'))
+#endif
 #ifdef REGISTER_PREFIX
 	 || *input_line_pointer == REGISTER_PREFIX
 #endif

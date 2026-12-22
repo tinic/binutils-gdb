@@ -63,7 +63,7 @@ and other CPUs. A match on a suffix alone does not establish a dialect.
 | [miniupnp/Amiga](https://github.com/miniupnp/Amiga/tree/6684404fc4fb255c6d93a141a0ccb07396e77a94) | 3 | 0 | [build](https://github.com/miniupnp/Amiga/blob/6684404fc4fb255c6d93a141a0ccb07396e77a94/PlayVOC/Makefile) | -kick1hunks -no-fpu and CODE | 3 / 3 / 3 |
 | [nicodex/amiga-font-luett](https://github.com/nicodex/amiga-font-luett/tree/b6671ae50c502d2f7d1ee744ac3b2cb278d6732e) | 14 | 2 | [build](https://github.com/nicodex/amiga-font-luett/blob/b6671ae50c502d2f7d1ee744ac3b2cb278d6732e/Makefile) | Font data, library and executable targets | 0 / 0 / 14 |
 | [nicodex/HelloAmi](https://github.com/nicodex/HelloAmi/tree/6dae73b6968cc2caaea356b7a35b0ae1dd78fe09) | 25 | 1 | pending | Boot blocks and conditional examples, recipe unresolved | 25 / 25 / 25 |
-| [pararaum/amigaexamples](https://github.com/pararaum/amigaexamples/tree/5afeb7aea54a5a9ca4f6f64f04d18d2208317528) | 80 | 15 | [build](https://github.com/pararaum/amigaexamples/blob/5afeb7aea54a5a9ca4f6f64f04d18d2208317528/tools/Makefile) | Scroller and demos with shared include paths | pending |
+| [pararaum/amigaexamples](https://github.com/pararaum/amigaexamples/tree/5afeb7aea54a5a9ca4f6f64f04d18d2208317528) | 80 | 15 | [build](https://github.com/pararaum/amigaexamples/blob/5afeb7aea54a5a9ca4f6f64f04d18d2208317528/tools/Makefile) | Scroller and demos with shared include paths | 12 framework, 39 example and 27 staged demo paths match |
 | [pulchart/fat95](https://github.com/pulchart/fat95/tree/45266f2df6fca99aac7700d9e813086cef762c7e) | 9 | 10 | [build](https://github.com/pulchart/fat95/blob/45266f2df6fca99aac7700d9e813086cef762c7e/Makefile) | -Fhunkexe with filesystem definitions | 8 / 8 / 9 |
 | [reinauer/xSysInfo](https://github.com/reinauer/xSysInfo/tree/92b65746b025294f0da2987d1ab51bea51ead4fe) | 2 | 0 | [build](https://github.com/reinauer/xSysInfo/blob/92b65746b025294f0da2987d1ab51bea51ead4fe/Makefile) | -esc -sc -m68020up and mixed C | 2/2 match |
 | [Sakura-IT/SonnetAmiga](https://github.com/Sakura-IT/SonnetAmiga/tree/34077367f68847729bc079d67167da38dfdeee96) | 10 | 7 | [build](https://github.com/Sakura-IT/SonnetAmiga/blob/34077367f68847729bc079d67167da38dfdeee96/Makefile) | Separate PowerPC and m68k modules | pending |
@@ -213,6 +213,47 @@ and libimagequant 2.18.0. The remaining 13 probes require additional
 assets including resized images and generated tile maps. The runner
 does not invoke host build scripts. Reference options include -esc.
 GAS uses --amiga-esc and --amiga-opt-speed.
+
+### T7D framework and examples
+
+Use a disposable copy of pararaum/amigaexamples at the revision in the
+table. Set T7D to that directory. Materialize its Git symlinks before
+building assets, especially bassing.modified.mod and rainbow.ilbm.
+The probe also recognizes Windows text placeholders at the known paths.
+The 39 example paths count part1.entry.s, a link to part0.entry.s,
+as a separate build input. The framework profile reads the Makefile
+object list and excludes sprite_multiplexer.c. No C compiler or linker
+is needed for those 12 objects.
+
+The staged demo run uses the project's convert_img2raw with SDL2,
+SDL2_image, Boost headers, gengetopt and a C++20 compiler. Use gzip,
+Python 3 and GNU make. In Bash, build the following assets before
+probing. On MSYS2 the converter also needs -DSDL_MAIN_HANDLED.
+
+```bash
+make -C "$T7D/tools" convert_img2raw
+export PATH="$T7D/tools:$PATH"
+make -C "$T7D/demos/evoke2019" bassing.modified.mod.deflated \
+  only_amiga.mod.deflated dns_sentinel.deflated evoke.introduction.5planes.i \
+  fader.{flamewars,minidemo,presents,t7d}.i image.moirepattern{,2,3,4}.deflated
+(cd "$T7D/demos/mercifully-short" && python3 ini2headers.py globals.ini && \
+  make image.it_is.raw image.mercifully_short.raw image_2022-04-17_20-37-59.inc)
+make -C "$T7D/demos/moneypositas" rainbow.i umwelt.mod.deflated \
+  {animation,burning_earth,image.kaboom}.bpl~5.deflated \
+  font.16x16.4bpls.deflated {futurewriter,logo.the_7th_division}.bpl~1.deflated \
+  image.dollarbackground.bpl~2.deflated image.{future,past,present}.{asmpalette,deflated}
+for project in t7d t7d-examples t7d-demos; do
+  python "$probe" "$project" "$AS" "$T7D" "$OUT/$project" \
+    --reference "$VASM" --ndk "$NDK"
+  python gas/testsuite/gas/m68k/amiga-mot-compare.py "$OBJDUMP" \
+    "$OUT/$project" "$OUT/$project/cmp.json" --project reference
+done
+```
+
+The raw checkout gives 15 jointly accepted demo inputs. With assets,
+all 27 match. The comparisons exercise dollar-suffixed register aliases,
+indented macro labels, SO and RS offsets, CARGS stack layouts, nested
+PUSHSECTION and POPSECTION, and repeated longword copper instructions.
 
 ### PlaySID and reSID
 

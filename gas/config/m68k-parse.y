@@ -716,7 +716,7 @@ m68k_reg_parse (char **ccp)
   *p = 0;
   symbolp = symbol_find (start);
 #ifdef TE_AMIGA
-  if (amiga_mot && *start == '.')
+  if (amiga_mot && (*start == '.' || p[-1] == '$'))
     symbolp = symbol_find (amiga_scope_label (start, 0));
   /* The Apollo banks must not reserve labels on classic CPUs.
      Test at use time since MACHINE can change within a file.  */

@@ -1219,6 +1219,11 @@ read_a_source_file (const char *name)
 			}
 		    }
 
+#ifdef TE_AMIGA
+		  /* Indented colon labels also occur inside macro bodies.  */
+		  if (amiga_mot)
+		    s = amiga_scope_label (s, 1);
+#endif
 		  line_label = colon (s);	/* User-defined label.  */
 		  restore_line_pointer (nul_char);
 		  ++ input_line_pointer;
@@ -3743,6 +3748,29 @@ s_space (int mult)
       val.X_op = O_constant;
       val.X_add_number = 0;
     }
+
+#ifdef TE_AMIGA
+  /* DCB.W/L with a literal pattern needs only one fill fragment.
+     Keep the expansion limit below for per-element expressions.  */
+  if (amiga_mot && (mult == 2 || mult == 4)
+      && val.X_op == O_constant && val.X_add_number != 0
+      && exp.X_op == O_constant && exp.X_add_number > 0
+      && now_seg != absolute_section && !mri_common_symbol && !in_bss ()
+      && (mult == 4 || (val.X_add_number >= -32768
+			&& val.X_add_number <= 65535)))
+    {
+      addressT total;
+      if (_bfd_mul_overflow ((addressT) exp.X_add_number, mult, &total)
+	  || (offsetT) total < 0)
+	as_bad (_("DCB repeat count overflow"));
+      else if (!need_pass_2)
+	{
+	  p = frag_var (rs_fill, mult, mult, 0, NULL, exp.X_add_number, NULL);
+	  md_number_to_chars (p, val.X_add_number, mult);
+	}
+      goto getout;
+    }
+#endif
 
   if ((val.X_op != O_constant
        || val.X_add_number < - 0x80

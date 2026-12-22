@@ -35,6 +35,9 @@ that produced a Hunk object under the tested vasm 2.0f options, except for the n
 | agaos (native PhxAss 4.40) | 40 | 38 | 38 | 38 |
 | Parcade DevPac wrapper | 1 | 1 | 1 | 1 |
 | Symphonie (68020, -phxass) | 1 | 1 | 1 | 1 |
+| T7D framework assembly rules | 12 | 12 | 12 | 12 |
+| T7D simple and examples paths | 39 | 39 | 39 | 39 |
+| T7D demos and scroller with generated assets | 27 | 27 | 27 | 27 |
 | PlaySID library with reSID (erique and koobo) | 2 | 2 | 2 | 2 |
 | Haujobb chunky-to-planar routines | 25 | 25 | 25 | 25 |
 | Haujobb wrappers and WTEST | 3 | 3 | 3 | 3 |

@@ -108,6 +108,25 @@ def cases(project, root, cpu):
         for name in re.findall(r"\$\(SRCDIR\)/([\w-]+\.s)", rules):
             yield "chunky/" + name, "68020", []
         return
+    if project in ("t7d-examples", "t7d-demos"):
+        directories = ("simple", "examples") if project == "t7d-examples" else ("scroller", "demos")
+        for directory in directories:
+            for source in sorted((root / directory).rglob("*.s")):
+                defines = ["NDEBUG=1"] if source.parent.name in ("mercifully-short", "scroller") else []
+                yield source.relative_to(root).as_posix(), "68000", defines
+        return
+    if project == "t7d":
+        rules = (root / "Makefile").read_text()
+        objects = re.search(r"^OBJS\s*=\s*(.+)$", rules, re.MULTILINE)
+        if not objects:
+            raise ValueError("missing T7D framework OBJS")
+        for obj in objects[1].split():
+            path = Path("src") / Path(obj).with_suffix(".s")
+            if (root / path).is_file():
+                yield path.as_posix(), "68000", []
+            elif not (root / path.with_suffix(".c")).is_file():
+                raise ValueError(f"missing source for {obj}")
+        return
     if project == "playsid":
         yield "playsid.asm", "68060", []
         return
@@ -248,6 +267,15 @@ def probe(args, root, case):
             includes.append(args.ndk)
         if args.project in ("agaos", "symphonie"):
             includes.extend(args.extra_include)
+    if args.project in ("t7d-examples", "t7d-demos"):
+        # Windows Git can materialize this symlink as its target name.
+        if (name == "examples/simple_bootblock/part1.entry.s"
+                and source.read_bytes() == b"part0.entry.s"):
+            source = source.with_name("part0.entry.s")
+        includes = [args.ndk, root / "framework/asminc", root / "framework/asminc/t7d",
+                    root / "framework"]
+    if args.project == "t7d":
+        includes = [args.ndk, root / "asminc"]
     if args.project == "playsid":
         revision = subprocess.check_output(
             ["git", "describe", "--always"], cwd=root, text=True).strip()
@@ -261,7 +289,7 @@ def probe(args, root, case):
         includes = [*args.extra_include, args.ndk, root, root / "Include"]
     if args.project == "mixer":
         source, includes = mixer_paths(root, args.ndk, source, folder)
-    cwd = source.parent if args.project in ("ldos", "alpine") else root
+    cwd = source.parent if args.project in ("ldos", "alpine", "t7d-examples", "t7d-demos") else root
     result = {}
     kinds = ["gas", "reference"]
     if args.project == "devpac" and args.reference:
@@ -295,7 +323,8 @@ def probe(args, root, case):
                 cmd.append("--amiga-no-opt")
             if args.project in ("identify", "xsysinfo"):
                 cmd.extend(["--amiga-esc", "--amiga-small-code", "--amiga-opt-speed"])
-            elif (args.opt_speed or hippo or args.project in ("alpine", "haujobb", "symphonie")
+            elif (args.opt_speed or hippo
+                  or args.project in ("alpine", "haujobb", "symphonie", "t7d", "t7d-examples", "t7d-demos")
                   or (args.project == "mixer" and cpu != "68010")):
                 cmd.append("--amiga-opt-speed")
             if args.project == "identify":
@@ -339,7 +368,9 @@ def probe(args, root, case):
                 cmd.append("-m68882")
             elif args.project == "ldos":
                 cmd.append("-opt-allbra")
-            elif args.project != "sample":
+            elif args.project in ("t7d-examples", "t7d-demos"):
+                cmd.append("-opt-speed")
+            elif args.project not in ("sample", "t7d"):
                 cmd.append("-phxass")
             if args.project in ("adoom", "doomattack"):
                 cmd.extend(["-nosym", "-ldots"])
@@ -432,7 +463,8 @@ def main():
               "parcade": "Source", "agaos": ".", "mixer": ".", "jst": "src", "ldos": "demo",
               "alpine": ".", "startup": ".", "haujobb": "wos", "symphonie": ".",
               "haujobb-c2p": "wos/sub", "hippo": ".", "hippo-compat": ".",
-              "playsid": "."}
+              "playsid": ".", "t7d": "framework", "t7d-examples": ".",
+              "t7d-demos": "."}
     p.add_argument("project", choices=subdir)
     p.add_argument("--sample-cpu", default="68000")
     p.add_argument("--objdump", type=Path, help="stage Haujobb with --objcopy")
@@ -466,6 +498,21 @@ def main():
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()
     args.out.mkdir()
+    if args.project == "t7d-demos":
+        stage = args.out / "stage"
+        if stage.is_relative_to(root):
+            raise ValueError("stage outside the source tree")
+        for directory in ("framework", "data", "demos", "scroller"):
+            shutil.copytree(root / directory, stage / directory, symlinks=True)
+        # Some Windows checkouts contain the link text instead of the asset.
+        for link, target in (("scroller/ramcharg.mod", "../data/ramcharg.mod"),
+                             ("scroller/music.mod", "ramcharg.mod"),
+                             ("demos/evoke2019/bassing.modified.mod", "../../data/bassing.modified.mod"),
+                             ("demos/moneypositas/rainbow.ilbm", "../evoke2019/rainbow.ilbm")):
+            dst = stage / link
+            if not dst.is_symlink() and dst.read_bytes() == target.encode("ascii"):
+                shutil.copyfile(dst.parent / target, dst)
+        root = stage
     if args.objdump or args.objcopy:
         if args.project != "haujobb" or not (args.objdump and args.objcopy):
             p.error("--objdump and --objcopy must be used together for haujobb")

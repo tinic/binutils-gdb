@@ -154,6 +154,46 @@ limit
     print("Fixed-width conditional data and invalid alternatives passed")
     forward = d / "forward.s"
     for source, flags, chunks in [
+        (" cargs first,second.b,third.w,fourth.l,fifth\n"
+         " dc.w first,second,third,fourth,fifth\n"
+         " cargs #4+4,sixth$.b,seventh$.b,eighth$.l,ninth$\n"
+         " dc.w sixth$,seventh$,eighth$,ninth$", [],
+         ["00040006 0008000a 000e0008 000a000c", "00104e71"]),
+        (r"""waitbit macro
+ .loop\@:
+ btst #6,2(a5)
+ bne .loop\@
+ endm
+first:
+regname$: equr a5
+list$: reg regname$
+ movem.l list$,-(sp)
+again$: waitbit
+ bne again$
+second:
+regname$: equr a2
+list$: reg regname$
+again$: movem.l list$,-(sp)
+ bne again$
+ rts""", [],
+         ["48e70004 082d0006 000266f8 66f648e7", "002066fa 4e754e71"]),
+        (""" section first,code
+ nop
+ pushsection
+ section middle,data
+ dc.w $1234
+ pushsection
+ section last,bss
+ ds.l 1
+ popsection
+ dc.w $5678
+ popsection
+ rts""", [], ["4e714e75", "12345678"]),
+        (" rsset 10\nitem rs.b 1\n clrso\nalpha so.w 1\nbeta so.l 3\n"
+         "tail rs.b 1\n dc.w item,alpha,beta,tail,__RS,__SO", [],
+         ["000a0000 0002000e 000f000f"]),
+        (" dcb.l 4352,$01feeaea\n dcb.w 1025,$beef\n rts", [],
+         ["43f0 01feeaea 01feeaea 01feeaea 01feeaea", "4c00 beef4e75"]),
         (" dc.l @Open\n@Open: moveq #@17,d0\n bsr @Close\n nop\n@Close: rts",
          [], ["00000004 700f6102 4e714e75", "00000000 RELOC32"]),
         (""" opt o4-
@@ -269,6 +309,14 @@ field equ 16
         run(args.assembler, "--amiga-mot", "-l", "-m68020", *flags, "-o", obj, forward)
         dump = run(args.objdump, "-sr", obj)
         assert all(chunk in dump for chunk in chunks), (source, dump)
+    forward.write_text(" data_c\n dc.l 1\n data\n dc.l 2\n text\n rts\n")
+    run(args.assembler, "--amiga-mot", "-o", obj, forward)
+    headers = run(args.objdump, "-h", obj)
+    assert re.findall(r"^\s*\d+\s+(\S+)", headers, re.M) == ["DATA_C", "DATA", "CODE"], headers
+    forward.write_text(" cargs #4,broken.z\n")
+    run(args.assembler, "--amiga-mot", "-o", obj, forward, expected=1)
+    forward.write_text(" popsection\n")
+    run(args.assembler, "--amiga-mot", "-o", obj, forward, expected=1)
     forward.write_text(" bsr.s nxt\nnxt: rts\n")
     run(args.assembler, "--amiga-mot", "-o", obj, forward, expected=1)
 
