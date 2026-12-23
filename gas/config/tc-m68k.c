@@ -7764,6 +7764,15 @@ md_apply_fix (fixS *fixP, valueT *valP, segT seg ATTRIBUTE_UNUSED)
       upper_limit = 0x7fffffff;
       lower_limit = - (offsetT) 0x7fffffff - 1;	/* Avoid constant overflow.  */
       break;
+    case 8:
+      /* No object format has a 64-bit relocation for this CPU.  */
+      if (fixP->fx_addsy || fixP->fx_subsy)
+	as_bad_where (fixP->fx_file, fixP->fx_line,
+		      _("a 64-bit value must be constant"));
+      /* VAL has been narrowed to 32 bits.  */
+      md_number_to_chars (buf, *valP, 8);
+      fixP->fx_done = 1;
+      return;
     default:
       BAD_CASE (fixP->fx_size);
     }
