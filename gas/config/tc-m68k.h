@@ -121,9 +121,9 @@ extern long amiga_relax_frag (asection *, struct frag *, long);
 #define AMIGA_FIX_PC_OPERAND 8
 /* Give constants used as PC displacements their literal value.  */
 struct fix;
-extern void amiga_validate_fix (struct fix *);
+extern void amiga_validate_fix (struct fix *, segT);
 #define TC_VALIDATE_FIX(FIX, SEG, SKIP) \
-  do { if (0) goto SKIP; amiga_validate_fix (FIX); } while (0)
+  do { if (0) goto SKIP; amiga_validate_fix (FIX, SEG); } while (0)
 #define TC_INIT_FIX_DATA(p) \
   do { \
     /* write.c clears fx_pcrel once a local reference resolves.  */ \

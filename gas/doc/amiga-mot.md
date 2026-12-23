@@ -1243,9 +1243,12 @@ With `--amiga-mot`:
 - `d16(An)` with a constant defined later grows to a long displacement
   on 68020 and later when the constant needs it.
 - Several branches in a row to the label that follows are all removed.
+- A constant branch destination is an address in a fixed image and
+  otherwise an offset from the start of the section, for every width,
+  for DBcc, and also when the constant is defined after its use.
 - FP is A6. The Amiga GCC syntax of this port uses the name for A5.
-- A label can have a register's name. Operands still mean the register,
-  data expressions the label.
+- A label can have a register's name. Operands still mean the register.
+  Data expressions, and `#name` after the label, mean the label.
 - ELIF, ASSERT, RS.S/D/X/P/Q, FPU with a coprocessor number, OPT oc, om
   and ot, `data,data`, a macro that leaves IF open for its caller, and
   INCLUDE beside the including file are accepted. Asm-One AUTO and OPT

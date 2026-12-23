@@ -1675,11 +1675,13 @@ resolve_symbol_value (symbolS *symp)
 	  move_seg_ok = 1;
 #ifdef TE_AMIGA
 	  /* Copper lists split fixed-origin pointers with a mask and
-	     either a shift or a division. Keep PC references relocatable.  */
-	  if ((op == O_bit_and || op == O_right_shift || op == O_divide)
-	      && seg_right == absolute_section
-	      && amiga_origin_section (seg_left))
+	     either a shift or a division, and labels can be summed.  Keep
+	     PC references relocatable: a label plus or minus a constant
+	     was handled above.  */
+	  if (amiga_origin_section (seg_left))
 	    seg_left = absolute_section;
+	  if (amiga_origin_section (seg_right))
+	    seg_right = absolute_section;
 #endif
 	  /* Equality and non-equality tests are permitted on anything.
 	     Subtraction, and other comparison operators are permitted if

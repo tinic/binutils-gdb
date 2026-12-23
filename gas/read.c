@@ -4333,6 +4333,15 @@ space_worker (int mult, bool reserve ATTRIBUTE_UNUSED)
       exp.X_add_number += S_GET_VALUE (exp.X_add_symbol);
       exp.X_add_symbol = amiga_zero_origin;
     }
+  int64_t least, most;
+  if (amiga_mot && exp.X_op != O_constant && exp.X_op != O_absent
+      && exp.X_op != O_illegal && exp.X_op != O_big
+      && amiga_expression_range (&exp, &least, &most) && least == most)
+    {
+      exp.X_op = O_constant;
+      exp.X_add_symbol = exp.X_op_symbol = NULL;
+      exp.X_add_number = least;
+    }
 #endif
 
   SKIP_WHITESPACE ();

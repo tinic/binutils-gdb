@@ -5353,6 +5353,13 @@ m68k_ip (char *instring)
 	  /* In relocatable Motorola source a numeric branch destination
 	     names an offset from the start of this section.  Keep the
 	     subtraction PC-relative until instruction sizes settle.  */
+	  if (amiga_org && amiga_fixed_origin ()
+	      && op (&opP->disp) == O_constant)
+	    {
+	      /* The image starts at zero, so this is an ordinary target.  */
+	      op (&opP->disp) = O_symbol;
+	      adds (&opP->disp) = section_symbol (now_seg);
+	    }
 	  if (amiga_mot && !amiga_org && !amiga_org_stream
 	      && op (&opP->disp) == O_constant)
 	    {
@@ -8871,6 +8878,215 @@ amiga_eval_fixed (symbolS *sym, valueT *result, int *budget)
   return true;
 }
 
+/* Devpac and PhxAss rank operators differently from vasm.  */
+bool
+amiga_old_precedence (void)
+{
+  return amiga_devpac || amiga_genam || amiga_native_phx;
+}
+
+static bool amiga_symbol_range (symbolS *, int64_t *, int64_t *, int *);
+
+/* Move [LO, HI] from the start of frag F, or from FROM bytes into it, to
+   frag LAST.  With ABSOLUTE these are offsets from the section start.  */
+static bool
+amiga_frag_range (fragS *f, fragS *last, valueT from, bool absolute,
+		  int64_t *lo, int64_t *hi, int *budget)
+{
+  for (; f && f != last; f = f->fr_next)
+    {
+      offsetT fix = (f == frag_now ? frag_now_fix () : (offsetT) f->fr_fix) - from;
+      int64_t mask, x, y;
+
+      from = 0;
+      *lo += fix;
+      *hi += fix;
+      switch (f->fr_type)
+	{
+	case rs_fill:
+	  if (f->fr_symbol)
+	    return false;
+	  *lo += f->fr_offset * f->fr_var;
+	  *hi += f->fr_offset * f->fr_var;
+	  break;
+	case rs_machine_dependent:
+	  /* A folded or removed instruction can lose its opcode words.  */
+	  *lo -= fix < 4 ? fix : 4;
+	  *hi += FRAG_VAR_SIZE;
+	  break;
+	case rs_align:
+	case rs_align_code:
+	  if (f->fr_offset < 0 || f->fr_offset > 16)
+	    return false;
+	  mask = ((int64_t) 1 << f->fr_offset) - 1;
+	  *hi = absolute ? (*hi + mask) & ~mask : *hi + mask;
+	  if (absolute && !f->fr_subtype)
+	    *lo = (*lo + mask) & ~mask;
+	  break;
+	case rs_org:
+	  if (!absolute)
+	    return false;
+	  x = y = 0;
+	  if (f->fr_symbol
+	      && !amiga_symbol_range (f->fr_symbol, &x, &y, budget))
+	    return false;
+	  *lo = x + f->fr_offset;
+	  *hi = y + f->fr_offset;
+	  break;
+	case rs_space:
+	  if (!f->fr_symbol
+	      || !amiga_symbol_range (f->fr_symbol, &x, &y, budget) || y < 0)
+	    return false;
+	  *lo += x > 0 ? x : 0;
+	  *hi += y;
+	  break;
+	default:
+	  return false;
+	}
+    }
+  return f != NULL;
+}
+
+/* Bounds on the distance from label B to label A in one section.  */
+static bool
+amiga_distance_range (symbolS *a, symbolS *b, int64_t *lo, int64_t *hi,
+		      int *budget)
+{
+  fragS *first = symbol_get_frag (b), *last = symbol_get_frag (a);
+
+  *lo = *hi = 0;
+  if (first != last
+      && !amiga_frag_range (first, last, S_GET_VALUE (b) - first->fr_address,
+			    false, lo, hi, budget))
+    return false;
+  *lo += S_GET_VALUE (a) - last->fr_address;
+  *hi += S_GET_VALUE (a) - last->fr_address;
+  if (first == last)
+    {
+      *lo -= S_GET_VALUE (b) - first->fr_address;
+      *hi = *lo;
+    }
+  return true;
+}
+
+static bool
+amiga_label (symbolS *sym)
+{
+  return (!S_IS_WEAK (sym) && symbol_constant_p (sym)
+	  && SEG_NORMAL (S_GET_SEGMENT (sym)));
+}
+
+/* Bounds on SYM before layout, whatever size its instructions get.  A
+   label has a value only in a fixed image.  */
+static bool
+amiga_symbol_range (symbolS *sym, int64_t *lo, int64_t *hi, int *budget)
+{
+  segT segment = S_GET_SEGMENT (sym);
+
+  if (--*budget < 0 || S_IS_WEAK (sym))
+    return false;
+  if (symbol_constant_p (sym))
+    {
+      if (segment == absolute_section)
+	{
+	  *lo = *hi = (int32_t) S_GET_VALUE (sym);
+	  return true;
+	}
+      if (!amiga_org || !SEG_NORMAL (segment) || !amiga_origin_section (segment))
+	return false;
+      fragS *last = symbol_get_frag (sym);
+      /* Each ORG block is a subsection that starts with its address.  */
+      frchainS *chain = seg_info (segment)->frchainP;
+      for (; chain; chain = chain->frch_next)
+	{
+	  *lo = *hi = 0;
+	  if (amiga_frag_range (chain->frch_root, last, 0, true, lo, hi,
+				budget))
+	    break;
+	}
+      if (!chain)
+	return false;
+      *lo += S_GET_VALUE (sym) - last->fr_address;
+      *hi += S_GET_VALUE (sym) - last->fr_address;
+      return true;
+    }
+  if (segment != expr_section && segment != absolute_section
+      && !symbol_equated_p (sym))
+    return false;
+
+  expressionS *e = symbol_get_value_expression (sym);
+  symbolS *a = e->X_add_symbol, *b = e->X_op_symbol;
+  int64_t x, y, v, w;
+  if (e->X_op == O_symbol)
+    {
+      if (!amiga_symbol_range (a, &x, &y, budget))
+	return false;
+    }
+  else if (e->X_op == O_subtract && amiga_label (a) && amiga_label (b)
+	   && S_GET_SEGMENT (a) == S_GET_SEGMENT (b))
+    {
+      if (!amiga_distance_range (a, b, &x, &y, budget))
+	{
+	  if (!amiga_distance_range (b, a, &v, &w, budget))
+	    return false;
+	  x = -w;
+	  y = -v;
+	}
+    }
+  else
+    {
+      if (!a || !b || (e->X_op != O_add && e->X_op != O_subtract
+		       && e->X_op != O_multiply && e->X_op != O_divide)
+	  || !amiga_symbol_range (a, &x, &y, budget)
+	  || !amiga_symbol_range (b, &v, &w, budget))
+	return false;
+      if (e->X_op == O_add)
+	{
+	  x += v;
+	  y += w;
+	}
+      else if (e->X_op == O_subtract)
+	{
+	  x -= w;
+	  y -= v;
+	}
+      else if (v != w || v <= 0 || v > 65536)
+	return false;
+      else if (e->X_op == O_multiply)
+	{
+	  x *= v;
+	  y *= v;
+	}
+      else
+	{
+	  x /= v;
+	  y /= v;
+	}
+    }
+  *lo = x + e->X_add_number;
+  *hi = y + e->X_add_number;
+  return *lo >= INT32_MIN && *hi <= INT32_MAX;
+}
+
+/* Bounds on EXP while the source is still being read.  */
+bool
+amiga_expression_range (expressionS *exp, int64_t *lo, int64_t *hi)
+{
+  int budget = 32;
+
+  if (exp->X_op == O_constant)
+    {
+      *lo = *hi = (int32_t) exp->X_add_number;
+      return true;
+    }
+  if (exp->X_op == O_symbol && !exp->X_add_number)
+    return amiga_symbol_range (exp->X_add_symbol, lo, hi, &budget);
+  if (exp->X_op != O_symbol && exp->X_op != O_add && exp->X_op != O_subtract
+      && exp->X_op != O_multiply && exp->X_op != O_divide)
+    return false;
+  return amiga_symbol_range (make_expr_symbol (exp), lo, hi, &budget);
+}
+
 /* Whether SYM is an immediate from -LIMIT - 1 to LIMIT, even if the code
    inside a label distance still grows.  */
 static bool
@@ -8966,12 +9182,25 @@ amiga_pc_constant (symbolS *sym, valueT *value)
 }
 
 void
-amiga_validate_fix (fixS *fixP)
+amiga_validate_fix (fixS *fixP, segT segment)
 {
   valueT value;
 
-  if (!(fixP->tc_fix_data & AMIGA_FIX_PC_OPERAND) || !fixP->fx_pcrel
-      || fixP->fx_subsy || !amiga_pc_constant (fixP->fx_addsy, &value))
+  if (!amiga_mot || !fixP->fx_pcrel || fixP->fx_subsy || !fixP->fx_addsy)
+    return;
+  if (!(fixP->tc_fix_data & AMIGA_FIX_PC_OPERAND))
+    {
+      /* A constant branch destination is an address in a fixed image and
+	 otherwise an offset in this section, also when defined later.  */
+      if (!amiga_org_stream && amiga_fixed_term (fixP->fx_addsy, &value))
+	{
+	  fixP->fx_offset += value;
+	  fixP->fx_addsy = section_symbol (segment);
+	  fixP->fx_signed = 1;
+	}
+      return;
+    }
+  if (!amiga_pc_constant (fixP->fx_addsy, &value))
     return;
   fixP->fx_offset += value;
   fixP->fx_addsy = NULL;

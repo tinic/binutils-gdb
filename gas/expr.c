@@ -1710,6 +1710,25 @@ expr_set_precedence (void)
       op_rank[O_divide] = STANDARD_MUL_PRECEDENCE;
       op_rank[O_modulus] = STANDARD_MUL_PRECEDENCE;
     }
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    {
+      /* vasm separates &, ^ and |, and compares before testing equality.
+	 Devpac and PhxAss give each group one rank.  PhxAss alone
+	 multiplies before the bitwise operators.  */
+      bool old = amiga_old_precedence ();
+      op_rank[O_uminus] = op_rank[O_bit_not] = op_rank[O_logical_not] = 13;
+      op_rank[O_left_shift] = op_rank[O_right_shift] = 12;
+      op_rank[O_bit_and] = 10;
+      op_rank[O_bit_exclusive_or] = old ? 10 : 9;
+      op_rank[O_bit_inclusive_or] = op_rank[O_bit_or_not] = old ? 10 : 8;
+      op_rank[O_multiply] = op_rank[O_divide] = op_rank[O_modulus]
+	= amiga_native_phx ? 11 : 7;
+      op_rank[O_add] = op_rank[O_subtract] = 6;
+      op_rank[O_lt] = op_rank[O_le] = op_rank[O_ge] = op_rank[O_gt] = 5;
+      op_rank[O_eq] = op_rank[O_ne] = old ? 5 : 4;
+    }
+#endif
 }
 
 void
@@ -1881,6 +1900,12 @@ operatorf (int *num_chars)
 	    return O_bit_inclusive_or;
 	  return op_encoding[c];
 	}
+
+#ifdef TE_AMIGA
+    case '~':
+      /* Between two operands vasm reads this as exclusive or.  */
+      return amiga_mot ? O_bit_exclusive_or : op_encoding[c];
+#endif
 
     case '|':
       if (input_line_pointer[1] != '|')

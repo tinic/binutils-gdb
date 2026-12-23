@@ -87,6 +87,8 @@ extern bool amiga_esc, amiga_auto_align, amiga_org;
 extern bool amiga_fixed_origin (void);
 extern void amiga_rorg (int);
 extern bool amiga_origin_section (segT);
+extern bool amiga_old_precedence (void);
+extern bool amiga_expression_range (expressionS *, int64_t *, int64_t *);
 extern symbolS *amiga_zero_origin;
 struct amiga_origin
 {

@@ -213,7 +213,17 @@ s_if (int arg)
 #ifdef TE_AMIGA
       if (amiga_mot && operand.X_op != O_constant
 	  && operand.X_op != O_absent && operand.X_op != O_illegal)
-	defer = true;
+	{
+	  /* Decide now if every layout gives the same answer.  */
+	  int64_t lo, hi;
+	  operatorT test = (operatorT) arg;
+	  if (amiga_expression_range (&operand, &lo, &hi)
+	      && ((test == O_eq || test == O_ne) ? lo > 0 || hi < 0 || lo == hi
+		  : conditional_test (test, lo) == conditional_test (test, hi)))
+	    operand.X_add_number = lo;
+	  else
+	    defer = true;
+	}
       else
 #endif
       if (operand.X_op != O_constant)

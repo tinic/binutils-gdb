@@ -808,7 +808,8 @@ m68k_reg_parse (char **ccp)
 	}
     }
   int context_reg = amiga_mot ? amiga_context_register (start) : 0;
-  if (amiga_mot && !context_reg)
+  /* No register can follow #, so there the name means the label.  */
+  if (amiga_mot && !context_reg && *strorig != '#')
     context_reg = amiga_hidden_register (start);
   if (context_reg)
     {

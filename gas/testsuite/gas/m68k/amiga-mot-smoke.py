@@ -365,6 +365,10 @@ limit
         (" beq l\n bne l\n bra l\nl: rts", [], ["4e754e71"]),
         (" movem.l 6(a7),a4\n movem.w (a0),a1\n movem.l (a1)+,a1\n movem.l (a0),d1",
          [], ["286f0006 32504cd9 02004cd0 0002"]),
+        # A constant branch target is an offset in the section.
+        (" nop\n nop\n bra.w z\n dbf d0,z\n bra.s z\n bsr z\n beq.w 2\nz equ 2",
+         [], ["4e714e71 6000fffc 51c8fff8 60f46100", "fff26700 ffee"]),
+        ("d1: cmp.l #d1,d0\n move.w d1,d2", [], ["b0bc0000 00003401", "RELOC32"]),
         # A program address never fits a word, wherever it is defined.
         (" move.b l(a0),d1\n move.b l(a0,d0.w),d1\n move.l ([l,a0],m),d1\n rts\n"
          "l: dc.w 0\nm: dc.w 0", [],
@@ -1882,6 +1886,13 @@ second ds.w 2
     fixed = d / "fixed.s"
     org_args = [args.assembler, "--amiga-mot", "--amiga-org", "-l", "-m68000",
                 "-o", obj, fixed]
+    fixed.write_text(" org $20\n bra.s $38\n bra.w $38\n dbf d0,$38\n bne $38\n"
+                     " beq.w target\n dbf d1,target\ntarget equ $38\n")
+    run(*org_args)
+    dump = run(args.objdump, "-sr", obj)
+    if ("60166000 001451c8 0010660c 6700000a" not in dump
+            or "51c90006" not in dump or "RELOC" in dump.replace("RELOCATION", "")):
+        raise ValueError(dump)
     fixed.write_text(""" org 0
  dc.b "abcd", 0, "xyz"
  dcb.b $10-*,0
