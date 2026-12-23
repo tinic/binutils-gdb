@@ -149,6 +149,98 @@ An unknown escape generates a warning and repeats the preceding
 byte before the escape letter.  In the absence of a preceding byte,
 the backslash is retained.
 
+The following options also require @option{--amiga-mot}.
+
+@item --amiga-no-opt
+Encode every instruction as written and use word branches where no size is
+given.  @code{opt o+} in the source enables optimization again.  This option
+conflicts with the options that enable optimizations.
+
+@item --amiga-devpac
+Use Devpac defaults.  Start without optimization, align multi-byte data to
+even addresses and fill @code{cnop} gaps with zeros.
+
+@item --amiga-genam
+Like @option{--amiga-devpac}, with the instruction forms and zero padding
+of GenAm 2.14.
+
+@item --amiga-phxass[=default|all|nrqbpsmd]
+Use the encodings of the native PhxAss.  @samp{all} is the default and
+corresponds to @code{opt !}.  @samp{default} is PhxAss without that
+directive.  @samp{nrqbpsmd} selects that set of PhxAss optimizations.
+This implies @option{--amiga-phx-opt} and can change condition codes.
+
+@item --amiga-vasm-16
+Use the padding and instruction choices of vasm 1.6, such as zero-filled
+@code{cnop} gaps.
+
+@item --amiga-vasm-19
+After @option{--amiga-no-opt}, let @code{opt o2+}, @code{o4+}, @code{o5+}
+and @code{o11+} enable single optimizations.
+
+@item --amiga-opt-speed
+Build some constants with @code{moveq} and @code{add}, store exact
+floating point constants in the smallest format, replace division by a power
+of two with multiplication, and replace @code{and} of all ones to memory with
+@code{tst}.  This can change condition codes and omits a write to memory.
+
+@item --amiga-opt-size
+Enable @option{--amiga-opt-speed}, build further constants with
+@code{moveq} and a shift, @code{not} or @code{neg}, and push constants with
+@code{pea}.  This can change condition codes.
+
+@item --amiga-opt-movem
+Replace short @code{movem} transfers with @code{move}.  This changes
+condition codes.
+
+@item --amiga-opt-st
+Replace byte moves of @minus{}1 with @code{st}.  This changes condition codes.
+
+@item --amiga-opt-clr
+Allow @code{clr} for moves of zero on the 68000, where it reads the
+destination first.  Later processors always use it.
+
+@item --amiga-phx-branches
+Treat explicit branch sizes as hints.  A short branch out of range grows and
+a word branch in byte range shrinks.
+
+@item --amiga-small-code
+Use 16-bit PC-relative references for @code{jsr} and @code{jmp} to
+undefined symbols.  The linker must place the targets in range.
+
+@item --amiga-spaces
+Allow spaces in instruction operands and data expressions.  Otherwise the
+text after a space can be a comment.
+
+@item --amiga-esc
+Interpret backslash escapes in strings.
+
+@item --amiga-align
+Align multi-byte data directives to even addresses.
+
+@item --amiga-case-macros
+Match macro names case-sensitively.
+
+@item --amiga-include-once
+Read each file named by @code{include} only once.
+
+@item --amiga-assign=@var{name}=@var{directory}
+Use @var{directory} for file names that begin with the Amiga volume or
+assign @var{name}.  Names ignore case.  The option can be repeated.
+
+@item --amiga-org
+Place code that follows @code{org} at that offset in a zero-based hunk.
+
+@item --amiga-org-stream
+Append @code{org} blocks in source order, and use the addresses given by
+@code{org} for labels.  This requires @option{--amiga-no-opt},
+@option{--amiga-devpac} or @option{--amiga-opt-speed}.  With
+@option{--amiga-no-opt} only @code{org 0} is accepted.
+
+@item --amiga-kick1-hunks
+Write external 8-bit and 16-bit absolute references in the older Hunk form.
+GNU tools interpret these records as PC-relative.
+
 @cindex @samp{--register-prefix-optional} option, M680x0
 @item --register-prefix-optional
 For some configurations, especially those where the compiler normally

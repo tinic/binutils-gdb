@@ -1215,11 +1215,11 @@ With `--amiga-mot`:
   instructions that take them, and are otherwise usable as labels.
 - An undefined symbol named like its section stays external.
 - DC.P, DC.Q, DCB.P, DCB.Q and DS.Q are accepted.
+- Forward zero displacements and forward absolute-short addresses are
+  selected for all instructions, unless optimization is off.
 
-With `--amiga-opt-speed`, forward zero displacements and forward
-absolute-short addresses are selected for all instructions, exact
-floating immediates use the smallest format, and division by a power of
-two becomes multiplication. Inexact extended constants keep their
+With `--amiga-opt-speed`, exact floating immediates use the smallest
+format, and division by a power of two becomes multiplication. Inexact extended constants keep their
 precision, where vasm narrows them to double. AND #$ff.B or #$ffff.W to
 memory becomes TST, which drops the write cycle. Do not use this option
 for hardware registers that depend on that write.
