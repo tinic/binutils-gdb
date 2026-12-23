@@ -695,9 +695,65 @@ free_macro (macro_entry *macro)
   free ((char *) macro->name);
 #ifdef TE_AMIGA
   free (macro->original_name);
+  if (macro->other)
+    free_macro (macro->other);
 #endif
   free (macro);
 }
+
+#ifdef TE_AMIGA
+/* Find the macro that NAME calls.  Names that differ only in case can
+   be separate macros.  The exact spelling comes first.  Unless EXACT,
+   another spelling finds the latest of them, but does not hide a
+   machine instruction, as with a macro Move that uses MOVE.  */
+
+macro_entry *
+amiga_find_macro (const char *name, bool exact)
+{
+  char *key = xstrdup (name);
+  if (!amiga_case_macros)
+    for (char *p = key; *p; ++p)
+      *p = TOLOWER (*p);
+  macro_entry *head = str_hash_find (macro_hash, key);
+  macro_entry *found = head;
+  while (found && found->original_name && strcmp (found->original_name, name))
+    found = found->other;
+  if (!found && head && !exact && !amiga_is_instruction (key))
+    found = head->other ? head->other : head;
+  free (key);
+  return found;
+}
+
+/* Remove MACRO from the macros that share its name.  */
+
+static void
+amiga_remove_macro (macro_entry *macro)
+{
+  macro_entry *head = str_hash_find (macro_hash, macro->name);
+  if (head == macro)
+    {
+      macro_entry *rest = macro->other;
+      macro->other = NULL;
+      if (rest)
+	{
+	  /* The key belongs to the entry that is freed.  */
+	  str_hash_delete (macro_hash, macro->name);
+	  str_hash_insert (macro_hash, rest->name, rest, 0);
+	}
+      else
+	str_hash_delete (macro_hash, macro->name);
+      return;
+    }
+  while (head && head->other != macro)
+    head = head->other;
+  if (head)
+    {
+      head->other = macro->other;
+      macro->other = NULL;
+      free_macro (macro);
+    }
+}
+#endif
 
 /* Define a new macro.  */
 
@@ -775,6 +831,7 @@ define_macro (sb *in, sb *label, size_t (*get_line) (sb *))
 #ifdef TE_AMIGA
   /* IFMACROD tests the original spelling, unlike MRI invocation.  */
   macro->original_name = amiga_mot ? xstrdup (macro->name) : NULL;
+  macro->other = NULL;
 #endif
 #ifdef TE_AMIGA
   if (!amiga_case_macros)
@@ -784,11 +841,23 @@ define_macro (sb *in, sb *label, size_t (*get_line) (sb *))
   if (!error)
     {
 #ifdef TE_AMIGA
-      if (amiga_mot && str_hash_find (macro_hash, macro->name))
+      macro_entry *same = NULL;
+      if (amiga_mot)
 	{
-	  as_warn (_("redefining macro `%s'"), macro->name);
-	  str_hash_delete (macro_hash, macro->name);
+	  same = amiga_find_macro (macro->original_name, true);
+	  if (same)
+	    {
+	      as_warn (_("redefining macro `%s'"), macro->original_name);
+	      amiga_remove_macro (same);
+	    }
+	  same = str_hash_find (macro_hash, macro->name);
 	}
+      if (same)
+	{
+	  macro->other = same->other;
+	  same->other = macro;
+	}
+      else
 #endif
       if (str_hash_insert (macro_hash, macro->name, macro, 0) != NULL)
 	error = _("Macro `%s' was already defined");
@@ -1489,12 +1558,16 @@ check_macro (const char *line, sb *expand,
 
   copy = xmemdup0 (line, s - line);
 #ifdef TE_AMIGA
-  if (!amiga_case_macros)
+  if (amiga_mot)
+    macro = amiga_find_macro (copy, false);
+  else
 #endif
-    for (cls = copy; *cls != '\0'; cls ++)
-      *cls = TOLOWER (*cls);
+    {
+      for (cls = copy; *cls != '\0'; cls ++)
+	*cls = TOLOWER (*cls);
 
-  macro = str_hash_find (macro_hash, copy);
+      macro = str_hash_find (macro_hash, copy);
+    }
 #ifdef TE_AMIGA
   /* Prefer an exact match for dotted names.  Otherwise pass the
      suffix to MRI's qualifier parser for the macro's argument zero.  */
@@ -1504,7 +1577,7 @@ check_macro (const char *line, sb *expand,
       if (dot && dot != copy && dot[1])
 	{
 	  *dot = 0;
-	  macro = str_hash_find (macro_hash, copy);
+	  macro = amiga_find_macro (copy, false);
 	  s = line + (dot - copy);
 	}
     }
@@ -1551,6 +1624,13 @@ delete_macro (const char *name)
   size_t i, len;
   macro_entry *macro;
 
+#ifdef TE_AMIGA
+  if (amiga_mot && (macro = amiga_find_macro (name, false)) != NULL)
+    {
+      amiga_remove_macro (macro);
+      return;
+    }
+#endif
   len = strlen (name);
   copy = XNEWVEC (char, len + 1);
   for (i = 0; i < len; ++i)

@@ -67,6 +67,7 @@ typedef struct macro_struct
   const char *    name;			/* Macro name.  */
 #ifdef TE_AMIGA
   char *original_name;
+  struct macro_struct *other;		/* Same name with other case.  */
 #endif
   const char *    file;			/* File the macro was defined in.  */
   unsigned int    line;			/* Line number of definition.  */
@@ -84,6 +85,9 @@ extern int macro_nest;
 /* The macro hash table.  */
 
 extern htab_t macro_hash;
+#ifdef TE_AMIGA
+extern macro_entry *amiga_find_macro (const char *, bool);
+#endif
 
 extern int buffer_and_nest (const char *, const char *, sb *,
 			    size_t (*) (sb *));

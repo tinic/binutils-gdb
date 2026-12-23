@@ -1969,6 +1969,30 @@ tc_gen_reloc (asection *section ATTRIBUTE_UNUSED, fixS *fixp)
 /* Handle of the OPCODE hash table.  NULL means any use before
    m68k_ip_begin() will crash.  */
 static htab_t op_hash;
+
+#ifdef TE_AMIGA
+/* Whether the current CPU has an instruction NAME, in lower case.  A
+   GNU name with a size letter such as moveb does not count.  */
+
+bool
+amiga_is_instruction (const char *name)
+{
+  const struct m68k_incant *op = str_hash_find (op_hash, name);
+  while (op && !(op->m_arch & current_architecture))
+    op = op->m_next;
+  if (!op)
+    return false;
+  size_t len = strlen (name);
+  if (len > 2 && strchr (*name == 'f' ? "bwlsdxp" : "bwls", name[len - 1]))
+    {
+      char *base = xmemdup0 (name, len - 1);
+      bool sized = str_hash_find (op_hash, base) != NULL;
+      free (base);
+      return !sized;
+    }
+  return true;
+}
+#endif
 
 #ifdef TE_AMIGA
 /* An equals sign after a zero-operand opcode starts its comment.
@@ -8587,18 +8611,55 @@ amiga_fixed_arithmetic (symbolS *sym, int *budget)
 	  && amiga_fixed_arithmetic (e->X_op_symbol, budget));
 }
 
+/* Follow EQUs of the form label+constant to the label and add up the
+   constants, which can be defined after the EQU.  */
+static symbolS *
+amiga_label_part (symbolS *sym, valueT *sum)
+{
+  for (int depth = 0; depth < 8; ++depth)
+    {
+      /* The EQU can already have the section of its label.  */
+      if (!sym || S_IS_WEAK (sym) || symbol_constant_p (sym)
+	  || S_GET_SEGMENT (sym) == reg_section)
+	break;
+      int budget = 32;
+      expressionS *e = symbol_get_value_expression (sym);
+      symbolS *next = e->X_add_symbol;
+      if (e->X_op == O_add)
+	{
+	  symbolS *add = e->X_op_symbol;
+	  if (!amiga_fixed_arithmetic (add, &budget))
+	    {
+	      add = e->X_add_symbol;
+	      next = e->X_op_symbol;
+	      if (!amiga_fixed_arithmetic (add, &budget))
+		break;
+	    }
+	  *sum += resolve_symbol_value (add);
+	}
+      else if (e->X_op != O_symbol)
+	break;
+      *sum += e->X_add_number;
+      sym = next;
+    }
+  return sym;
+}
+
 /* A difference of two fixed distances can itself be a quick immediate.
    Account for fragments whose addresses have yet to be assigned.  */
 static bool
 amiga_fixed_difference (symbolS *a, symbolS *b, valueT *result)
 {
   offsetT adjust;
+  valueT add = 0, less = 0;
+  a = amiga_label_part (a, &add);
+  b = amiga_label_part (b, &less);
   if (!a || !b || !SEG_NORMAL (S_GET_SEGMENT (a))
       || S_GET_SEGMENT (a) != S_GET_SEGMENT (b)
       || !relaxable_symbol (a) || !relaxable_symbol (b)
       || !frag_offset_fixed_p (symbol_get_frag (b), symbol_get_frag (a), &adjust))
     return false;
-  *result = S_GET_VALUE (a) - S_GET_VALUE (b) + adjust;
+  *result = S_GET_VALUE (a) - S_GET_VALUE (b) + adjust + add - less;
   return true;
 }
 
@@ -8728,6 +8789,31 @@ amiga_fixed_term (symbolS *sym, valueT *result)
       || !amiga_fixed_difference (e->X_add_symbol, e->X_op_symbol, result))
     return false;
   *result += e->X_add_number;
+  return true;
+}
+
+/* The value of a difference across word alignment.  */
+static bool
+amiga_aligned_term (symbolS *sym, valueT *result)
+{
+  if (S_IS_WEAK (sym) || symbol_constant_p (sym)
+      || (S_GET_SEGMENT (sym) != expr_section
+	  && S_GET_SEGMENT (sym) != absolute_section))
+    return false;
+  expressionS *e = symbol_get_value_expression (sym);
+  if (e->X_op != O_subtract)
+    return false;
+  valueT add = 0, less = 0, extra = 0;
+  offsetT adjust = 0;
+  symbolS *a = amiga_label_part (e->X_add_symbol, &add);
+  symbolS *b = amiga_label_part (e->X_op_symbol, &less);
+  if (!a || !b || !SEG_NORMAL (S_GET_SEGMENT (a))
+      || S_GET_SEGMENT (a) != S_GET_SEGMENT (b)
+      || !relaxable_symbol (a) || !relaxable_symbol (b)
+      || !amiga_word_span (b, a, &adjust, &extra) || extra)
+    return false;
+  *result = (S_GET_VALUE (a) - S_GET_VALUE (b) + adjust + add - less
+	     + e->X_add_number);
   return true;
 }
 
@@ -9365,7 +9451,8 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	valueT v;
 	/* Memory indirect modes have no brief format.  */
 	if (!(fragP->fr_literal[fragP->fr_fix - 1] & 0x47)
-	    && amiga_fixed_term (fragP->fr_symbol, &v))
+	    && (amiga_fixed_term (fragP->fr_symbol, &v)
+		|| amiga_aligned_term (fragP->fr_symbol, &v)))
 	  {
 	    v += fragP->fr_offset;
 	    if (v + 128 >= 256)

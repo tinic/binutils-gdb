@@ -104,14 +104,7 @@ s_ifdef (int test_defined)
 #ifdef TE_AMIGA
   if (test_defined & 2)
     {
-      char *key = xstrdup (name);
-      for (char *p = key; *p; ++p)
-	*p = TOLOWER (*p);
-      macro_entry *entry = str_hash_find (macro_hash,
-					  amiga_case_macros ? name : key);
-      extra_defined = entry && entry->original_name
-		    && !strcmp (entry->original_name, name);
-      free (key);
+      extra_defined = amiga_find_macro (name, true) != NULL;
     }
   else if (amiga_mot)
     {

@@ -348,6 +348,19 @@ limit
         (" lea PC,a0\n move.w PC(pc),d0\n jmp PC(pc,d0.w)\n rts\nPC: dc.w 1", ["-m68000"],
          ["41fa000c 303a0008 4efb0004 4e750001"]),
         (" movem.l d0-a0-a1,-(sp)\n dc.w 1\n cnop 4,0\n rts", [], ["48e7ffc0 00010000 00004e75"]),
+        # Differences through EQUs with later constants and across EVEN.
+        (" clr.b first-vars(a5)\n clr.b next-vars(a5)\n move.b d1,last-vars(a1,d0.w)\n rts\n"
+         "vars:\ntext: dc.b 1\n even\nlast: ds.b 4\nfirst equ text+ZERO\nnext equ ONE+first\n"
+         "ZERO equ 0\nONE equ 1", [],
+         ["4215422d 00011381 00024e75 01000000"]),
+        # Macros whose names differ only in case are separate.  Another
+        # spelling still finds a macro unless it is an instruction.
+        ("Wait: macro\n dc.b 1\n endm\nWAIT: macro\n dc.b 2\n endm\n Wait\n WAIT\n wait\n"
+         "One: macro\n dc.b 3\n endm\n one\n purgem WAIT\n WAIT\n even\n"
+         "Move: macro\n move.l \\1,d1\n endm\n Move d0\n move.w d0,d2\n"
+         "moves: macro\n dc.w \\1\n endm\n moves 7\n"
+         "Addx: macro\n dc.w 1\n endm\n addx.l d0,d1", [],
+         ["01020203 01002200 34000007 d3804e71"]),
         # \?n is the length of an argument as written, \?0 is always one.
         ("len: macro\n dc.b \\?0,\\?1,\\?2,\\?9\n endm\n len abc,\"de\"\n len.b <a b>", [],
          ["01030400 01030000"]),
@@ -1864,9 +1877,16 @@ Label macro
 """)
     run(args.assembler, "--amiga-mot", "-o", obj, redefine)
     dump = run(args.objdump, "-hs", obj)
-    if ("00000002 00000002" not in dump or "CODE" not in dump
+    if ("00000001 00000002" not in dump or "CODE" not in dump
             or "DATA_F" not in dump or "BSS_C" not in dump):
         raise ValueError(dump)
+    # An unreferenced common has to reach the linker from an object with
+    # a single section too.
+    (d / "common.s").write_text(" section code,code\n comm shared,32\n rts\n")
+    (d / "user.s").write_text(" section code,code\n xref shared\n lea shared,a0\n rts\n")
+    run(args.assembler, "--amiga-mot", "-o", d / "common.o", d / "common.s")
+    run(args.assembler, "--amiga-mot", "-l", "-o", d / "user.o", d / "user.s")
+    run(args.ld, "-o", d / "common.exe", d / "common.o", d / "user.o")
     bss = d / "reserve.s"
     bss.write_text(""" cseg
  lea buf,a0

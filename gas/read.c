@@ -1454,7 +1454,7 @@ read_a_source_file (const char *name)
 		  /* Preserve the spelling for macro lookup.  Fold just the
 		     pseudo-op key, and fold the mnemonic after macro lookup.  */
 		  char *amiga_key = NULL;
-		  if (amiga_mot && macro_defined && (amiga_case_macros || strchr (s, '.')))
+		  if (amiga_mot && macro_defined)
 		    amiga_key = xstrdup (s);
 #endif
 

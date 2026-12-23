@@ -224,7 +224,12 @@ The HippoPlayer rows cover the same builds. See the
 [reproduction notes](amiga-mot-samples.md#hippoplayer) for the vasm-only
 syntax change. GAS reads the original files in both runs. Its optional
 `--amiga-case-macros` mode distinguishes Push and push without changing
-mnemonic or pseudo-op lookup. The default retains mixed-case MRI calls.
+mnemonic or pseudo-op lookup. By default names that differ only in case,
+such as WaitBlit and WAITBLIT, are separate macros and an exact spelling
+calls the matching one. Another spelling calls the latest of them, unless
+it is an instruction: a macro named Move can use `move.l` in its body. A
+macro spelled exactly like an instruction replaces it. vasm, GenAm and
+PhxAss do not allow that.
 A macro can inspect the size suffix through `\0`. The default profile
 preserves explicit case and supplies a lowercase w when omitted.
 GenAm mode supplies uppercase W for an omitted suffix. Native PhxAss

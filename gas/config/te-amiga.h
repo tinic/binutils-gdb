@@ -105,6 +105,7 @@ extern const char *amiga_current_argument (char);
 extern int amiga_escape_char (int);
 extern bool amiga_opt_speed, amiga_case_macros;
 extern void amiga_label_register (const char *);
+extern bool amiga_is_instruction (const char *);
 extern bool amiga_keep_word_branch (struct frag *, offsetT);
 /* An adjacent label permits removal. Across alignment the speed
    profile keeps a branch and widens a final zero displacement.  */
