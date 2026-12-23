@@ -74,7 +74,9 @@ enables quick instructions and short addresses. `OPT O3-` disables
 absolute shortening. `OPT A+` and `OPT A-` control local PC-relative
 rewrites separately. `OPT ALL+` and `OPT ALL-` mean the same as `A+` and
 `A-`, as in vasm, and do not switch the other optimizations. Forward
-operands retain the settings at the instruction.
+operands retain the settings at the instruction. The Devpac letters E, I,
+M, T, U, W, X and Y are accepted with a warning that they have no effect,
+and S, which only affects the listing, is accepted silently.
 On 68020 and later, a forward Devpac MOVE or LEA offset can grow from a
 signed word to a full extension with a long displacement. With `-l`,
 unresolved references still get a word relocation. Explicit sizes stay

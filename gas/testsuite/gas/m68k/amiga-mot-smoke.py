@@ -353,6 +353,12 @@ limit
          "vars:\ntext: dc.b 1\n even\nlast: ds.b 4\nfirst equ text+ZERO\nnext equ ONE+first\n"
          "ZERO equ 0\nONE equ 1", [],
          ["4215422d 00011381 00024e75 01000000"]),
+        # A word immediate can be an external minus a local label.
+        (" xref ext\nhere: nop\n move.w #ext-here,d0\n cmp.w #ext-here,d1\n rts", [],
+         ["00000004 RELRELOC16        ext", "00000008 RELRELOC16        ext",
+          "4e71303c 0004b27c 00084e75"]),
+        # Devpac options without an effect on the object.
+        (" opt d-,s-,o-\n opt e+,s+,t-,u-,y+\n move.l #1,d0\n rts", [], ["203c0000 00014e75"]),
         # SET from its own value and a constant that is defined later.
         ("pos set 0\n rept 3\npos set pos+STEP\n move.w pos(a5),d1\n endr\n rts\nSTEP equ 3", [],
          ["322d0003 322d0006 322d0009 4e75"]),

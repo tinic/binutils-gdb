@@ -8294,6 +8294,24 @@ md_convert_frag_1 (fragS *fragP)
   /* End ibm compiler workaround.  */
 
   /* The displacement of the address, from current location.  */
+#ifdef TE_AMIGA
+  /* An external minus a local label needs a relocation, which an
+     expression symbol cannot have.  */
+  if (fragP->fr_symbol && fragP->tc_frag_data.displacement.fold_size
+      && (fragP->fr_subtype == TAB (AMIGA_IMM, SHORT)
+	  || fragP->fr_subtype == TAB (AMIGA_IMM, LONG))
+      && !fragP->tc_frag_data.displacement.subtract)
+    {
+      expressionS *value = symbol_get_value_expression (fragP->fr_symbol);
+      if (value->X_op == O_subtract && value->X_add_symbol
+	  && !S_IS_DEFINED (value->X_add_symbol))
+	{
+	  fragP->tc_frag_data.displacement.subtract = value->X_op_symbol;
+	  fragP->fr_offset += value->X_add_number;
+	  fragP->fr_symbol = value->X_add_symbol;
+	}
+    }
+#endif
   disp = fragP->fr_symbol ? S_GET_VALUE (fragP->fr_symbol) : 0;
 #ifdef TE_AMIGA
   if (amiga_org_stream && fragP->tc_frag_data.origin && fragP->fr_symbol
@@ -11663,8 +11681,9 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 	  && (!strcasecmp (s, "a") || !strcasecmp (s, "all")
 	      || !strcasecmp (s, "o3") || !strcasecmp (s, "l")))
 	{
-	  /* vasm reads only the first letter of ALL.  A controls PC-relative addressing, O3 controls absolute
-	     word addressing.  GAS already emits linkable objects.  */
+	  /* vasm reads only the first letter of ALL.  A controls PC-relative
+	     addressing, O3 absolute word addressing.  GAS already emits
+	     linkable objects.  */
 	  if (TOLOWER (*s) == 'a')
 	    amiga_no_pc = c == '-';
 	  else if (TOLOWER (*s) == 'o')
@@ -11706,12 +11725,13 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 	  continue;
 	}
       if (amiga_mot && (c == '+' || c == '-')
-	  && (!strcasecmp (s, "m") || !strcasecmp (s, "w")
-	      || !strcasecmp (s, "i")
-	      || !strcasecmp (s, "ow") || !strcasecmp (s, "x")
+	  && ((*s && !s[1] && strchr ("eimstuwxy", TOLOWER (*s)))
+	      || !strcasecmp (s, "ow")
 	      || (!strncasecmp (s, "ow", 2) && s[2] >= '1' && s[2] <= '9' && !s[3])))
 	{
-	  as_warn (_("Amiga OPT %s%c has no effect yet"), s, c);
+	  /* S only asks for a symbol table in the listing.  */
+	  if (TOLOWER (*s) != 's')
+	    as_warn (_("Amiga OPT %s%c has no effect yet"), s, c);
 	  restore_line_pointer (c);
 	  ++input_line_pointer;
 	  continue;
