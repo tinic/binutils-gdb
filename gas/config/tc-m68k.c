@@ -797,6 +797,8 @@ struct m68k_it
   /* The displacement operand of each variable part, and whether it
      uses the effective address in the low bits.  */
   struct m68k_exp *disp_operand[4];
+  /* An operand is relative to PC, as opposed to a branch target.  */
+  bool pc_operand;
   bool low_ea;
   symbolS *immediate_base;
   symbolS *word_immediate;
@@ -831,6 +833,8 @@ struct m68k_it
 	 significance of some values (in the branch instruction, for
 	 example).  */
       int pcrel_fix;
+      /* The CPU sign-extends this word.  */
+      bool signed_word;
 #ifdef OBJ_ELF
       /* Whether this expression needs special pic relocation, and if
 	 so, which.  */
@@ -897,11 +901,21 @@ add_fix (int width, struct m68k_exp *exp, int pc_rel, int pc_fix, int base_rel)
   the_ins.reloc[the_ins.nrel].exp = exp->exp;
   the_ins.reloc[the_ins.nrel].wid = width;
   the_ins.reloc[the_ins.nrel].pcrel_fix = pc_fix;
+  the_ins.reloc[the_ins.nrel].signed_word = false;
 #ifdef OBJ_ELF
   the_ins.reloc[the_ins.nrel].pic_reloc = exp->pic_reloc;
 #endif  
   the_ins.reloc[the_ins.nrel].pcrel = pc_rel;
   the_ins.reloc[the_ins.nrel++].baserel = base_rel;
+}
+
+/* Add a fixup for a word displacement from an address register.  It
+   has to be in range when the symbol turns out to be a constant.  */
+static void
+add_disp_fix (struct m68k_exp *exp)
+{
+  add_fix ('w', exp, 0, 0, exp->baserel);
+  the_ins.reloc[the_ins.nrel - 1].signed_word = !exp->baserel;
 }
 
 /* Cause an extra frag to be generated here, inserting up to 10 bytes
@@ -4158,6 +4172,11 @@ m68k_ip (char *instring)
 #ifndef NO_68851
 	case '|':
 #endif
+#ifdef TE_AMIGA
+	  if (opP->reg == PC && (opP->mode == DISP || opP->mode == BASE
+				 || opP->mode == PRE || opP->mode == POST))
+	    the_ins.pc_operand = true;
+#endif
 	  switch (opP->mode)
 	    {
 	    case IMMED:
@@ -4548,7 +4567,7 @@ m68k_ip (char *instring)
 			  add_fix ('w', &opP->disp, 1, 0, opP->disp.baserel);
 			}
 		      else
-			add_fix ('w', &opP->disp, 0, 0, opP->disp.baserel);
+			add_disp_fix (&opP->disp);
 		    }
 		}
 	      addword (nextword);
@@ -4823,7 +4842,10 @@ m68k_ip (char *instring)
 	      /* The brief format uses the low byte of the extension.
 		 Keep the full form until a forward offset becomes absolute.  */
 	      if (amiga_mot && (amiga_optimize || amiga_devpac) && !amiga_native_phx
-		  && !the_ins.nfrag && opP->mode == BASE
+		  && (!the_ins.nfrag
+		      || (the_ins.nfrag == 1
+			  && the_ins.fragb[0].fragty == TAB (AMIGA_INDEX, SHORT)))
+		  && opP->mode == BASE
 		  && opP->reg >= ADDR0 && opP->reg <= ADDR7
 		  && !(nextword & 0x40) && siz1 == SIZE_WORD
 		  && opP->disp.size == SIZE_UNSPEC && !opP->disp.baserel
@@ -4842,7 +4864,12 @@ m68k_ip (char *instring)
 		  if (opP->reg == PC || opP->reg == ZPC)
 		    add_fix (siz1 == SIZE_LONG ? 'l' : 'w', &opP->disp, 1, 2, opP->disp.baserel);
 		  else
-		    add_fix (siz1 == SIZE_LONG ? 'l' : 'w', &opP->disp, 0, 0, opP->disp.baserel);
+		    {
+		      if (siz1 == SIZE_LONG)
+			add_fix ('l', &opP->disp, 0, 0, opP->disp.baserel);
+		      else
+			add_disp_fix (&opP->disp);
+		    }
 		}
 	      if (siz1 == SIZE_LONG)
 		addword (baseo >> 16);
@@ -4933,8 +4960,7 @@ m68k_ip (char *instring)
 				   && !S_IS_DEFINED (adds (&opP->disp)))))
 			  /* An absolute base plus a label difference.  */
 			  || (op (&opP->disp) == O_subtract
-			      && !amiga_native_phx && adds (&opP->disp)
-			      && S_GET_SEGMENT (adds (&opP->disp)) == expr_section))
+			      && !amiga_native_phx && adds (&opP->disp)))
 		      && !the_ins.nrel
 		      && (!the_ins.nfrag
 			  || (the_ins.nfrag == 1
@@ -5318,7 +5344,7 @@ m68k_ip (char *instring)
 	      tmpreg = 0;
 	    }
 	  if (isvar (&opP->disp))
-	    add_fix ('w', &opP->disp, 0, 0, opP->disp.baserel);
+	    add_disp_fix (&opP->disp);
 	  addword (tmpreg);
 	  break;
 
@@ -6933,7 +6959,11 @@ md_assemble (char *str)
 					      the_ins.reloc[m].pic_reloc),
 			      the_ins.reloc[m].baserel);
 	  fixP->fx_pcrel_adjust = the_ins.reloc[m].pcrel_fix;
+	  if (the_ins.reloc[m].signed_word)
+	    fixP->fx_signed = 1;
 #ifdef TE_AMIGA
+	  if (the_ins.pc_operand && the_ins.reloc[m].pcrel)
+	    fixP->tc_fix_data |= AMIGA_FIX_PC_OPERAND;
 	  if (the_ins.numeric_branch && fixP->fx_pcrel)
 	    {
 	      fixP->fx_signed = 1;
@@ -7027,6 +7057,12 @@ md_assemble (char *str)
 					      the_ins.reloc[m].pic_reloc),
 			      the_ins.reloc[m].baserel);
 	  fixP->fx_pcrel_adjust = the_ins.reloc[m].pcrel_fix;
+	  if (the_ins.reloc[m].signed_word)
+	    fixP->fx_signed = 1;
+#ifdef TE_AMIGA
+	  if (the_ins.pc_operand && the_ins.reloc[m].pcrel)
+	    fixP->tc_fix_data |= AMIGA_FIX_PC_OPERAND;
+#endif
 	}
 #ifdef TE_AMIGA
       if (the_ins.fragb[n].fragty == TAB (AMIGA_IMM, SZ_UNDEF))
@@ -7117,6 +7153,12 @@ md_assemble (char *str)
 					  the_ins.reloc[m].pic_reloc),
 			  the_ins.reloc[m].baserel);
       fixP->fx_pcrel_adjust = the_ins.reloc[m].pcrel_fix;
+      if (the_ins.reloc[m].signed_word)
+	fixP->fx_signed = 1;
+#ifdef TE_AMIGA
+      if (the_ins.pc_operand && the_ins.reloc[m].pcrel)
+	fixP->tc_fix_data |= AMIGA_FIX_PC_OPERAND;
+#endif
     }
 }
 
@@ -8129,6 +8171,9 @@ md_convert_frag_1 (fragS *fragP)
 	fixP = fix_new_exp (fragP, fragP->fr_fix - (width == 0),
 			    width ? width : 1, &diff, 0,
 			    BFD_RELOC_NONE, fragP->tc_frag_data.displacement.baserel);
+	if (fragP->fr_subtype == TAB (AMIGA_DISP, SHORT)
+	    && !fragP->tc_frag_data.displacement.baserel)
+	  fixP->fx_signed = 1;
 	fragP->fr_fix += width;
 	break;
       }
@@ -8296,11 +8341,22 @@ amiga_fixed_absolute (const expressionS *e, valueT *result)
 {
   int budget = 32;
   symbolS *a = e->X_add_symbol, *b = e->X_op_symbol;
-  if (e->X_op != O_subtract || !a || !b || symbol_constant_p (a))
+  if (e->X_op != O_subtract || !a || !b)
     return false;
-  expressionS *sum = symbol_get_value_expression (a);
   offsetT adjust = 0;
   valueT extra = 0;
+  if (symbol_constant_p (a))
+    {
+      /* A known base has already been added to the constant term.  */
+      if (!SEG_NORMAL (S_GET_SEGMENT (a))
+	  || S_GET_SEGMENT (a) != S_GET_SEGMENT (b)
+	  || !relaxable_symbol (a) || !relaxable_symbol (b)
+	  || !amiga_word_span (b, a, &adjust, &extra) || extra)
+	return false;
+      *result = S_GET_VALUE (a) - S_GET_VALUE (b) + adjust + e->X_add_number;
+      return true;
+    }
+  expressionS *sum = symbol_get_value_expression (a);
   if (sum->X_op != O_add)
     return false;
   symbolS *base = sum->X_add_symbol, *label = sum->X_op_symbol;
@@ -8439,12 +8495,94 @@ amiga_relax_frag (segT segment, fragS *fragP, long stretch)
 }
 #endif
 
+#ifdef TE_AMIGA
+/* A constant in n(PC) is the displacement itself, whether it is defined
+   before or after its use.  In a fixed image it is a target address.  */
+static bool
+amiga_pc_constant (symbolS *sym, valueT *value)
+{
+  return (amiga_mot && !amiga_org && !amiga_org_stream && sym
+	  && amiga_fixed_term (sym, value));
+}
+
+void
+amiga_validate_fix (fixS *fixP)
+{
+  valueT value;
+
+  if (!(fixP->tc_fix_data & AMIGA_FIX_PC_OPERAND) || !fixP->fx_pcrel
+      || fixP->fx_subsy || !amiga_pc_constant (fixP->fx_addsy, &value))
+    return;
+  fixP->fx_offset += value;
+  fixP->fx_addsy = NULL;
+  fixP->fx_pcrel = 0;
+  fixP->fx_pcrel_adjust = 0;
+  fixP->fx_signed = 1;
+  fixP->fx_r_type = (fixP->fx_size == 1 ? BFD_RELOC_8
+		     : fixP->fx_size == 2 ? BFD_RELOC_16 : BFD_RELOC_32);
+}
+
+/* Finish a relaxable PC operand whose displacement is a constant.  */
+static bool
+amiga_fix_pc_constant (fragS *fragP)
+{
+  bool indexed = TABTYPE (fragP->fr_subtype) == PCINDEX;
+  char *p = fragP->fr_literal + fragP->fr_fix;
+  valueT value;
+
+  if (!amiga_pc_constant (fragP->fr_symbol, &value))
+    return false;
+  value += fragP->fr_offset;
+  bool wide = !issword (value);
+  if (indexed && issbyte (value))
+    {
+      p[-2] &= ~1;
+      p[-1] = value;
+    }
+  else if ((indexed || wide)
+	   && (cpu_of_arch (current_architecture) < m68020
+	       || arch_coldfire_p (current_architecture)))
+    as_bad_where (fragP->fr_file, fragP->fr_line,
+		  _("displacement out of range"));
+  else
+    {
+      if (indexed)
+	{
+	  p[-2] |= 1;
+	  p[-1] = wide ? 0x30 : 0x20;
+	}
+      else if (wide)
+	{
+	  /* Mode 7.3 is already set.  Suppress the index.  */
+	  *p++ = 0x01;
+	  *p++ = 0x70;
+	  fragP->fr_fix += 2;
+	}
+      else
+	fragP->fr_opcode[1] = (fragP->fr_opcode[1] & ~0x3f) | 0x3a;
+      md_number_to_chars (p, value, wide ? 4 : 2);
+      fragP->fr_fix += wide ? 4 : 2;
+    }
+  frag_wane (fragP);
+  return true;
+}
+#endif
+
 /* Force truly undefined symbols to their maximum size, and generally set up
    the frag list to be relaxed
    */
 int
 md_estimate_size_before_relax (fragS *fragP, segT segment)
 {
+#ifdef TE_AMIGA
+  if (fragP->fr_subtype == TAB (PCREL1632, SZ_UNDEF)
+      || fragP->fr_subtype == TAB (PCINDEX, SZ_UNDEF))
+    {
+      offsetT old_fix = fragP->fr_fix;
+      if (amiga_fix_pc_constant (fragP))
+	return fragP->fr_fix - old_fix;
+    }
+#endif
   /* Handle SZ_UNDEF first, it can be changed to BYTE or SHORT.  */
   switch (fragP->fr_subtype)
     {

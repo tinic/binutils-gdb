@@ -298,6 +298,8 @@ getstring (size_t idx, sb *in, sb *acc)
 	  int nest = 0;
 #ifdef TE_AMIGA
 	  char quote = 0;
+	  bool closed = false;
+	  size_t start = acc->len;
 #endif
 	  idx++;
 	  while (idx < in->len)
@@ -324,10 +326,27 @@ getstring (size_t idx, sb *in, sb *acc)
 #endif
 		  )
 		idx++;
+#ifdef TE_AMIGA
+	      /* The original assemblers do not nest angle brackets.
+		 A doubled > is part of the argument.  Devpac stores one
+		 character for it and PhxAss stores both.  */
+	      else if (amiga_mot && in->ptr[idx] == '<')
+		;
+	      else if (amiga_mot && in->ptr[idx] == '>' && idx + 1 < in->len
+		       && in->ptr[idx + 1] == '>')
+		{
+		  ++idx;
+		  if (amiga_native_phx)
+		    sb_add_char (acc, '>');
+		}
+#endif
 	      else if (in->ptr[idx] == '>')
 		{
 		  if (nest == 0)
 		    {
+#ifdef TE_AMIGA
+		      closed = true;
+#endif
 		      idx++;
 		      break;
 		    }
@@ -339,6 +358,13 @@ getstring (size_t idx, sb *in, sb *acc)
 	      sb_add_char (acc, in->ptr[idx]);
 	      idx++;
 	    }
+#ifdef TE_AMIGA
+	  /* The line end closes the argument.  Drop the blank that a
+	     carriage return leaves there.  */
+	  if (amiga_mot && !closed)
+	    while (acc->len > start && is_whitespace (acc->ptr[acc->len - 1]))
+	      --acc->len;
+#endif
 	}
       else if (in->ptr[idx] == '"' || in->ptr[idx] == '\'')
 	{
@@ -1314,6 +1340,9 @@ macro_expand (size_t idx, sb *in, macro_entry *m, sb *out)
 	      f->index = c;
 	    }
 
+#ifdef TE_AMIGA
+	  bool angle = amiga_mot && in->ptr[idx] == '<';
+#endif
 	  if (f->type != FORMAL_VARARG)
 	    idx = get_any_string (idx, in, &f->actual);
 	  else if (idx < in->len)
@@ -1321,6 +1350,22 @@ macro_expand (size_t idx, sb *in, macro_entry *m, sb *out)
 	      sb_add_buffer (&f->actual, in->ptr + idx, in->len - idx);
 	      idx = in->len;
 	    }
+#ifdef TE_AMIGA
+	  /* Text after the closing bracket is dropped by Devpac and
+	     joined to the argument by PhxAss.  */
+	  if (angle)
+	    while (idx < in->len && in->ptr[idx] != ','
+		   && !is_whitespace (in->ptr[idx]))
+	      {
+		if (amiga_native_phx)
+		  sb_add_char (&f->actual, in->ptr[idx]);
+		++idx;
+	      }
+	  /* An empty argument still counts.  */
+	  if (amiga_mot)
+	    ++narg;
+	  else
+#endif
 	  if (f->actual.len > 0)
 	    ++narg;
 	  do

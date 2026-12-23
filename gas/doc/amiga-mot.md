@@ -1207,7 +1207,12 @@ Three faults were in GAS itself and are fixed for every m68k syntax:
   immediates are now converted, using the shortest decimal that
   identifies the double.
 
-`fp-round` and `movep-forward` are ordinary dump tests for these.
+- A symbol defined later as a constant outside the signed word range was
+  accepted in `d16(An)` and wrapped to a negative displacement. It is now
+  an error.
+
+`fp-round`, `movep-forward` and `disp-range` are ordinary dump tests for
+these.
 
 With `--amiga-mot`:
 
@@ -1215,6 +1220,12 @@ With `--amiga-mot`:
   instructions that take them, and are otherwise usable as labels.
 - An undefined symbol named like its section stays external.
 - DC.P, DC.Q, DCB.P, DCB.Q and DS.Q are accepted.
+- `n(PC)` and `n(PC,Xn)` use a constant as the displacement itself, also
+  when it is defined after its use. With --amiga-org it is an address.
+- `>>` inside `<...>` is part of the macro argument, and an empty argument
+  counts in NARG. Devpac stores one `>` and drops text after the closing
+  bracket. PhxAss stores both and appends the text. Both were checked by
+  running the original assemblers.
 - Forward zero displacements and forward absolute-short addresses are
   selected for all instructions, unless optimization is off.
 

@@ -9,6 +9,19 @@ import subprocess
 import tempfile
 
 
+# Doubled and empty angle brackets in macro arguments.
+angle_macro = r"""m macro
+ dc.b NARG,"[\1][\2]",0
+ even
+ endm
+ m <>
+ m <a>>
+ m <a>>b>
+ m <a>b
+ m <>,<x>
+"""
+
+
 def run(*cmd, expected=0):
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
     if p.returncode != expected:
@@ -312,6 +325,18 @@ limit
          ["--amiga-opt-speed", "-m68882"],
          ["f23c4438 4f000000 f23c4423 3e800000", "f23c5180 0064f23c 44233fc0 0000f23c",
           "50200003 f23c4c00 00000005 00000000", "00000000 f23c5400 3fb99999 9999999a"]),
+        # A constant in n(PC) is the displacement, also when defined later.
+        (" lea z(pc),a0\n jmp z(pc,d0.w)\n move.w neg(pc),d0\n clr.w cop+c-l+2\n rts\n"
+         "l: dc.w 1,2\nc: dc.w 3\nz equ 8\nneg equ -4\ncop equ $700", ["-m68020"],
+         ["41fa0008 4efb0008 303afffc 42780706", "4e750001 00020003"]),
+        ("cop equ $700\n clr.w cop+c-l+2\n move.l z(a1,d1.w),z(a2,d2.w)\n rts\n"
+         "l: dc.w 1,2\nc: dc.w 3\nz equ 8", ["-m68020"],
+         ["42780706 25b11008 20084e75 00010002"]),
+        (angle_macro, [], ["015b5d5b 5d00015b 613e5d5b 5d00015b",
+                           "613e625d 5b5d0000 015b615d 5b5d0000", "025b5d5b 785d0000"]),
+        (angle_macro, ["--amiga-phxass"],
+         ["015b5d5b 5d00015b 613e3e5d 5b5d0000", "015b613e 3e625d5b 5d00015b 61625d5b",
+          "5d00025b 5d5b785d 0000"]),
         # Narrowing 0.1 from extended precision would change its value.
         (" fmove.x #0.1,fp0\n dc.p 1.5\n dc.q $123456789abcdef0\n rts",
          ["--amiga-opt-speed", "-m68882"],
@@ -2100,7 +2125,9 @@ other:
                 " machine 68080\n movs.l (a1),d1",
                 "base: dw target-base\n ds.b 65534\ntarget: rts",
                 " opt o-\n dbra d0,$10002", " bne $10000", " bra.s $2",
-                " move.b 7(a1),", " add.w ,d2", " move.l d0,d1,,",
+                " move.b 7(a1),", " add.w ,d2",
+                " machine 68000\n clr.b z(a5)\nz equ $12345",
+                " machine 68000\n jmp z(pc,d0.w)\nz equ 200", " move.l d0,d1,,",
                 " MACRO<test\n ENDM", " section sprites,bss,unknown"):
         invalid = d / "invalid.s"
         invalid.write_text(bad + "\n")
