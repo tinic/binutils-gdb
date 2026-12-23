@@ -262,15 +262,21 @@ input_file_get (char *buf, size_t buflen)
 
   size = fread (buf, sizeof (char), buflen, f_in);
 #ifdef TE_AMIGA
-  /* Some legacy text files end with SUB.  If it falls exactly on a
-     buffer boundary, look ahead so an embedded byte is never lost.  */
-  if (amiga_mot && size && buf[size - 1] == '\032')
+  /* Some legacy text files end with SUB, perhaps with white space after
+     it.  If it falls exactly on a buffer boundary, look ahead so an
+     embedded byte is never lost.  */
+  size_t text = size;
+  while (amiga_mot && text
+	 && (buf[text - 1] == '\032' || is_whitespace (buf[text - 1])
+	     || buf[text - 1] == '\n' || buf[text - 1] == '\r'))
+    --text;
+  if (text < size && memchr (buf + text, '\032', size - text))
     {
       int next = getc (f_in);
       if (next != EOF)
 	ungetc (next, f_in);
       else if (feof (f_in))
-	--size;
+	size = (char *) memchr (buf + text, '\032', size - text) - buf;
     }
 #endif
   if (ferror (f_in))

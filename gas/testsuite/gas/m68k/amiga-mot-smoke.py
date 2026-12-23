@@ -353,6 +353,14 @@ limit
          "vars:\ntext: dc.b 1\n even\nlast: ds.b 4\nfirst equ text+ZERO\nnext equ ONE+first\n"
          "ZERO equ 0\nONE equ 1", [],
          ["4215422d 00011381 00024e75 01000000"]),
+        # SET from its own value and a constant that is defined later.
+        ("pos set 0\n rept 3\npos set pos+STEP\n move.w pos(a5),d1\n endr\n rts\nSTEP equ 3", [],
+         ["322d0003 322d0006 322d0009 4e75"]),
+        # Register lists defined after their use, as vbcc writes them.
+        (" movem.l l1,-(sp)\n beq x\n movem.w l2,8(a0)\nx: movem.l (sp)+,l1\n"
+         " movem.l l0,-(sp)\n movem.l (sp)+,l0\n fmovem.x l3,-(sp)\n fmovem.x (sp)+,l3\n rts\n"
+         "l1 reg d2-d3/a2\nl2 reg d0/a6\nl0 reg\nl3 freg fp2/fp3\n movem.l l0,-(sp)",
+         ["-m68881"], ["48e73020 670648a8 40010008 4cdf040c", "f227e00c f21fd030 4e75"]),
         # Macros whose names differ only in case are separate.  Another
         # spelling still finds a macro unless it is an instruction.
         ("Wait: macro\n dc.b 1\n endm\nWAIT: macro\n dc.b 2\n endm\n Wait\n WAIT\n wait\n"

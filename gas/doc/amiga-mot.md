@@ -927,7 +927,10 @@ comparisons, six links and VolamOS smoke tests still pass.
 ### Register aliases and recipe-specific font objects
 
 EQUR now aliases a single register for instruction and address operands.
-REG remains a register mask. XREF symbols defined in the same source
+REG remains a register mask. The list can be empty and can follow the
+MOVEM or FMOVEM.X that uses it, as in vbcc's output, if the other operand
+is `(An)`, `(An)+`, `-(An)` or a constant `d16(An)`. An empty list removes
+the instruction unless optimizations are off. XREF symbols defined in the same source
 are exported. A final SUB byte is ignored in Amiga source files, with
 an embedded SUB preserved. All six cnvogelg/romdisk standalone probes
 now match every object comparison, including the included rnc_1.s

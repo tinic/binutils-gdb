@@ -1554,7 +1554,13 @@ resolve_symbol_value (symbolS *symp)
 		  && ((final_seg == expr_section
 		       && seg_left != expr_section
 		       && seg_left != absolute_section)
-		      || symbol_shadow_p (symp))))
+		      || (symbol_shadow_p (symp)
+#ifdef TE_AMIGA
+			  /* An earlier value of a SET symbol that is a
+			     constant needs no relocation.  */
+			  && seg_left != absolute_section
+#endif
+			  ))))
 	    {
 	      if (finalize_syms)
 		{

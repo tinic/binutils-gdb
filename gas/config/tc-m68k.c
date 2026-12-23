@@ -45,6 +45,7 @@ static expressionS amiga_bases[8];
 static bool amiga_relax_branches;
 static bool amiga_optimize = true;
 static bool amiga_fixed_arithmetic (symbolS *, int *);
+static void amiga_later_list (bool);
 static bool amiga_opt_o, amiga_all_branches;
 static bool amiga_opt_zero;
 static bool amiga_no_opt;
@@ -791,6 +792,8 @@ struct m68k_it
   bool fp_control_operand;
   bool fp_operand;
   bool movem_operand;
+  /* The REG symbol of a MOVEM list that is defined later.  */
+  symbolS *later_list;
   bool numeric_branch;
   bool explicit_byte_branch;
   bool from_movea;
@@ -1296,6 +1299,7 @@ static void m68k_init_arch (void);
 #define AMIGA_ABS	15	/* Fixed-origin absolute destination.  */
 #define AMIGA_IMM	13	/* MOVE or MOVEA label difference.  */
 #define AMIGA_OUTER	17	/* Outer displacement, memory indirect.  */
+#define AMIGA_REGS	18	/* MOVEM register list defined later.  */
 #endif
 
 /* This relaxation is required for branches where there is no long
@@ -2395,9 +2399,19 @@ amiga_select_encoding (const char *mnemonic)
       return;
     }
 
-  if (the_ins.bank || the_ins.error
+  if (the_ins.bank || the_ins.error || the_ins.later_list
       || arch_coldfire_p (current_architecture))
     return;
+
+  /* An empty register list moves nothing.  */
+  if (amiga_optimize && the_ins.movem_operand && the_ins.numo >= 2
+      && (op & 0xfb80) == 0x4880 && (op & 0x38) && !the_ins.opcode[1]
+      && (the_ins.operands[0].mode == REGLST
+	  || the_ins.operands[1].mode == REGLST))
+    {
+      the_ins.numo = the_ins.nrel = the_ins.nfrag = 0;
+      return;
+    }
 
   /* GenAm 2.14 puts the second address register in the high field.
      EXG of two data registers uses the usual order.  */
@@ -3127,6 +3141,12 @@ m68k_ip (char *instring)
   opsfound = opP - &the_ins.operands[0];
 
 #ifdef TE_AMIGA
+  if (amiga_mot && opsfound == 2
+      && (the_ins.movem_operand
+	  || (!strncasecmp (instring, "fmovem", 6)
+	      && (is_whitespace (instring[6])
+		  || !strncasecmp (instring + 6, ".x", 2)))))
+    amiga_later_list (!the_ins.movem_operand);
   /* A missing packed-decimal k-factor is zero.  Motorola syntax also
      permits a literal in braces without an immediate prefix.  */
   if (amiga_mot && pdot && !strncasecmp (instring, "fmove.p", 7)
@@ -6542,6 +6562,32 @@ crack_operand (char *str, struct m68k_op *opP)
   return str;
 }
 
+#ifdef TE_AMIGA
+/* In a MOVEM with one memory operand an undefined symbol must be a
+   register list.  vbcc defines its lists at the end of each function.
+   Match with any register and fill in the mask when all is known.  */
+static void
+amiga_later_list (bool fp)
+{
+  for (int i = 0; i < 2; ++i)
+    {
+      struct m68k_op *list = &the_ins.operands[i];
+      struct m68k_op *memory = &the_ins.operands[1 - i];
+      if (list->mode != ABSL || op (&list->disp) != O_symbol
+	  || offs (&list->disp) || list->disp.size != SIZE_UNSPEC
+	  || S_IS_DEFINED (adds (&list->disp))
+	  || (memory->mode != AINDR && memory->mode != AINC
+	      && memory->mode != ADEC && memory->mode != DISP))
+	continue;
+      the_ins.later_list = adds (&list->disp);
+      memset (list, 0, sizeof (*list));
+      list->mode = REGLST;
+      list->mask = fp ? 1 << 16 : 1;
+      return;
+    }
+}
+#endif
+
 /* This is the guts of the machine-dependent assembler.  STR points to a
    machine dependent instruction.  This function is supposed to emit
    the frags/bytes it assembles to.
@@ -7243,6 +7289,25 @@ md_assemble (char *str)
       fixS *count = fix_new_exp (frag_now, frag_now_fix () + (the_ins.bank ? 2 : 0),
 				 1, the_ins.quick_count, 0, BFD_RELOC_8, 0);
       count->fx_tcbit3 = 1;
+    }
+#endif
+#ifdef TE_AMIGA
+  if (the_ins.later_list)
+    {
+      if (the_ins.nfrag || the_ins.nrel || the_ins.bank)
+	{
+	  as_bad (_("register list `%s' must be defined before its use here"),
+		  S_GET_NAME (the_ins.later_list));
+	  return;
+	}
+      frag_grow (2 * the_ins.numo + FRAG_VAR_SIZE);
+      toP = frag_more (2 * the_ins.numo);
+      for (m = 0; m < the_ins.numo; ++m)
+	md_number_to_chars (toP + 2 * m, (long) the_ins.opcode[m], 2);
+      frag_now->tc_frag_data.displacement.keep_zero = !amiga_optimize;
+      frag_var (rs_machine_dependent, FRAG_VAR_SIZE, 0,
+		TAB (AMIGA_REGS, SZ_UNDEF), the_ins.later_list, 0, toP);
+      return;
     }
 #endif
   if (the_ins.nfrag == 0)
@@ -9464,6 +9529,42 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	  }
       }
       break;
+    case TAB (AMIGA_REGS, SZ_UNDEF):
+      {
+	symbolS *list = fragP->fr_symbol;
+	unsigned char *code = (unsigned char *) fragP->fr_opcode;
+	bool fp = code[0] == 0xf2;
+	int value = S_GET_VALUE (list);
+	/* REG stores the complement of a mask, EQUR a register.  */
+	int mask = (value < 0 ? ~value
+		    : value >= DATA0 && value <= DATA7 ? 1 << (value - DATA0)
+		    : value >= ADDR0 && value <= ADDR7 ? 1 << (value - ADDR0 + 8)
+		    : value >= FP0 && value <= FP7 ? 1 << (value - FP0 + 16) : 0);
+	if (S_GET_SEGMENT (list) != reg_section)
+	  as_bad_where (fragP->fr_file, fragP->fr_line,
+			_("register list `%s' is not defined"),
+			S_GET_NAME (list));
+	else if (mask & (fp ? 0x700ffff : 0x7ff0000))
+	  as_bad_where (fragP->fr_file, fragP->fr_line,
+			_("wrong register in register list `%s'"),
+			S_GET_NAME (list));
+	else if (!mask && !fragP->tc_frag_data.displacement.keep_zero)
+	  {
+	    int size = (fragP->fr_literal + fragP->fr_fix
+			- (char *) fragP->fr_opcode);
+	    fragP->fr_fix -= size;
+	    frag_wane (fragP);
+	    return -size;
+	  }
+	bool push = (code[1] & 0x38) == 0x20;
+	if (fp)
+	  code[3] = push ? mask >> 16 : reverse_8_bits (mask >> 16);
+	else
+	  md_number_to_chars (fragP->fr_opcode + 2,
+			      push ? reverse_16_bits (mask) : mask, 2);
+	frag_wane (fragP);
+      }
+      return 0;
     case TAB (AMIGA_IMM, SZ_UNDEF):
       {
 	bool suba = (fragP->fr_opcode[0] & 0xf0) == 0x90;
@@ -11852,6 +11953,20 @@ s_reg (int single)
     stop = mri_comment_field (&stopc);
 
   SKIP_WHITESPACE ();
+
+#ifdef TE_AMIGA
+  /* vbcc writes an empty list for a function that saves nothing.  */
+  if (amiga_mot && !single && is_end_of_stmt (*input_line_pointer))
+    {
+      S_SET_SEGMENT (line_label, reg_section);
+      S_SET_VALUE (line_label, ~0);
+      symbol_set_frag (line_label, &zero_address_frag);
+      if (flag_mri)
+	mri_comment_end (stop, stopc);
+      demand_empty_rest_of_line ();
+      return;
+    }
+#endif
 
   s = input_line_pointer;
   while (ISALNUM (*input_line_pointer)
