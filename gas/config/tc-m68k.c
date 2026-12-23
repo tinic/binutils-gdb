@@ -1763,7 +1763,9 @@ tc_gen_reloc (asection *section ATTRIBUTE_UNUSED, fixS *fixp)
   bfd_reloc_code_real_type code;
 
 #ifdef TE_AMIGA
-  if ((fixp->tc_fix_data & AMIGA_FIX_NO_RELOC) && !fixp->fx_pcrel)
+  if ((fixp->tc_fix_data & AMIGA_FIX_NO_RELOC) && !fixp->fx_pcrel
+      && !(fixp->fx_addsy && !fixp->fx_subsy
+	   && amiga_origin_section (S_GET_SEGMENT (fixp->fx_addsy))))
     {
       as_bad_where (fixp->fx_file, fixp->fx_line,
 		    _("relocation not allowed under OPT P+"));
@@ -2036,9 +2038,12 @@ amiga_phx_encoding (unsigned op)
 {
   unsigned reg = (op >> 9) & 7;
   bool push = (op & ~0x40) == 0x48a7;
-  bool address_pop = !amiga_native_phx && (op & 0xfff8) == 0x4cd8
-    && the_ins.numo == 2 && !(the_ins.opcode[1] & 0xff)
-    && !(the_ins.opcode[1] & (the_ins.opcode[1] - 1));
+  /* One or two address registers can be loaded with MOVEA, which does
+     not change the flags either.  */
+  unsigned regs = (unsigned short) the_ins.opcode[1];
+  bool address_pop = !amiga_native_phx && (op & 0xffb8) == 0x4c98
+    && the_ins.numo == 2 && !(regs & 0xff)
+    && !(regs & (regs - 1) & ((regs & (regs - 1)) - 1));
   bool pop = address_pop || (op & ~0x40) == 0x4c9f
     || (amiga_opt_movem && (op & ~0x47) == 0x4c98);
 
@@ -2083,7 +2088,7 @@ amiga_phx_encoding (unsigned op)
       /* ASL or LSL by one becomes ADD Dn,Dn.  */
       the_ins.opcode[0] = 0xd000 | ((op & 7) << 9) | (op & 0xc7);
     }
-  else if ((push || pop) && (amiga_opt_movem || (op & 0x40))
+  else if ((push || pop) && (amiga_opt_movem || address_pop || (op & 0x40))
 	   && the_ins.numo == 2)
     {
       /* Single and paired MOVEM stack transfers.  The predecrement
@@ -4603,6 +4608,7 @@ m68k_ip (char *instring)
 		  && opP->disp.size == SIZE_UNSPEC
 		  && (op (&opP->disp) == O_subtract
 		      || (flag_short_refs && (op (&opP->disp) == O_symbol
+				      || op (&opP->disp) == O_add
 				      || op (&opP->disp) == O_multiply)))
 		  && (offs (&opP->disp) == 0
 		      || (op (&opP->disp) == O_subtract && !amiga_devpac
@@ -4634,6 +4640,7 @@ m68k_ip (char *instring)
 		  the_ins.disp_operand[the_ins.nfrag] = &opP->disp;
 		  tmpreg = 0x28 + opP->reg - ADDR;
 		  add_frag (op (&opP->disp) == O_multiply
+			    || op (&opP->disp) == O_add
 			    ? make_expr_symbol (&opP->disp.exp) : adds (&opP->disp),
 			    offs (&opP->disp), TAB (AMIGA_DISP, SHORT));
 		  break;
@@ -9110,7 +9117,8 @@ amiga_value_fits (symbolS *sym, offsetT offset, valueT limit)
       limit *= v;
     }
   return (e->X_op == O_subtract && !e->X_add_number
-	  && amiga_distance_fits (e->X_add_symbol, e->X_op_symbol, limit));
+	  && (amiga_distance_fits (e->X_add_symbol, e->X_op_symbol, limit)
+	      || amiga_distance_fits (e->X_op_symbol, e->X_add_symbol, limit)));
 }
 #endif
 
@@ -9587,15 +9595,19 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	bool fits = base
 	  ? (fragP->fr_offset >= -(movea || adda ? 32768 : 128)
 	     && fragP->fr_offset <= (movea || adda ? 32767 : 127)
-	     && amiga_distance_fits (target, base,
-				     (movea || adda ? 32767 : 127) - fragP->fr_offset))
+	     && (amiga_distance_fits (target, base,
+				      (movea || adda ? 32767 : 127) - fragP->fr_offset)
+		 || amiga_distance_fits (base, target,
+					 (movea || adda ? 32767 : 127) + fragP->fr_offset)))
 	  : amiga_value_fits (target, fragP->fr_offset, adda ? 32767 : 127);
 	if (adda && !base && !fits && S_GET_SEGMENT (target) == expr_section)
 	  {
 	    expressionS *value = symbol_get_value_expression (target);
 	    if (value->X_op == O_subtract && !value->X_add_number)
-	      fits = amiga_distance_fits (value->X_add_symbol,
-					  value->X_op_symbol, 32767);
+	      fits = (amiga_distance_fits (value->X_add_symbol,
+					   value->X_op_symbol, 32767)
+		      || amiga_distance_fits (value->X_op_symbol,
+					      value->X_add_symbol, 32767));
 	  }
 	if (!fits)
 	  fragP->fr_subtype = TAB (AMIGA_IMM, LONG);
@@ -10399,16 +10411,29 @@ amiga_set_offset (symbolS *sym, symbolS *pending, valueT offset)
     }
 }
 
+static valueT amiga_counters[2];
+static symbolS *amiga_rs_pending;
+
+/* PENDING plus OFFSET, rounded up to an even value.  */
+static symbolS *
+amiga_even_offset (symbolS *pending, valueT offset)
+{
+  expressionS sum = { .X_op = O_symbol, .X_add_symbol = pending,
+		      .X_add_number = offset + 1 };
+  expressionS align = { .X_op = O_bit_and,
+			.X_add_symbol = make_expr_symbol (&sum),
+			.X_op_symbol = expr_build_uconstant (-2) };
+  return make_expr_symbol (&align);
+}
+
 /* RS and FO move a structure counter without emitting any bytes.  */
 static void
 amiga_offset (int width, bool frame)
 {
-  static valueT counters[2];
-  static symbolS *rs_pending;
   if (!frame && width <= 0)
-    rs_pending = NULL;
-  symbolS *pending = frame ? NULL : rs_pending;
-  valueT offset = counters[frame];
+    amiga_rs_pending = NULL;
+  symbolS *pending = frame ? NULL : amiga_rs_pending;
+  valueT offset = amiga_counters[frame];
   symbolS *counter = frame ? amiga_fo_symbol : amiga_rs_symbol;
   char stopc, *stop = NULL;
   if (width)
@@ -10417,7 +10442,25 @@ amiga_offset (int width, bool frame)
   if (width == 0)
     offset = 0;
   else if (width < 0)
-    offset = get_absolute_expression ();
+    {
+      /* In a fixed image a structure can overlay a label.  */
+      expressionS start;
+      expression_and_evaluate (&start);
+      offset = start.X_add_number;
+      if (!frame && amiga_org && start.X_op != O_constant
+	  && start.X_op != O_absent && start.X_op != O_illegal
+	  && start.X_op != O_big)
+	{
+	  pending = make_expr_symbol (&start);
+	  offset = 0;
+	}
+      else if (start.X_op != O_constant)
+	{
+	  if (start.X_op != O_absent)
+	    as_bad (_("bad or irreducible absolute expression"));
+	  offset = 0;
+	}
+    }
   else
     {
       /* FO pre-decrements the frame offset, RS post-increments.  */
@@ -10452,12 +10495,7 @@ amiga_offset (int width, bool frame)
 	    offset -= 2 - (offset & 1);
 	  else if (pending)
 	    {
-	      expressionS sum = { .X_op = O_symbol, .X_add_symbol = pending,
-				  .X_add_number = offset + 1 };
-	      expressionS align = { .X_op = O_bit_and,
-				    .X_add_symbol = make_expr_symbol (&sum),
-				    .X_op_symbol = expr_build_uconstant (-2) };
-	      pending = make_expr_symbol (&align);
+	      pending = amiga_even_offset (pending, offset);
 	      offset = 0;
 	    }
 	  else
@@ -10477,11 +10515,11 @@ amiga_offset (int width, bool frame)
       if (!frame)
 	offset += size;
     }
-  counters[frame] = offset;
+  amiga_counters[frame] = offset;
   amiga_set_offset (counter, pending, offset);
   if (!frame)
     {
-      rs_pending = pending;
+      amiga_rs_pending = pending;
       amiga_set_offset (amiga_so_symbol, pending, offset);
     }
   if (width)
@@ -10491,6 +10529,21 @@ amiga_offset (int width, bool frame)
     }
   else
     ignore_rest_of_line ();
+}
+
+static void
+amiga_rseven (int unused ATTRIBUTE_UNUSED)
+{
+  demand_empty_rest_of_line ();
+  if (amiga_rs_pending)
+    {
+      amiga_rs_pending = amiga_even_offset (amiga_rs_pending, amiga_counters[0]);
+      amiga_counters[0] = 0;
+    }
+  else
+    amiga_counters[0] += amiga_counters[0] & 1;
+  amiga_set_offset (amiga_rs_symbol, amiga_rs_pending, amiga_counters[0]);
+  amiga_set_offset (amiga_so_symbol, amiga_rs_pending, amiga_counters[0]);
 }
 
 /* DR references are relative to the start of each field in the list.  */
@@ -10909,9 +10962,13 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
   boundary = get_absolute_expression ();
   demand_empty_rest_of_line ();
   mri_comment_end (stop, stopc);
-  /* CNOP n,0 only adds the padding.  */
-  if (boundary == 0)
-    boundary = 1;
+  /* CNOP n,0 only adds zeros.  */
+  if (boundary == 0 && offset >= 0 && offset <= INT_MAX)
+    {
+      if (offset)
+	*frag_var (rs_fill, 1, 1, 0, NULL, offset, NULL) = 0;
+      return;
+    }
   /* The offset is additional padding, not a residue modulo boundary.
      Keep the fill count representable in a 32-bit Hunk.  */
   if (boundary < 1 || boundary > 65536 || offset < 0
@@ -11259,6 +11316,7 @@ amiga_m68k_pop_insert (void)
       {"so.l", amiga_rs, 4},
       {"rsreset", amiga_rs, 0},
       {"rsset", amiga_rs, -1},
+      {"rseven", amiga_rseven, 0},
       {"rs", amiga_rs, 2},
       {"rs.b", amiga_rs, 1},
       {"rs.w", amiga_rs, 2},

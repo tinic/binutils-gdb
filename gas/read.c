@@ -1229,6 +1229,19 @@ read_a_source_file (const char *name)
 		      HANDLE_CONDITIONAL_ASSEMBLY (0);
 
 		      nul_char = get_symbol_name (& line_start);
+#ifdef TE_AMIGA
+		      /* Global\.local defines a label of another scope.  */
+		      bool scoped = (amiga_mot && nul_char == '\\'
+				     && input_line_pointer[1] == '.');
+		      if (scoped)
+			{
+			  char *prefix = amiga_label_prefix (line_start);
+			  restore_line_pointer (nul_char);
+			  ++input_line_pointer;
+			  nul_char = get_symbol_name (& line_start);
+			  line_start = notes_concat (prefix, line_start, NULL);
+			}
+#endif
 		      next_char = (nul_char == '"' ? input_line_pointer[1] : nul_char);
 
 		      /* In MRI mode, the EQU and MACRO pseudoops must
@@ -1297,7 +1310,7 @@ read_a_source_file (const char *name)
 			  )
 			{
 #ifdef TE_AMIGA
-			  if (amiga_mot)
+			  if (amiga_mot && !scoped)
 			    line_start = amiga_scope_label (line_start, !equr && !offset_field);
 			  symbolS *label = (equr || offset_field)
 			    ? symbol_find (line_start) : NULL;
@@ -2668,6 +2681,16 @@ s_errwarn (int err)
 
 /* Handle the .errif and .warnif pseudo-ops.  */
 
+#ifdef TE_AMIGA
+/* DCB patterns holding an address of a fixed image, known after layout.  */
+static struct amiga_fill {
+  struct amiga_fill *next;
+  symbolS *value;
+  char *where;
+  int size;
+} *amiga_fills;
+#endif
+
 static struct deferred_diag {
   struct deferred_diag *next;
   const char *file;
@@ -2709,10 +2732,26 @@ evaluate_deferred_diags (void)
   struct deferred_diag *diag;
 #ifdef TE_AMIGA
   amiga_resolve_data ();
+  for (struct amiga_fill *f = amiga_fills; f; f = f->next)
+    md_number_to_chars (f->where, resolve_symbol_value (f->value), f->size);
 #endif
 
   while ((diag = deferred_diag_head) != NULL)
     {
+#ifdef TE_AMIGA
+      /* Layout is done, so a label in a fixed image is a number.  */
+      if (amiga_org && diag->message && diag->exp.X_op != O_constant)
+	{
+	  symbolS *sym = make_expr_symbol (&diag->exp);
+	  valueT value = resolve_symbol_value (sym);
+	  if (S_GET_SEGMENT (sym) == absolute_section
+	      || amiga_origin_section (S_GET_SEGMENT (sym)))
+	    {
+	      diag->exp.X_op = O_constant;
+	      diag->exp.X_add_number = (int32_t) value;
+	    }
+	}
+#endif
       if (!resolve_expression (&diag->exp) || diag->exp.X_op != O_constant)
 	{
 	  if (diag->message)
@@ -3510,6 +3549,14 @@ amiga_org_entry (offsetT addr)
 	  && bfd_getb32 (frag_now->fr_literal + 2) == (valueT) addr);
 }
 
+/* Code before the first ORG, without a SECTION, starts at zero.  */
+static bool
+amiga_org_prefix (offsetT addr)
+{
+  return (amiga_org && addr > 0 && now_seg == text_section && now_subseg == 0
+	  && seg_not_empty_p (now_seg) && !amiga_org_entry (addr));
+}
+
 bool
 amiga_origin_section (segT section)
 {
@@ -3707,7 +3754,8 @@ s_org (int ignore ATTRIBUTE_UNUSED)
 	as_bad (_("expected a 24-bit origin"));
       else if ((amiga_org_code && amiga_org_code != now_seg)
 	       || (!amiga_org_code && !(amiga_org_stream && (amiga_devpac || amiga_opt_speed))
-		   && seg_not_empty_p (now_seg) && !amiga_org_entry (addr)))
+		   && seg_not_empty_p (now_seg) && !amiga_org_entry (addr)
+		   && !amiga_org_prefix (addr)))
 	as_bad (_("fixed origins require one code section starting with ORG"));
       else
 	{
@@ -3734,7 +3782,19 @@ s_org (int ignore ATTRIBUTE_UNUSED)
 		amiga_stream_first = frag_now;
 	      return;
 	    }
-	  if (!amiga_org_code && seg_not_empty_p (now_seg))
+	  if (!amiga_org_code && amiga_org_prefix (addr))
+	    {
+	      /* The image starts at zero with what came before ORG.  */
+	      struct amiga_origin *start = notes_alloc (sizeof (*start));
+	      start->base = symbol_temp_new (now_seg, frchain_now->frch_root, 0);
+	      start->address = 0;
+	      start->next = amiga_low_origins;
+	      amiga_low_origins = start;
+	      amiga_zero_origin = start->base;
+	      amiga_org_code = now_seg;
+	      amiga_org_min = 0;
+	    }
+	  else if (!amiga_org_code && seg_not_empty_p (now_seg))
 	    {
 	      symbolS *entry = colon ("__amiga_org_prefix_end");
 	      S_SET_EXTERNAL (entry);
@@ -4386,6 +4446,36 @@ space_worker (int mult, bool reserve ATTRIBUTE_UNUSED)
     }
 #endif
 
+#ifdef TE_AMIGA
+  /* A word or long pattern repeated up to an address that depends on
+     the instruction sizes before it.  */
+  if (amiga_mot && (mult == 2 || mult == 4) && !need_pass_2
+      && exp.X_op != O_constant && exp.X_op != O_absent
+      && exp.X_op != O_illegal && exp.X_op != O_big
+      && now_seg != absolute_section && !mri_common_symbol && !in_bss ()
+      && (val.X_op == O_constant ? val.X_add_number != 0
+	  : amiga_fixed_origin () && val.X_op != O_absent
+	    && val.X_op != O_illegal && val.X_op != O_big))
+    {
+      expressionS scale = { .X_op = O_multiply,
+			    .X_add_symbol = make_expr_symbol (&exp),
+			    .X_op_symbol = expr_build_uconstant (mult) };
+      p = frag_var (rs_space, mult, mult, 0, make_expr_symbol (&scale), 0,
+		    NULL);
+      if (val.X_op == O_constant)
+	md_number_to_chars (p, val.X_add_number, mult);
+      else
+	{
+	  struct amiga_fill *fill = notes_alloc (sizeof *fill);
+	  fill->value = make_expr_symbol (&val);
+	  fill->where = p;
+	  fill->size = mult;
+	  fill->next = amiga_fills;
+	  amiga_fills = fill;
+	}
+      goto getout;
+    }
+#endif
   if ((val.X_op != O_constant
        || val.X_add_number < - 0x80
        || val.X_add_number > 0xff

@@ -1246,6 +1246,23 @@ With `--amiga-mot`:
 - A constant branch destination is an address in a fixed image and
   otherwise an offset from the start of the section, for every width,
   for DBcc, and also when the constant is defined after its use.
+- Operators rank as in vasm 2.0f: shifts, `&`, `^`, `|` and `!`,
+  `*` and `/`, `+` and `-`, `<` and `>`, `=`, `&&`, `||`. GenAm 3.04 and
+  3.16 give `& ^ | !` one rank and the comparisons another; PhxAss 4.40
+  also puts `*` and `/` above the bitwise operators. The --amiga-devpac,
+  --amiga-genam and --amiga-phxass options follow those. All were
+  measured by running the assemblers.
+- With --amiga-org a label is a number in every expression. Code before
+  the first ORG without a SECTION starts at address zero. RSSET can name
+  a label, DCB can repeat an address up to a later one, and OPT P+
+  accepts addresses.
+- IF on a label or a distance is decided while reading when every
+  possible layout gives the same answer. Otherwise only FAIL and data of
+  equal width can depend on it, and are decided after layout. vasm
+  decides FAIL on early sizes and can report a failure that the final
+  layout does not have.
+- `global\.local:` defines a local label of another scope, and RSEVEN
+  rounds the RS counter up.
 - FP is A6. The Amiga GCC syntax of this port uses the name for A5.
 - A label can have a register's name. Operands still mean the register.
   Data expressions, and `#name` after the label, mean the label.

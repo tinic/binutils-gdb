@@ -1162,6 +1162,14 @@ yylex (void)
       if (amiga_mot && s[-2] == '.')
 	yylval.exp.baserel = 0;
 #endif
+#ifdef TE_AMIGA
+      /* In global\.w the end is a local label, not a size.  */
+      if (amiga_mot && s > str + 3 && s[-2] == '.' && s[-3] == '\\')
+	{
+	  yylval.exp.size = SIZE_UNSPEC;
+	  yylval.exp.baserel = 0;
+	}
+#endif
       if (yylval.exp.size != SIZE_UNSPEC)
 	tail = 2;
     }

@@ -347,7 +347,12 @@ limit
         (" dc.b \"\"\"%')*\"\n even\n addq.w #1,a0 ` ; x\n rts", [], ["22252729 2a005248 4e75"]),
         (" lea PC,a0\n move.w PC(pc),d0\n jmp PC(pc,d0.w)\n rts\nPC: dc.w 1", ["-m68000"],
          ["41fa000c 303a0008 4efb0004 4e750001"]),
-        (" movem.l d0-a0-a1,-(sp)\n dc.w 1\n cnop 4,0\n rts", [], ["48e7ffc0 00014e71 4e714e75"]),
+        (" movem.l d0-a0-a1,-(sp)\n dc.w 1\n cnop 4,0\n rts", [], ["48e7ffc0 00010000 00004e75"]),
+        # The end of global\.w names a local label, not a size.
+        (" bsr error\\.w\n rts\nerror: nop\n nop\n.w: rts\n movem.l (a0)+,a1/a2\n"
+         " movem.w (a0)+,a1/a2\n movem.l (a1)+,a1/a2\n move.l d0,0*size+first(a5)\n"
+         "size equ 8\nfirst equ 0", [],
+         ["61064e75 4e714e71 4e752258 24583258", "34584cd9 06002a80"]),
         (" opt i+,w+\n text,text\n move.l a0,v\\w\n rts\nv equ 8", [], ["21c80008 4e75"]),
         ("open macro\n if 1\n endm\n open\n dc.w 7\n endc\n assert 1==1,\"x\"\n rts",
          [], ["00074e75"]),
@@ -988,6 +993,12 @@ field equ 16
         forward.write_text(" opt p+\n" + bad + "\n opt p-\ndest: rts\n")
         run(args.assembler, "--amiga-mot", "--amiga-genam", "-m68000", "-o", obj,
             forward, expected=1)
+    forward.write_text(" section a,data\n dc.b 2*3&1,13|6&3,13|6^3,13=6<3,13~6\n")
+    for flag, ranks in (("-l", "020f0d00 0b"), ("--amiga-devpac", "02030cff 0b"),
+                        ("--amiga-genam", "02030cff 0b"), ("--amiga-phxass", "00030cff 0b")):
+        run(args.assembler, "--amiga-mot", flag, "-o", obj, forward)
+        dump = run(args.objdump, "-s", obj)
+        assert ranks in dump, (flag, dump)
     for bad in (" cnop -1,4", " iif missing nop", " iif 1,dc.w 42", " endqr", " qrept 2\n nop", " qrept 2\n dc.l ext\n endqr",
                 " qrept -2\n nop\n endqr", " qrept 3\n cnop 0,8\n endqr"):
         forward.write_text(bad + "\n")
@@ -1886,6 +1897,43 @@ second ds.w 2
     fixed = d / "fixed.s"
     org_args = [args.assembler, "--amiga-mot", "--amiga-org", "-l", "-m68000",
                 "-o", obj, fixed]
+    # In a fixed image labels are numbers in any expression.
+    fixed.write_text(""" opt p+
+ dc.l top
+ org $10
+top: bra tail
+ nop
+ dcb.w 8-((*-top)/2),$1234
+tail: dcb.l 2+(*-tail)/4,top
+ ifeq top
+ fail a label above zero
+ endc
+ ifgt *-$38
+ fail too long
+ endc
+ dc.w top+tail,(top<<4)>>2
+ dc.l top
+ rsset top
+ rs.b 1
+ rseven
+two rs.w 1
+ dc.w two
+scope: rts
+.x: nop
+other: rts
+scope\\.y: nop
+ dc.w scope\\.y-scope\\.x
+""")
+    run(*org_args, "--amiga-opt-speed")
+    dump = run(args.objdump, "-s", obj)
+    fixed.write_text(" org $10\nl: bra m\n nop\nm: rts\n ifgt *-$16\n fail too long\n endc\n")
+    run(*org_args)
+    fixed.write_text(" org $10\nl: bra m\n nop\nm: rts\n ifgt *-$15\n fail too long\n endc\n")
+    run(*org_args, expected=1)
+    if any(row not in dump for row in (
+            "0000 00000010 00000000", "0010 600e4e71 12341234 12341234 12341234",
+            "0020 00000010 00000010 00300040 00000010", "0030 00124e75 4e714e75 4e710004")):
+        raise ValueError(dump)
     fixed.write_text(" org $20\n bra.s $38\n bra.w $38\n dbf d0,$38\n bne $38\n"
                      " beq.w target\n dbf d1,target\ntarget equ $38\n")
     run(*org_args)
@@ -1972,9 +2020,9 @@ finish:
     dump = run(args.objdump, "-s", "--start-address=0x10000", obj)
     if "41fa7ffe 43e88008 4e75" not in dump:
         raise ValueError(dump)
-    for bad in (" jmp $10000\n org $20000\n rts", " jsr $10000\n org $10000\n rts",
+    for bad in (" ds.b 8\n org 4\n rts", " section a,code\n nop\n org 4\n rts",
                 " org $20\n dc.l 1\n org $22\n dc.b 2", " org -1", " org $1000000",
-                " nop\n org 4", " org missing"):
+                " org missing"):
         fixed.write_text(bad + "\n")
         run(*org_args, expected=1)
     print("Fixed origins, ordering, PC displacements and overlap diagnostics passed")
