@@ -1218,6 +1218,7 @@ read_a_source_file (const char *name)
 			  if (!strncasecmp (rest, "if", 2)
 			      || !strncasecmp (rest, "endc", 4)
 			      || !strncasecmp (rest, "else", 4)
+			      || !strncasecmp (rest, "elif", 4)
 			      || !strncasecmp (rest, "endif", 5))
 			    {
 			      input_line_pointer = rest;
@@ -5436,6 +5437,7 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
 	  && (*input_line_pointer == '\'' || *input_line_pointer == '"')
 	  && (nbytes > 1
 	      || (input_line_pointer[1] && input_line_pointer[1] != '\n'
+		  && input_line_pointer[1] != *input_line_pointer
 		  && input_line_pointer[2] == *input_line_pointer
 		  && input_line_pointer[3]
 		  && strchr ("+-*/&|!^<>%", input_line_pointer[3]))))
@@ -7646,6 +7648,15 @@ search_and_open (const char *filename, char *path)
 /* .incbin -- include a file verbatim at the current location.  */
 
 #ifdef TE_AMIGA
+/* The longest path that amiga_open_file can build for a name of LEN
+   bytes.  Every byte may take two in UTF-8.  */
+static size_t
+amiga_path_size (size_t len)
+{
+  const char *from = as_where_physical (NULL);
+  return 2 * len + include_dir_maxlen + (from ? strlen (from) : 0) + 2;
+}
+
 /* Amiga sources often carry ISO-8859-1 file names.  Prefer the exact
    spelling and retry with UTF-8 only if the host could not find it.  */
 static FILE *
@@ -7654,6 +7665,23 @@ amiga_open_file (char *name, char *path)
   FILE *f = search_and_open (name, path);
   if (f || !amiga_mot)
     return f;
+  /* As a last resort look beside the file that asks for it.  */
+  const char *from = as_where_physical (NULL);
+  size_t dir = from ? lbasename (from) - from : 0;
+  if (dir && !IS_ABSOLUTE_PATH (name))
+    {
+      char *beside = xmalloc (dir + strlen (name) + 1);
+      memcpy (beside, from, dir);
+      strcpy (beside + dir, name);
+      f = fopen (beside, FOPEN_RB);
+      if (f)
+	{
+	  strcpy (path, beside);
+	  free (beside);
+	  return f;
+	}
+      free (beside);
+    }
   const unsigned char *s = (const unsigned char *) name;
   while (*s && *s < 128)
     ++s;
@@ -7813,6 +7841,12 @@ s_incbin (int x ATTRIBUTE_UNUSED)
     }
 
 #ifdef TE_AMIGA
+  if (amiga_mot && *input_line_pointer == '"'
+      && is_end_of_stmt (input_line_pointer[1]))
+    {
+      as_warn (_("ignoring a second closing quote"));
+      ++input_line_pointer;
+    }
   if (amiga_mot && !amiga_spaces && is_whitespace (*input_line_pointer)
       && input_line_pointer[1] != ',')
     while (!is_end_of_stmt (*input_line_pointer))
@@ -7851,7 +7885,7 @@ s_incbin (int x ATTRIBUTE_UNUSED)
   demand_empty_rest_of_line ();
 
 #ifdef TE_AMIGA
-  path = XNEWVEC (char, 2 * (size_t) len + include_dir_maxlen + 2);
+  path = XNEWVEC (char, amiga_path_size (len));
   binfile = amiga_open_file (filename, path);
 #else
   path = XNEWVEC (char, len + include_dir_maxlen + 2);
@@ -8006,7 +8040,7 @@ s_include (int arg ATTRIBUTE_UNUSED)
 #ifdef TE_AMIGA
   if (amiga_mot)
     filename = amiga_expand_volume (filename, &i);
-  path = notes_alloc (2 * (size_t) i + include_dir_maxlen + 2);
+  path = notes_alloc (amiga_path_size (i));
   try_file = amiga_open_file (filename, path);
 #else
   path = notes_alloc (i + include_dir_maxlen + 2);

@@ -32,9 +32,13 @@ struct amiga_frag_data
 	bool baserel;
 	bool source;
 	bool keep_zero;
+	bool can_grow;
 	bool lea_quick;
 	bool no_swap;
 	bool no_lea;
+	bool tst_an;
+	unsigned char fold_size;
+	unsigned short fold_zero, fold_ones, fold_quick;
       } displacement;
     };
 };
@@ -77,6 +81,7 @@ extern bool amiga_no_operand_opcode (const char *);
   (amiga_mot && is_whitespace (C) && amiga_no_operand_opcode (S))
 extern bool amiga_devpac_fp_operand (void);
 extern int amiga_context_register (const char *);
+extern int amiga_hidden_register (const char *);
 extern bool amiga_phx_opt, amiga_native_phx, amiga_genam;
 extern bool amiga_esc, amiga_auto_align, amiga_org;
 extern bool amiga_fixed_origin (void);
@@ -97,6 +102,7 @@ extern const char *amiga_current_argument (char);
 #define md_macro_end amiga_macro_end
 extern int amiga_escape_char (int);
 extern bool amiga_opt_speed, amiga_case_macros;
+extern void amiga_label_register (const char *);
 extern bool amiga_keep_word_branch (struct frag *, offsetT);
 /* An adjacent label permits removal. Across alignment the speed
    profile keeps a branch and widens a final zero displacement.  */

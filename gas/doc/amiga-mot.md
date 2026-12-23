@@ -1214,6 +1214,10 @@ Three faults were in GAS itself and are fixed for every m68k syntax:
 `fp-round`, `movep-forward` and `disp-range` are ordinary dump tests for
 these.
 
+An instruction split into several variable parts could not have words or
+relocations after the last part. The emitter now uses each part's own
+bounds. Only the Motorola dialect creates such instructions so far.
+
 With `--amiga-mot`:
 
 - Control register names such as VBR and FPS are registers only in
@@ -1228,6 +1232,28 @@ With `--amiga-mot`:
   running the original assemblers.
 - Forward zero displacements and forward absolute-short addresses are
   selected for all instructions, unless optimization is off.
+- An immediate defined later is shortened like a known one: to CLR, TST,
+  NOT, ADDQ, SUBQ, LEA or a word, or the instruction is removed. Its
+  value can be a constant, an expression or a distance between labels.
+  Distances are not trusted before their addresses are assigned.
+- The address of a program label always gets a long displacement in
+  `label(An)`, `label(An,Xn)` and `([label,An],label)` on 68020 and
+  later, also with -l and when it is defined later. LoadSeg could not
+  relocate a word. External symbols still follow -l.
+- `d16(An)` with a constant defined later grows to a long displacement
+  on 68020 and later when the constant needs it.
+- Several branches in a row to the label that follows are all removed.
+- FP is A6. The Amiga GCC syntax of this port uses the name for A5.
+- A label can have a register's name. Operands still mean the register,
+  data expressions the label.
+- ELIF, ASSERT, RS.S/D/X/P/Q, FPU with a coprocessor number, OPT oc, om
+  and ot, `data,data`, a macro that leaves IF open for its caller, and
+  INCLUDE beside the including file are accepted. Asm-One AUTO and OPT
+  letters without an effect give a warning.
+- `dc.b 'Couldn't stop',0` is an error. vasm 2.0f stops at the second
+  quote and silently loses the rest, including the final zero.
+- After `OPT C-`, labels defined earlier are found by their exact
+  spelling. vasm 2.0f does not find them.
 
 With `--amiga-opt-speed`, exact floating immediates use the smallest
 format, and division by a power of two becomes multiplication. Inexact extended constants keep their

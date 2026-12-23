@@ -228,6 +228,20 @@ obj_amiga_section_name ()
   char *name;
 
   SKIP_WHITESPACE ();
+#ifdef TE_AMIGA
+  if (amiga_mot && *input_line_pointer == '\'')
+    {
+      char *start = ++input_line_pointer;
+
+      while (*input_line_pointer != '\''
+	     && !is_end_of_stmt (*input_line_pointer))
+	++input_line_pointer;
+      name = xmemdup0 (start, input_line_pointer - start);
+      if (*input_line_pointer == '\'')
+	++input_line_pointer;
+    }
+  else
+#endif
   if (*input_line_pointer == '"')
     {
       int dummy;
@@ -349,6 +363,14 @@ obj_amiga_short_section (int index)
 	}
       restore_line_pointer (delim);
     }
+  /* TEXT,TEXT repeats the type that the name implies.  */
+  static const char *const types[] = { ",text", ",data", ",bss" };
+  if (amiga_mot && index < 3)
+    {
+      size_t len = strlen (types[index]);
+      if (!strncasecmp (input_line_pointer, types[index], len))
+	input_line_pointer += len;
+    }
   demand_empty_rest_of_line ();
   amiga_select_section (names[index], flags[index % 3], memory[index / 3]);
 }
@@ -439,7 +461,11 @@ static void obj_amiga_section(int push) {
 		  }
 		restore_line_pointer (delim);
 	      }
-	    demand_empty_rest_of_line ();
+	    /* Text after a blank is a comment.  */
+	    if (is_whitespace (input_line_pointer[-1]))
+	      ignore_rest_of_line ();
+	    else
+	      demand_empty_rest_of_line ();
 	    amiga_select_section (name, flags, memory);
 	    return;
 	  }

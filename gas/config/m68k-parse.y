@@ -658,6 +658,18 @@ reglistpair:
 		  else
 		    $$ = (1 << ($1 + 1)) - 1 - ((1 << $3) - 1);
 		}
+	| reglistpair '-' reglistreg
+		{
+		  /* Devpac syntax d0-a0-a1 extends the range.  */
+#ifdef TE_AMIGA
+		  if (!amiga_mot || (1UL << $3) < (unsigned long) $1)
+#endif
+		    {
+		      yyerror (_("syntax error"));
+		      YYERROR;
+		    }
+		  $$ = ((1 << ($3 + 1)) - 1) & ~(($1 & -$1) - 1);
+		}
 	;
 
 reglistreg:
@@ -748,6 +760,19 @@ m68k_reg_parse (char **ccp)
       if (alias)
 	symbolp = alias;
     }
+  /* PC is a register only as the base in parentheses.  Elsewhere it can
+     name a label.  */
+  if (amiga_mot && !strcasecmp (start, "pc"))
+    {
+      const char *before = start;
+      while (before > strorig && is_whitespace (before[-1]))
+	--before;
+      *p = c;
+      if (before == strorig || !strchr ("(,[", before[-1]))
+	return 0;
+      *ccp = p;
+      return PC;
+    }
   /* Devpac permits a data label named sp outside register operands.  */
   if (amiga_devpac && !strcasecmp (start, "sp"))
     {
@@ -783,6 +808,8 @@ m68k_reg_parse (char **ccp)
 	}
     }
   int context_reg = amiga_mot ? amiga_context_register (start) : 0;
+  if (amiga_mot && !context_reg)
+    context_reg = amiga_hidden_register (start);
   if (context_reg)
     {
       *p = c;

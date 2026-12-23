@@ -566,6 +566,10 @@ colon (/* Just seen "x:" - rattle symbols & frags.  */
   obj_frob_colon (sym_name);
 #endif
 
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    amiga_label_register (sym_name);
+#endif
   if ((symbolP = symbol_find (sym_name)) != 0)
     {
       S_CLEAR_WEAKREFR (symbolP);

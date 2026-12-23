@@ -1175,6 +1175,21 @@ do_scrub_chars (size_t (*get) (char *, size_t), char *tostart, size_t tolen,
 	  break;
 
 	case LEX_IS_STRINGQUOTE:
+#ifdef TE_AMIGA
+	  /* A lone quote after the operands is part of a comment.  Drop
+	     the rest of the line if a ; there would start a statement.  */
+	  if (amiga_mot && state >= 3
+	      && to > tostart && IS_WHITESPACE (to[-1]))
+	    {
+	      char *eol = memchr (from, '\n', fromend - from);
+	      if (eol && !memchr (from, ch, eol - from)
+		  && memchr (from, ';', eol - from))
+		{
+		  from = eol;
+		  continue;
+		}
+	    }
+#endif
 	  quotechar = ch;
 	  if (state == 10)
 	    {

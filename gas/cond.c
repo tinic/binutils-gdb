@@ -623,7 +623,8 @@ ignore_input (void)
 	allowed = ((!strncasecmp (s, "endif", 5) && !is_part_of_name (s[5]))
 		   || (!strncasecmp (s, "endc", 4) && !is_part_of_name (s[4])));
       else if (current_cframe->width && !current_cframe->else_seen)
-	allowed = !strncasecmp (s, "else", 4) && !is_part_of_name (s[4]);
+	allowed = ((!strncasecmp (s, "else", 4) || !strncasecmp (s, "elif", 4))
+		   && !is_part_of_name (s[4]));
       else
 	allowed = ((!current_cframe->width && !strncasecmp (s, "fail", 4)
 		    && (is_whitespace (s[4]) || is_end_of_stmt (s[4])))
@@ -648,6 +649,10 @@ ignore_input (void)
       break;
     case 'e': case 'E':
       if (!strncasecmp (s, "else", 4)
+#ifdef TE_AMIGA
+	  || (amiga_mot && !strncasecmp (s, "elif", 4)
+	      && !is_part_of_name (s[4]))
+#endif
 	  || !strncasecmp (s, "endif", 5)
 	  || !strncasecmp (s, "endc", 4))
 	return 0;
@@ -785,6 +790,17 @@ initialize_cframe (struct conditional_frame *cframe)
 void
 cond_finish_check (int nest)
 {
+#ifdef TE_AMIGA
+  /* A macro can open a conditional that its caller closes.  An
+     unterminated one is still found at the end of the file.  */
+  if (amiga_mot && nest > 0)
+    {
+      for (struct conditional_frame *f = current_cframe;
+	   f != NULL && f->macro_nest >= nest; f = f->previous_cframe)
+	f->macro_nest = nest - 1;
+      return;
+    }
+#endif
   if (current_cframe != NULL && current_cframe->macro_nest >= nest)
     {
       if (nest >= 0)

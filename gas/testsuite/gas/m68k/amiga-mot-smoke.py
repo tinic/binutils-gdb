@@ -337,6 +337,47 @@ limit
         (angle_macro, ["--amiga-phxass"],
          ["015b5d5b 5d00015b 613e3e5d 5b5d0000", "015b613e 3e625d5b 5d00015b 61625d5b",
           "5d00025b 5d5b785d 0000"]),
+        # Distances across fragments are not known until layout.
+        (" move.l #(e-s)/4,d1\n cmp.l #(e-s)/8000,d1\n add.l #z,d1\n rts\n"
+         " section b,bss\nx: ds.b 6\ns: ds.b 40000\n ds.w 4\ne:\nz equ (e-s)/4000", [],
+         ["223c0000 2712b2bc 00000005 d2bc0000", "000a4e75"]),
+        (" moveq #z,d1\n addq.w #1<<two,d0\n subq.l #two*3,(a0)\n rts\nz equ 169\ntwo equ 2",
+         [], ["72a95840 5d904e75"]),
+        ("f equ 3\n if f>4\n dc.w 1\n elif f<16\n dc.w 2\n else\n dc.w 3\n endif", [], ["0002"]),
+        (" dc.b \"\"\"%')*\"\n even\n addq.w #1,a0 ` ; x\n rts", [], ["22252729 2a005248 4e75"]),
+        (" lea PC,a0\n move.w PC(pc),d0\n jmp PC(pc,d0.w)\n rts\nPC: dc.w 1", ["-m68000"],
+         ["41fa000c 303a0008 4efb0004 4e750001"]),
+        (" movem.l d0-a0-a1,-(sp)\n dc.w 1\n cnop 4,0\n rts", [], ["48e7ffc0 00014e71 4e714e75"]),
+        (" opt i+,w+\n text,text\n move.l a0,v\\w\n rts\nv equ 8", [], ["21c80008 4e75"]),
+        ("open macro\n if 1\n endm\n open\n dc.w 7\n endc\n assert 1==1,\"x\"\n rts",
+         [], ["00074e75"]),
+        (" rs.x 2\na rs.b 1\n dc.w a\n fpu 1\n fmove.x fp0,fp1\n rts", [], ["0018f200 00804e75"]),
+        (" section b,data_c the blitter\n dc.b 4,1", [], ["0401"]),
+        (" cmp.l #z,a1\n cmp.l #0*z,a1\n rts\nz equ -9", ["--amiga-opt-speed"], ["b2fcfff7"]),
+        # Later constants shorten immediates, with the destination's own
+        # extension words and relocations following.
+        (" move.w #z,l\n move.b #z,d1\n and.w #z,4(a1,d0.w)\n eor.w #m,(a1)\n"
+         " add.b #q,([$400.w],6)\n cmp.l #z,l\n or.l #9*q,(a1)\n rts\nl: dc.l 0\n"
+         "z equ 0\nm equ -1\nq equ 3", [],
+         ["42790000 00224201 42710004 46515630", "01e20400 00064aba 000a0091 0000001b"]),
+        (" add.w #z,a1\n suba.w #z*2,a1\n adda.w #z/3,a1\n cmpa.l #z*2,a1\n rts\nz equ 6",
+         ["--amiga-opt-speed"], ["5c4943e9 fff45449 b2fc000c 4e75"]),
+        (" beq l\n bne l\n bra l\nl: rts", [], ["4e754e71"]),
+        (" movem.l 6(a7),a4\n movem.w (a0),a1\n movem.l (a1)+,a1\n movem.l (a0),d1",
+         [], ["286f0006 32504cd9 02004cd0 0002"]),
+        # A program address never fits a word, wherever it is defined.
+        (" move.b l(a0),d1\n move.b l(a0,d0.w),d1\n move.l ([l,a0],m),d1\n rts\n"
+         "l: dc.w 0\nm: dc.w 0", [],
+         ["12300170 0000001e 12300130 0000001e", "22300173 0000001e 00000020 4e75"]),
+        (" move.l l(pc),([$404.w],q)\n move.l ([$400.w],r),d0\n rts\nl: dc.w 0\n"
+         "q equ $18000\nr equ 6", [],
+         ["21ba0014 01e30404 00018000 203001e2", "04000006 4e75"]),
+        (" move.w z(a0),d0\n rts\nz equ $12345", ["-m68020"], ["30300170 00012345"]),
+        ("fp dc.b 1,fp-*\nd1: move.w d1,d0\n move.l (fp),d0\n dc.l d1", [],
+         ["01ff3001 20160000 0002"]),
+        (" link fp,#-4\n move.l 4(fp),d0\n unlk fp", [], ["4e56fffc 202e0004 4e5e"]),
+        (" data,data\n opt oc+,oj+\n auto cs\\x\\0\\\n dc.w 1", [], ["0001"]),
+        (" section 'A',code\n dc.w 1\n section A,code\n dc.w 2", [], ["00010002"]),
         # Narrowing 0.1 from extended precision would change its value.
         (" fmove.x #0.1,fp0\n dc.p 1.5\n dc.q $123456789abcdef0\n rts",
          ["--amiga-opt-speed", "-m68882"],
@@ -943,7 +984,7 @@ field equ 16
         forward.write_text(" opt p+\n" + bad + "\n opt p-\ndest: rts\n")
         run(args.assembler, "--amiga-mot", "--amiga-genam", "-m68000", "-o", obj,
             forward, expected=1)
-    for bad in (" cnop -1,4", " cnop 0,0", " iif missing nop", " iif 1,dc.w 42", " endqr", " qrept 2\n nop", " qrept 2\n dc.l ext\n endqr",
+    for bad in (" cnop -1,4", " iif missing nop", " iif 1,dc.w 42", " endqr", " qrept 2\n nop", " qrept 2\n dc.l ext\n endqr",
                 " qrept -2\n nop\n endqr", " qrept 3\n cnop 0,8\n endqr"):
         forward.write_text(bad + "\n")
         run(args.assembler, "--amiga-mot", "-o", obj, forward, expected=1)
@@ -2127,7 +2168,8 @@ other:
                 " opt o-\n dbra d0,$10002", " bne $10000", " bra.s $2",
                 " move.b 7(a1),", " add.w ,d2",
                 " machine 68000\n clr.b z(a5)\nz equ $12345",
-                " machine 68000\n jmp z(pc,d0.w)\nz equ 200", " move.l d0,d1,,",
+                " machine 68000\n jmp z(pc,d0.w)\nz equ 200",
+                " assert 1==2,\"x\"", " fpu 2", " addq.w #1<<z,d0\nz equ 5", " move.l d0,d1,,",
                 " MACRO<test\n ENDM", " section sprites,bss,unknown"):
         invalid = d / "invalid.s"
         invalid.write_text(bad + "\n")
