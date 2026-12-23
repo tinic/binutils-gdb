@@ -272,8 +272,8 @@ Before each work session check the branch, remotes and tree for safety.
 original checkout origin is AmigaPorts/binutils-gdb and tinic is
 tinic/binutils-gdb. On a fresh clone verify these names before use.
 Work only on `work/amiga-mot` in the fork. Preserve work from other
-sessions. Do not force push, open a PR, repeat branch cleanup, or change
-the default toolchain. A simultaneous edit or merge conflict is a reason
+sessions. Do not force push, repeat branch cleanup, or change the default
+toolchain. Keep the upstream PR a draft until its open questions are settled. A simultaneous edit or merge conflict is a reason
 to pause and report the conflict.
 
 ```sh
@@ -287,7 +287,7 @@ git merge --ff-only FETCH_HEAD
 The original upstream base was 0f83cca59cfa3c82f19dfc48ca78c458ba57757d.
 Use a clean worktree. If a fresh remote update and an upstream merge
 diverge, resolve the situation explicitly before proceeding. Keep a
-single reviewed line of development. Each heartbeat should leave a
+single reviewed line of development. Each session should leave a
 reproducible test, one coherent improvement, and an updated checkpoint.
 Verify any push with `git ls-remote --heads tinic refs/heads/work/amiga-mot`.
 Never include external application sources, proprietary tools, SDK
@@ -348,8 +348,9 @@ Windows host, use MSYS2 bash. The existing sibling mot-tools directory
 holds local build prerequisites. For incremental runs in that shell
 
 ```sh
-cd /c/Users/turo/work/mot-build
+cd ../mot-build
 export PATH="$PWD/../mot-tools/usr/bin:$PWD/../app/bin:$PATH"
+export M4="$PWD/../mot-tools/usr/bin/m4.exe"
 export BISON_PKGDATADIR="$PWD/../mot-tools/usr/share/bison"
 make -C gas -j8 MAKEINFO=true
 gas/as-new.exe --version
@@ -1190,3 +1191,35 @@ offset and target and rejects overlapping fields. It retains
 section order, memory flags, allocation sizes and payload bytes.
 This check covers stripped load files containing only CODE, DATA,
 BSS, RELOC32 and END records after the header.
+
+### Generated matrices and generic GAS fixes
+
+Generated one-instruction sources (442 operand and label cases, 540
+constant, immediate and control-register cases) were compared with vasm.
+Three faults were in GAS itself and are fixed for every m68k syntax:
+
+- MOVEP with a forward or external displacement silently assembled a
+  zero displacement. It now emits a fixup.
+- Floating constants exactly halfway between two representable values
+  rounded up. They now round to even, as IEEE 754 specifies. This is in
+  `atof-ieee.c`, which other targets share.
+- `fmove.p #constant` failed or emitted garbage. Packed decimal
+  immediates are now converted, using the shortest decimal that
+  identifies the double.
+
+`fp-round` and `movep-forward` are ordinary dump tests for these.
+
+With `--amiga-mot`:
+
+- Control register names such as VBR and FPS are registers only in
+  instructions that take them, and are otherwise usable as labels.
+- An undefined symbol named like its section stays external.
+- DC.P, DC.Q, DCB.P, DCB.Q and DS.Q are accepted.
+
+With `--amiga-opt-speed`, forward zero displacements and forward
+absolute-short addresses are selected for all instructions, exact
+floating immediates use the smallest format, and division by a power of
+two becomes multiplication. Inexact extended constants keep their
+precision, where vasm narrows them to double. AND #$ff.B or #$ffff.W to
+memory becomes TST, which drops the write cycle. Do not use this option
+for hardware registers that depend on that write.

@@ -1,0 +1,11 @@
+#objdump: -s -j .text
+#name: floating constants round to even
+#as: -m68020 -m68881
+
+.*: +file format .*
+
+Contents of section .text:
+ 0000 4b800000 4b800002 4b800002 cb800000 .*
+ 0010 43400000 00000000 43400000 00000002 .*
+ 0020 f23c4c00 c0200001 50000000 00000000 .*
+ 0030 f23c4c00 c0010001 00000000 00000000 .*

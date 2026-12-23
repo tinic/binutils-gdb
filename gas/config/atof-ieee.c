@@ -120,6 +120,27 @@ next_bits (int number_of_bits)
   return return_value;
 }
 
+/* The next bit is the first one that does not fit.  Return true if the
+   mantissa ending in LOW must be incremented.  A value exactly halfway
+   between two representable numbers rounds to the even one.  */
+
+static bool
+round_up (LITTLENUM_TYPE low)
+{
+  if (!next_bits (1))
+    return false;
+  if (low & 1)
+    return true;
+  if (!littlenums_left)
+    return false;
+  if (*littlenum_pointer & mask[bits_left_in_littlenum])
+    return true;
+  for (int i = 1; i < littlenums_left; ++i)
+    if (littlenum_pointer[-i])
+      return true;
+  return false;
+}
+
 /* Num had better be less than LITTLENUM_NUMBER_OF_BITS.  */
 
 static void
@@ -541,7 +562,7 @@ gen_to_words (LITTLENUM_TYPE *words, int precision, long exponent_bits)
 	*lp++ = next_bits (LITTLENUM_NUMBER_OF_BITS);
 
       /* Round the mantissa up, but don't change the number.  */
-      if (next_bits (1))
+      if (round_up (lp[-1]))
 	{
 	  --lp;
 	  if (prec_bits >= LITTLENUM_NUMBER_OF_BITS)
@@ -646,10 +667,10 @@ gen_to_words (LITTLENUM_TYPE *words, int precision, long exponent_bits)
   while (lp < words_end)
     *lp++ = next_bits (LITTLENUM_NUMBER_OF_BITS);
 
-  if (next_bits (1))
+  if (round_up (lp[-1]))
     {
       unsigned long carry;
-      /* Since the NEXT bit is a 1, round UP the mantissa.
+      /* Round UP the mantissa.
 	 The cunning design of these hidden-1 floats permits
 	 us to let the mantissa overflow into the exponent, and
 	 it 'does the right thing'. However, we lose if the

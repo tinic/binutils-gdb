@@ -291,6 +291,31 @@ limit
         ("a equ 5 * Boolean\nb equ $f * 4 bit mask\nk equ 3\n dc.w a,b\n dc.w 7 * k\n"
          " dc.w (4 * k)\n move.w d1,d0 * k\n rts",
          ["--amiga-spaces", "--amiga-phxass=nrqbpsmd"], ["0005000f 0007000c 30014e75"]),
+        # An undefined routine named like its section stays external.
+        (" section main,code\n nop\n lea x(pc),a0\n jsr main\n bsr main\nx rts\n", [],
+         ["RELOC32           main", "main"]),
+        ("vbr dc.w 0\nfps dc.w 1\npsr dc.w 2\n clr.w vbr\n clr.w fps\n movec d0,vbr\n"
+         " movec CACR,d1\n fmove.l fpcr,d0\n fmovem.l fpsr/fpiar,-(sp)\n rts",
+         ["--amiga-opt-speed", "-m68882"],
+         ["00024e7b 08014e7a 1002f200 b000f227", "ac004e75"]),
+        (" not.w z(a3)\n and.w d1,z(a3)\n pea z(a3)\n bset #3,z(a3)\n mulu.w z(a3),d1\n"
+         " fmove.s z(a3),fp1\n rts\nz equ 0", ["--amiga-opt-speed", "-m68882"],
+         ["4653c353 485308d3 0003c2d3 f2134480", "4e75"]),
+        (" clr.w v\n addi.w #1,v\n addi.w #99,v\n movem.l d1-d3,v+2\n clr.w base+c-l+2\n"
+         " jsr base+c-l\n clr.w big\n rts\nl dc.w 1,2\nc dc.w 3\nbase equ $700\nv equ $700\n"
+         "big equ $12345", ["--amiga-opt-speed"],
+         ["42780700 52780700 06780063 070048f8", "000e0702 42780706 4eb80704 42790001", "23454e75"]),
+        (" andi.b #$ff,(a0)\n and.w #$ffff,4(a0)\n and.b #$fe,(a0)\n rts",
+         ["--amiga-opt-speed"], ["4a104a68 00040210 00fe4e75"]),
+        (" fcmp.x #2147483648.0,fp0\n fdiv.x #4.0,fp0\n fmove.d #100.0,fp3\n fmul.x #1.5,fp0\n"
+         " fdiv.x #3.0,fp0\n fmove.p #5,fp0\n fmove.d #0.1,fp0\n rts",
+         ["--amiga-opt-speed", "-m68882"],
+         ["f23c4438 4f000000 f23c4423 3e800000", "f23c5180 0064f23c 44233fc0 0000f23c",
+          "50200003 f23c4c00 00000005 00000000", "00000000 f23c5400 3fb99999 9999999a"]),
+        # Narrowing 0.1 from extended precision would change its value.
+        (" fmove.x #0.1,fp0\n dc.p 1.5\n dc.q $123456789abcdef0\n rts",
+         ["--amiga-opt-speed", "-m68882"],
+         ["f23c4800 3ffb0000 cccccccc cccccccd", "00000001 50000000 00000000 12345678", "9abcdef0"]),
         ("k equ 3\n dc.w 4 * k\n dcb.b 2 * k\n move.l #4 * 3,d0\n rts",
          ["--amiga-spaces"], ["000c0000 00000000 700c4e75"]),
         (" move.l #(1+3) * 3,d0\n move.l d1,(a0)+ * Save register\n rts",

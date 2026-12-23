@@ -782,6 +782,13 @@ m68k_reg_parse (char **ccp)
 	  return (data ? DATA8 : ADDR8) + n;
 	}
     }
+  int context_reg = amiga_mot ? amiga_context_register (start) : 0;
+  if (context_reg)
+    {
+      *p = c;
+      *ccp = p;
+      return context_reg;
+    }
   if (amiga_mot && !symbolp && p - start < 32)
     {
       /* Register names are case-insensitive. Never fold an ordinary

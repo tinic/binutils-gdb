@@ -410,6 +410,9 @@ static const pseudo_typeS potable[] = {
   {"ds.d", s_reserve, 8},
   {"ds.l", s_reserve, 4},
   {"ds.p", s_reserve, 'p'},
+#ifdef TE_AMIGA
+  {"ds.q", s_reserve, 8},
+#endif
   {"ds.s", s_reserve, 4},
   {"ds.w", s_reserve, 2},
   {"ds.x", s_reserve, 'x'},
