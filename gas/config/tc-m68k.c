@@ -11223,6 +11223,8 @@ amiga_m68k_pop_insert (void)
       {"echo", amiga_echo, 0},
       {"printv", amiga_printv, 0},
       {"public", s_globl, 0},
+      {"export", s_globl, 0},
+      {"import", s_globl, 0},
       {"ifd", s_ifdef, 0},
       {"iif", amiga_iif, 0},
       {"elif", s_elseif, (int) O_ne},
@@ -11470,10 +11472,10 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
 	  continue;
 	}
       if (amiga_mot && (c == '+' || c == '-')
-	  && (!strcasecmp (s, "a") || !strcasecmp (s, "o3")
-	      || !strcasecmp (s, "l")))
+	  && (!strcasecmp (s, "a") || !strcasecmp (s, "all")
+	      || !strcasecmp (s, "o3") || !strcasecmp (s, "l")))
 	{
-	  /* A controls PC-relative addressing, O3 controls absolute
+	  /* vasm reads only the first letter of ALL.  A controls PC-relative addressing, O3 controls absolute
 	     word addressing.  GAS already emits linkable objects.  */
 	  if (TOLOWER (*s) == 'a')
 	    amiga_no_pc = c == '-';

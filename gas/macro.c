@@ -1035,6 +1035,24 @@ macro_expand_body (sb *in, sb *out, formal_entry *formals,
 	      sb_add_string (out, index);
 	      src += 7;
 	    }
+	  else if (amiga_mot && macro && src + 1 < in->len
+		   && in->ptr[src] == '?' && ISDIGIT (in->ptr[src + 1]))
+	    {
+	      /* \?1 is the length of the first argument as written, with
+		 its quotes.  The size qualifier always counts as one.  */
+	      char buffer[24];
+	      int ind = in->ptr[src + 1] - '0';
+	      size_t len = ind == 0;
+	      for (formal_entry *f = formals; f && ind; f = f->next)
+		if (f->index == ind - 1)
+		  {
+		    len = f->actual.len ? f->actual.len : f->def.len;
+		    break;
+		  }
+	      sprintf (buffer, "%lu", (unsigned long) len);
+	      sb_add_string (out, buffer);
+	      src += 2;
+	    }
 	  else if (amiga_mot && src < in->len && in->ptr[src] == '#')
 	    {
 	      ++src;

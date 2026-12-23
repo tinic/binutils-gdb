@@ -72,7 +72,9 @@ Use `--amiga-mot --amiga-devpac` for automatic word alignment,
 zero-filled CNOP and initially disabled optimizations. Source `OPT O+`
 enables quick instructions and short addresses. `OPT O3-` disables
 absolute shortening. `OPT A+` and `OPT A-` control local PC-relative
-rewrites separately. Forward operands retain the settings at the instruction.
+rewrites separately. `OPT ALL+` and `OPT ALL-` mean the same as `A+` and
+`A-`, as in vasm, and do not switch the other optimizations. Forward
+operands retain the settings at the instruction.
 On 68020 and later, a forward Devpac MOVE or LEA offset can grow from a
 signed word to a full extension with a long displacement. With `-l`,
 unresolved references still get a word relocation. Explicit sizes stay
@@ -1226,6 +1228,9 @@ With `--amiga-mot`:
 - DC.P, DC.Q, DCB.P, DCB.Q and DS.Q are accepted.
 - `n(PC)` and `n(PC,Xn)` use a constant as the displacement itself, also
   when it is defined after its use. With --amiga-org it is an address.
+- In a macro `\?1` to `\?9` give the length of that argument as written,
+  including its quotes. `\?0` is always 1. EXPORT and IMPORT are the same
+  as XDEF and XREF.
 - `>>` inside `<...>` is part of the macro argument, and an empty argument
   counts in NARG. Devpac stores one `>` and drops text after the closing
   bracket. PhxAss stores both and appends the text. Both were checked by

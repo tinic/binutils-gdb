@@ -348,6 +348,11 @@ limit
         (" lea PC,a0\n move.w PC(pc),d0\n jmp PC(pc,d0.w)\n rts\nPC: dc.w 1", ["-m68000"],
          ["41fa000c 303a0008 4efb0004 4e750001"]),
         (" movem.l d0-a0-a1,-(sp)\n dc.w 1\n cnop 4,0\n rts", [], ["48e7ffc0 00010000 00004e75"]),
+        # \?n is the length of an argument as written, \?0 is always one.
+        ("len: macro\n dc.b \\?0,\\?1,\\?2,\\?9\n endm\n len abc,\"de\"\n len.b <a b>", [],
+         ["01030400 01030000"]),
+        (" opt all-\n lea x,a0\n opt all+\n lea x,a0\nx: rts\n export x\n import y\n dc.l y",
+         [], ["41f90000 000a41fa 00024e75 00000000"]),
         # The end of global\.w names a local label, not a size.
         (" bsr error\\.w\n rts\nerror: nop\n nop\n.w: rts\n movem.l (a0)+,a1/a2\n"
          " movem.w (a0)+,a1/a2\n movem.l (a1)+,a1/a2\n move.l d0,0*size+first(a5)\n"
