@@ -2308,7 +2308,13 @@ amiga_select_encoding (const char *mnemonic)
 	      return;
 	    }
 	}
-      if ((op & 0xf1ff) == 0x203c && !amiga_native_phx
+      /* An address adjustment may combine a known addend with a
+	 forward EQU.  Keep the whole expression until relaxation.  */
+      bool address_adjust = ((op & 0xb1ff) == 0x91fc && !amiga_native_phx
+			     && !amiga_no_lea && !amiga_no_addq);
+      bool defer_expression = (address_adjust
+			       || ((op & 0xf1ff) == 0x203c && !amiga_native_phx));
+      if (defer_expression
 	  && (value->X_op == O_add || value->X_op == O_multiply
 	      || value->X_op == O_divide || value->X_op == O_modulus
 	      || value->X_op == O_left_shift || value->X_op == O_right_shift))
@@ -2320,10 +2326,10 @@ amiga_select_encoding (const char *mnemonic)
 	}
       else if (value->X_add_symbol
 	  && ((value->X_op == O_subtract && value->X_op_symbol)
-	      || ((!value->X_add_number || (!amiga_native_phx && (op & 0xf1ff) == 0x203c))
+	      || ((!value->X_add_number || defer_expression)
 		  && (op & 0xf1ff) != 0x207c && value->X_op == O_symbol
 		  && (!S_IS_DEFINED (value->X_add_symbol)
-		      || (!amiga_native_phx && (op & 0xf1ff) == 0xd1fc
+		      || ((address_adjust || (!amiga_native_phx && (op & 0xf1ff) == 0xd1fc))
 			  && S_GET_SEGMENT (value->X_add_symbol) == expr_section)))))
 	{
 	  the_ins.immediate_base = (value->X_op == O_subtract
@@ -6472,6 +6478,23 @@ m68k_fix_width (int code)
 }
 
 #ifdef TE_AMIGA
+/* In spaced operands, a star after a register can start a comment.
+   Do not truncate expressions such as #(rows + 1) * stride.  */
+static bool
+amiga_register_tail (const char *start, const char *end)
+{
+  while (end > start && is_whitespace (end[-1]))
+    --end;
+  if (end > start && end[-1] == '+')
+    --end;
+  if (end > start && end[-1] == ')')
+    --end;
+  return (end - start >= 3
+	  && (strchr (",(-/", end[-3]) || is_whitespace (end[-3]))
+	  && ((strchr ("dDaA", end[-2]) && end[-1] >= '0' && end[-1] <= '7')
+	      || !strncasecmp (end - 2, "sp", 2)));
+}
+
 /* Track the parity of the runtime address across fragment boundaries.
    Instruction relaxation changes sizes by whole words.  Keep a cursor
    for sequential instructions so that a long section is scanned once.
@@ -6572,7 +6595,10 @@ md_assemble (char *str)
 		  char *next = s + 1;
 		  while (is_whitespace (*next))
 		    ++next;
-		  if (!*next || (*next == '*' && is_whitespace (next[1])))
+		  if (!*next
+		      || (*next == '*' && is_whitespace (next[1])
+			  && (amiga_native_phx || amiga_phx_opt
+			      || amiga_register_tail (str, s))))
 		    {
 		      *s = '\0';
 		      break;
@@ -8313,7 +8339,7 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	if (adda && !amiga_native_phx)
 	  {
 	    int arithmetic_budget = 32;
-	    if (address_word && !base && amiga_fixed_arithmetic (target, &arithmetic_budget))
+	    if (!base && amiga_fixed_arithmetic (target, &arithmetic_budget))
 	      {
 		lhs = resolve_symbol_value (target);
 		fixed_add = true;
@@ -8328,6 +8354,15 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 	    valueT v = lhs - rhs + fragP->fr_offset;
 	    if (suba)
 	      v = -v;
+	    if (!v && !base && !address_word
+		&& !fragP->tc_frag_data.displacement.no_lea
+		&& fragP->fr_fix >= 2
+		&& fragP->fr_opcode == fragP->fr_literal + fragP->fr_fix - 2)
+	      {
+		fragP->fr_fix -= 2;
+		frag_wane (fragP);
+		return -2;
+	      }
 	    if (v && v + 8 <= 16)
 	      {
 		unsigned reg = (fragP->fr_opcode[0] >> 1) & 7;
@@ -8338,7 +8373,9 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 		frag_wane (fragP);
 		return 0;
 	      }
-	    if ((suba || address_word) && v + 32768 < 65536
+	    if ((suba || address_word
+		 || (!base && !fragP->tc_frag_data.displacement.no_lea))
+		&& v + 32768 < 65536
 		&& !(suba && address_word && v == (valueT) -32768))
 	      {
 		unsigned reg = (fragP->fr_opcode[0] >> 1) & 7;
@@ -8420,8 +8457,8 @@ md_estimate_size_before_relax (fragS *fragP, segT segment)
 				     (movea || adda ? 32767 : 127) - fragP->fr_offset))
 	  : (S_GET_SEGMENT (target) == absolute_section
 	     && !S_IS_WEAK (target)
-	     && (adda ? (valueT) (S_GET_VALUE (target) + 32768) < 65536
-		      : (valueT) (S_GET_VALUE (target) + fragP->fr_offset + 128) < 256));
+	     && (valueT) (S_GET_VALUE (target) + fragP->fr_offset
+			    + (adda ? 32768 : 128)) < (adda ? 65536 : 256));
 	if (adda && !base && !fits && S_GET_SEGMENT (target) == expr_section)
 	  {
 	    expressionS *value = symbol_get_value_expression (target);

@@ -2186,7 +2186,7 @@ GNU ld produced identical stripped library, program and test files
 of 8,468, 23,964 and 8,788 bytes. This checks GNU ld on both sets of
 inputs. It does not compare against the project's vlink output.
 
-## I?C, CompactFlash and tracker players
+## I2C, CompactFlash and tracker players
 
 All three profiles accept `--reference` and `--project-ld`. Supply
 `--ndk` for i2clib and loop-players. The load checks compare hunk
@@ -2210,3 +2210,25 @@ contents and relocations without operating hardware or playing audio.
   and ProTracker 2.3F matched as objects. Their vasm executables matched
   the archived files exactly, and the GNU-linked load images matched
   those archives.
+
+## Advent of Code 2023 and spaced asterisks
+
+`aoc23` covers all eight days of [ap29600/aoc23](https://github.com/ap29600/aoc23/tree/cc3891075e567e029a1bf399b4f7e439b5367c56)
+with `--reference` and optional `--project-ld`. GAS uses
+--amiga-opt-speed --amiga-spaces --amiga-esc against vasm -spaces -esc.
+All eight 68000 objects and load images matched. The programs were
+not run.
+
+The sources write `dcb.b 400 * KiB`, so an asterisk between spaces
+must multiply. Probes of the reference assemblers showed that this
+depends on the mode. For `dc.w 7 * k`
+
+* vasm -spaces multiplies, and rejects `EQU $000F * 4 bit mask` from
+  the NDK header hardware/dmabits.i.
+* Native PhxAss 4.40 and vasm -phxass, with or without -spaces, start
+  a comment at the asterisk and emit 7.
+
+GAS follows each reference by mode. Outside the PhxAss modes it also
+accepts the NDK comment, because two consecutive words cannot be an
+operand. The AHI drivers depend on the PhxAss rule. For example
+`EQU AHIDB_UserBase+0 * Boolean` ends with a one-word comment.

@@ -1797,6 +1797,34 @@ convert_to_bignum (expressionS *exp)
   return sign;
 }
 
+#ifdef TE_AMIGA
+/* PhxAss always starts a comment at a spaced star, even in "7 * k".
+   Other spaced sources multiply there, but some NDK equates end with
+   "* Open existing file" or "* 4 bit mask".  Two consecutive words
+   without an operator cannot be a multiplication operand.  A lone name
+   can be a forward reference.  DEPTH counts the open parentheses before S.  */
+static bool
+amiga_star_comment (const char *s, unsigned int depth)
+{
+  if (depth || s[1] != '*' || !is_whitespace (s[2]))
+    return false;
+  if (amiga_native_phx || amiga_phx_opt)
+    return true;
+  s += 2;
+  while (is_whitespace (*s))
+    ++s;
+  if (!is_part_of_name (*s))
+    return false;
+  while (is_part_of_name (*s))
+    ++s;
+  if (!is_whitespace (*s))
+    return false;
+  while (is_whitespace (*s))
+    ++s;
+  return is_part_of_name (*s);
+}
+#endif
+
 /* For most MRI pseudo-ops, the line actually ends at the first
    nonquoted space.  This function looks for that point, stuffs a null
    in, and sets *STOPCP to the character that used to be there, and
@@ -1826,8 +1854,10 @@ mri_comment_field (char *stopcp)
 #ifdef TE_AMIGA
 	|| (amiga_mot && is_whitespace (*s) && s > input_line_pointer
 	    && (s[-1] == '\'' || s[-1] == '"') && s[1] == ',')
+	/* With -spaces the expression parser owns the multiplication
+	   operator even outside parentheses.  */
 	|| (amiga_spaces && is_whitespace (*s)
-	    && (depth || !(s[1] == '*' && is_whitespace (s[2]))))
+	    && !amiga_star_comment (s, depth))
 #endif
 	|| inquote);
        s++)
@@ -1837,7 +1867,6 @@ mri_comment_field (char *stopcp)
 	{
 	  if (*s == '\0' || *s == '\n')
 	    break;
-	  /* Inside parentheses a spaced '*' multiplies operands.  */
 	  if (!inquote && *s == '(')
 	    ++depth;
 	  else if (!inquote && *s == ')' && depth)

@@ -285,6 +285,22 @@ limit
         ("Which macro\n dc.b '\\0'\n ifc W,'\\0'\n dc.b 1\n else\n dc.b 2\n endc\n endm\n"
          " Which.W 1\n Which.w 1\n ifc \"hi\",<hi>\n dc.w 3\n endc\n rts",
          [], ["57017702 00034e75"]),
+        ("mode equ 5 * Open existing file\nmask equ $f * 4 bit mask\n dc.w mode,mask\n"
+         " movem.l (a0),d2-d5 * get coordinates\n rts",
+         ["--amiga-spaces"], ["0005000f 4cd0003c 4e75"]),
+        ("a equ 5 * Boolean\nb equ $f * 4 bit mask\nk equ 3\n dc.w a,b\n dc.w 7 * k\n"
+         " dc.w (4 * k)\n move.w d1,d0 * k\n rts",
+         ["--amiga-spaces", "--amiga-phxass=nrqbpsmd"], ["0005000f 0007000c 30014e75"]),
+        ("k equ 3\n dc.w 4 * k\n dcb.b 2 * k\n move.l #4 * 3,d0\n rts",
+         ["--amiga-spaces"], ["000c0000 00000000 700c4e75"]),
+        (" move.l #(1+3) * 3,d0\n move.l d1,(a0)+ * Save register\n rts",
+         ["--amiga-spaces"], ["700c20c1 4e754e71"]),
+        ("aa equ 320*200/8\nbb equ 320*height/8\n add.l #aa+bb,a3\n add.l #bb+4,a1\n"
+         " sub.l #bb+4,a2\n add.l #height+4,a4\n add.l #height*2,a5\nheight equ 10\n rts",
+         ["--amiga-opt-speed"], ["47eb20d0 43e90194 45eafe6c 49ec000e", "4bed0014 4e754e71"]),
+        (" add.l #v-10,a0\n add.l #v-6,a1\n sub.l #v+32758,a2\n add.l #v+32758,a3\n"
+         " add.l #ext+4,a4\nv equ 10\n xref ext\n rts", ["--amiga-opt-speed"],
+         ["588945ea 8000d7fc 00008000 d9fc0000", "00044e75", "0000000e RELOC32"]),
         ("stride equ (2 * 4)\n rept 2\n dc.w ((stride << 2) + 2) ; shift\n"
          " dc.w 3 ; second\n endr\n rts", ["--amiga-spaces"],
          ["00220003 00220003 4e754e71"]),

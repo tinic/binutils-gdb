@@ -13,7 +13,7 @@ import struct
 import subprocess
 
 
-PLAIN_HUNK = {"loop-players": ".", "visitor": ".", "i2clib": "src", "cfd": "src"}
+PLAIN_HUNK = {"aoc23": ".", "loop-players": ".", "visitor": ".", "i2clib": "src", "cfd": "src"}
 ADOOM_PHX = ("adoom-phx", "adoom-phx-xref")
 SHAPE = ("shapeshifter", "shapeshifter-compat")
 SHAPE_FIXED = ("src/MacEmulSERD.asm", "src/MacEmulVideo.asm")
@@ -532,6 +532,10 @@ def cases(project, root, cpu):
                      "mon_dos mon_io mon_util registers sound variables misc_cmd "
                      "lister loadsym mon_misc stringstuff script patchtrace").split():
             yield stem + ".asm", "68000", []
+        return
+    if project == "aoc23":
+        for day in range(1, 9):
+            yield f"day{day}/main.s", "68000", []
         return
     if project == "loop-players":
         for player in ("test_hippoplayer", "test_lsplayer", "test_pt23f"):
@@ -1237,6 +1241,8 @@ def probe(args, root, case):
         includes = [source.parent, page / "inclibs", page / "asm",
                     root / "steve/WorkAnim/asm", root / "pascal/include",
                     args.out / "aliases", args.ndk, *args.extra_include]
+    if args.project == "aoc23":
+        cwd, includes = source.parent, []
     if args.project == "loop-players":
         cwd = source.parent
         includes = [args.ndk, cwd] if cwd.name == "test_hippoplayer" else []
@@ -1289,6 +1295,8 @@ def probe(args, root, case):
                     cmd.extend(["--amiga-devpac", args.out / "nocase.s"])
                 else:
                     cmd.append("--amiga-no-opt")
+            if args.project == "aoc23":
+                cmd.extend(["--amiga-opt-speed", "--amiga-spaces", "--amiga-esc"])
             if args.project == "loop-players" and cwd.name == "test_hippoplayer":
                 cmd.extend(["--defsym", "__VASM=1"])
             if args.project in ("loop-players", "i2clib", "cfd", "mon-compat", "desire-fm"):
@@ -1439,6 +1447,8 @@ def probe(args, root, case):
             if args.project == "swaptro":
                 cmd.extend(["-devpac", "-nocase"] if mode == "ks13"
                            else ["-ldots", "-no-opt", "-wfail"])
+            if args.project == "aoc23":
+                cmd.extend(["-spaces", "-esc"])
             if args.project == "vecto":
                 cmd.extend(["-x", "-opt-allbra"])
             if args.project == "swo":
@@ -2048,7 +2058,7 @@ def main():
         p.error("--volamos requires volamos-libs, agaos, ahi, adoom-phx, adoom-phx-xref, devpac-phx or startup and --reference pointing at native PhxAss")
     if args.project == "devpac-context" and not args.extra_include:
         p.error("devpac-context requires --extra-include with devices/ahi.i")
-    if args.project not in ("c0man-flat", "visitor", "cfd", "mental-flat", "cpm-flat", "swaptro", "desire-fm", "volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
+    if args.project not in ("aoc23", "c0man-flat", "visitor", "cfd", "mental-flat", "cpm-flat", "swaptro", "desire-fm", "volamos-libs", "tdw", "adoom-midi", "adoom-c2p-compat", "devpac-phx", "devpac-adjusted", "devpac-context", "renestraub-boot", "defender", "amimsx", "amipcengine", "amimastergear", "prevue", "amigameboy", "egregious", "nova68", "ramjam-compat", "ramjam", "chunky3d", "realtime3d", "zero", "atari800", "ap040-flat", "femu", "ptplayer", "monochrome", "jetpac", "scoopex", "scoopex-flat", "playground-flat", "devpac", "startup", "rocklobster-flat", "resource", "diagrom",
                             "tom-flat", "vernon-flat", "knightmare", "darko", "darko-kick1", "code198x", "ab3di", "pt4-compat", "lessons", "lessons-compat",
                             "winstalls", "inflate", "fat95", "ambermoon", "ambermoon-19",
                             "storm", "fa18", "fa18-flat", "ebooks", "coppi", "coppi-extra") and not args.ndk:
@@ -2062,7 +2072,7 @@ def main():
         if (args.project not in ("vecto", *PLAIN_HUNK, "swo", "wtools", "mon-compat", "swaptro", "desire-fm", "sakura", "volamos-libs", "tdw", "adoom-sound", "planartunnel", "amimsx", "amipcengine", "amimastergear", "prevue", "egregious", "amigameboy", "chunky3d", "realtime3d", "zero", "monochrome", "menace", "resid", "fat95", "ambermoon", "ambermoon-19", "pt4-compat",
                                  "boing", "darko", "darko-kick1", "knightmare")
                 or not args.reference or (args.volamos and args.project != "volamos-libs")):
-            p.error("--project-ld requires volamos-libs with PhxAss or vecto, visitor, loop-players, i2clib, cfd, swo, wtools, mon-compat, swaptro, desire-fm, sakura, tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
+            p.error("--project-ld requires volamos-libs with PhxAss or vecto, visitor, aoc23, loop-players, i2clib, cfd, swo, wtools, mon-compat, swaptro, desire-fm, sakura, tdw, adoom-sound, planartunnel, amimsx, amipcengine, amimastergear, prevue, egregious, amigameboy, chunky3d, realtime3d, zero, monochrome, menace, resid, Ambermoon, pt4-compat, boing, darko, darko-kick1, knightmare or fat95 with a vasm reference")
         args.project_ld = args.project_ld.resolve(strict=True)
     root = (args.checkout / subdir[args.project]).resolve(strict=True)
     args.out = args.out.resolve()

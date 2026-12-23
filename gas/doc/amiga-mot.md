@@ -894,8 +894,11 @@ DevPac, Breathless and VolamOS checks still pass.
 The DoomAttack driver pairs vasm -spaces with --amiga-spaces. This
 keeps spaces in instruction operands, including the addend in a
 reference like slot + 2, and handles trailing whitespace and spaced
-asterisk comments. This switch does not change macro or directive
-parsing. OPT 0 keeps unsized absolute addresses long, retains zero
+asterisk comments. In directive expressions, a spaced asterisk can
+multiply a value by a symbol. NDK-style comments with consecutive
+words following the asterisk are still recognized. In the PhxAss modes
+a spaced asterisk outside parentheses always starts a comment, as in
+native PhxAss 4.40 and vasm -phxass -spaces. OPT 0 keeps unsized absolute addresses long, retains zero
 displacements and emits word branches for Bcc.S and Bcc.B as observed
 in PhxAss mode. All 38 DoomAttack relocation target sets match and
 30 objects match on all six checks. ADoom stays at 13/19. All baseline,
