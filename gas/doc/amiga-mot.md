@@ -98,11 +98,13 @@ compared 1,766 flat program images across 36 integration directories.
 All 35,821,766 bytes matched vasm 2.0f -Fbin. The assembly tests do not
 run the hardware simulation. See [the recipe](amiga-mot-samples.md#nanomig).
 
-With --amiga-mot --amiga-org, start the code hunk with an absolute ORG.
+With --amiga-mot --amiga-org, set the address of the code with an
+absolute ORG.
 A six-byte absolute JMP to the same address can precede the first ORG.
 When present, __amiga_org_prefix_end marks the end of that entry jump.
 Prepend those six bytes to the extracted payload and omit the intervening
-gap. Other content before the origin is an error. In a fixed image n(PC)
+gap. Other code before the first ORG starts at address zero. In a fixed
+image n(PC)
 uses the numeric target address for an unsized displacement. A 68000
 requires a signed word displacement. The 68020 can use a long form.
 Each origin must fit 24 bits. GAS orders disjoint blocks by address and
@@ -1287,6 +1289,12 @@ With `--amiga-mot`:
   letters without an effect give a warning.
 - `dc.b 'Couldn't stop',0` is an error. vasm 2.0f stops at the second
   quote and silently loses the rest, including the final zero.
+- vasm's OPT OB, OJ, OL and OP, which vbcc writes in each function, and
+  PhxAss letter words such as OPT NRQB have no effect or are rejected.
+  Use --amiga-phxass=nrqbpsmd for that set. Without them vbcc's code is
+  correct but longer.
+- An EQU that is a floating-point expression, or a floating-point value
+  used before its EQU, is rejected.
 - After `OPT C-`, labels defined earlier are found by their exact
   spelling. vasm 2.0f does not find them.
 
