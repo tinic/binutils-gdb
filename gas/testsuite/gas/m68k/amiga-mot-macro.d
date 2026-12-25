@@ -1,0 +1,16 @@
+#name: Motorola syntax: macros
+#as: --amiga-compat=vasm
+#objdump: -s
+#target: m68k-*-amigaos*
+
+.*: +file format amiga
+
+Contents of section \.text:
+ 0000 f177624c f2005b5d 5b5d0001 5b5d5b5d .*
+ 0010 00025b61 5d5b625d 01025b61 2c625d5b .*
+ 0020 6320645d 03015b61 3e625d5b 5d03025b .*
+ 0030 785d5b65 28662c67 295d0100 5b5d5b5d .*
+ 0040 00015b78 5d5b5d01 f3010203 3ff40a14 .*
+ 0050 021e1e14 32010202 0303023c f5010102 .*
+ 0060 f634322c 32413433 f7010201 60024e71 .*
+ 0070 60024e71 f8001011 01101100 01ff4e71 .*

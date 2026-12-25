@@ -88,6 +88,22 @@ can.)  If you use this option, the references are only one word wide (16 bits).
 This may be useful if you want the object file to be as small as possible, and
 you know that the relevant symbols are always less than 17 bits away.
 
+@cindex @samp{--amiga-compat} option, M680x0
+@item --amiga-compat=@var{assembler}
+Read the Motorola syntax of the native Amiga assemblers instead of the
+syntax described in this chapter.  @var{assembler} selects the rules for
+operator precedence, padding and the choice between equivalent encodings:
+@samp{devpac} for Devpac 3, @samp{genam} for GenAm 2.14, @samp{phxass} for
+PhxAss 4.40 and @samp{vasm} for the Motorola syntax of vasm.  The option also
+enables @option{-l} and makes word the default size of an index register.
+It is only available for the Amiga Hunk format.
+
+@cindex @samp{--amiga-no-opt} option, M680x0
+@item --amiga-no-opt
+With @option{--amiga-compat}, encode each instruction as written until the
+source enables optimization with @code{opt o+}.  This is the default for
+@samp{devpac} and @samp{genam}.
+
 @cindex @samp{--register-prefix-optional} option, M680x0
 @item --register-prefix-optional
 For some configurations, especially those where the compiler normally
