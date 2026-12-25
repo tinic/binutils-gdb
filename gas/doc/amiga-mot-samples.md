@@ -1956,7 +1956,7 @@ This check covers the programs only. It does not generate or boot disks.
 ## VolamOS cross-hunk data
 
     AS --amiga-mot -m68000 -o rr.o fixtures/relreloc32.s
-    LD --unique -s -o rr rr.o
+    LD -amiga-pcrel32-reloc --unique -s -o rr rr.o
     cmp rr fixtures/relreloc32
     volamos rr
 
@@ -1965,7 +1965,8 @@ fixture and returns zero on VolamOS 0.27. The target is at offset 4
 in another data hunk. LoadSeg subtracts the address of the field at
 offset 8, so the load file retains 4 as the addend. The compact
 HUNK_RELRELOC32 format only represents patch offsets through 65535.
-Use a loader supporting that record. This is not a Kickstart 1.x test.
+LoadSeg supports that record since dos.library V39, so the linker only
+writes it with -amiga-pcrel32-reloc.
 
 ## VolamOS resident libraries
 

@@ -4075,6 +4075,28 @@ Info entry for @file{ld}.
 @c man end
 @end ifset
 
+@ifset M68K
+@subsection Options specific to AmigaOS targets
+
+@c man begin OPTIONS
+
+@table @gcctabopt
+
+@kindex -amiga-pcrel32-reloc
+@item -amiga-pcrel32-reloc
+AmigaOS loads each hunk at an address of its own, so a pc-relative
+reference from one hunk to another cannot be resolved by the linker and is
+an error.  With this option the linker instead keeps 32-bit references in
+the load file as @code{HUNK_RELRELOC32} records, which are resolved when
+the program is loaded.  Such a program needs AmigaOS 3.0 (dos.library V39)
+or later.  Older versions cannot load it.  A record can only describe the
+first 64 KiB of a hunk; a reference beyond that is still an error.
+
+@end table
+
+@c man end
+@end ifset
+
 @ifset MIPS
 @subsection Options specific to MIPS targets
 

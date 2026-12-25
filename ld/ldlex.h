@@ -484,6 +484,7 @@ enum option_values
   /* Used by emultempl/amiga.em.  */
   OPTION_AMIGA_DEBUG,
   OPTION_AMIGA_DATADATA_RELOC,
+  OPTION_AMIGA_PCREL32_RELOC,
   OPTION_FLAVOR,
 };
 

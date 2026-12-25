@@ -65,6 +65,9 @@ extern int amiga_base_relative;
 /* generate a resident executable */
 extern int amiga_resident;
 
+/* let the loader relocate 32-bit pc-relative references between hunks */
+extern int amiga_pcrel32_reloc;
+
 static void gld${EMULATION_NAME}_before_parse PARAMS ((void));
 static char *gld${EMULATION_NAME}_get_script PARAMS ((int *isfile));
 
@@ -83,6 +86,7 @@ amiga_add_options (int ns ATTRIBUTE_UNUSED,
   static const struct option xtra_long[] = {
     {"amiga-datadata-reloc", no_argument, NULL, OPTION_AMIGA_DATADATA_RELOC},
     {"amiga-debug-hunk", no_argument, NULL, OPTION_AMIGA_DEBUG},
+    {"amiga-pcrel32-reloc", no_argument, NULL, OPTION_AMIGA_PCREL32_RELOC},
     {"fl", required_argument, NULL, OPTION_FLAVOR},
     {NULL, no_argument, NULL, 0}
   };
@@ -110,6 +114,10 @@ amiga_handle_option (int optc)
 
     case OPTION_AMIGA_DATADATA_RELOC:
       amiga_resident = 1; /* Write out datadata_reloc array */
+      break;
+
+    case OPTION_AMIGA_PCREL32_RELOC:
+      amiga_pcrel32_reloc = 1; /* Write HUNK_RELRELOC32 */
       break;
 
     case OPTION_FLAVOR:
@@ -140,6 +148,10 @@ amiga_list_options (FILE *file)
   fprintf (file, _("\
   -amiga-debug-hunk           Write the symbols and the debugging sections\n\
                                 into a load file\n"));
+  fprintf (file, _("\
+  -amiga-pcrel32-reloc        Keep 32-bit pc-relative references to another\n\
+                                hunk as HUNK_RELRELOC32; the program then\n\
+                                needs AmigaOS 3.0 (dos.library V39)\n"));
 }
 
 #endif

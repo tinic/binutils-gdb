@@ -1238,7 +1238,8 @@ answer: dc.l 42
 """)
     run(args.assembler, "--amiga-mot", "-m68000", "-o", obj, pc)
     exe = d / "cross"
-    run(args.ld, "--unique", "-s", "-o", exe, obj)
+    run(args.ld, "--unique", "-s", "-o", exe, obj, expected=1)
+    run(args.ld, "-amiga-pcrel32-reloc", "--unique", "-s", "-o", exe, obj)
     record = bytes.fromhex("00000004 000003fd 0001 0002 0008 0000 000003f2")
     if exe.read_bytes().count(record) != 1:
         raise ValueError("incorrect HUNK_RELRELOC32 in load file")
@@ -1251,7 +1252,8 @@ slot: dc.l answer-slot
 answer: dc.l 42
 """)
         run(args.assembler, "--amiga-mot", "-m68000", "-o", obj, pc)
-        run(args.ld, "--unique", "-s", "-o", exe, obj, expected=status)
+        run(args.ld, "-amiga-pcrel32-reloc", "--unique", "-s", "-o", exe, obj,
+            expected=status)
     print("cross-hunk RELRELOC32, load-time displacement and offset limits passed")
     for operand, flags in [("$100008000", []), ("32768", ["--amiga-no-opt"])]:
         pc.write_text(f" lea {operand}(a0),a2\n")

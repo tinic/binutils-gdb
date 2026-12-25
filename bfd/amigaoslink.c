@@ -98,6 +98,10 @@ int amiga_base_relative = 0;
 /* This one is used to indicate -resident linking */
 int amiga_resident = 0;
 
+/* Write HUNK_RELRELOC32 for pc-relative references to another hunk.
+   LoadSeg knows it since V39.  */
+int amiga_pcrel32_reloc = 0;
+
 bool
 default_indirect_link_order (bfd *, struct bfd_link_info *,
 	 asection *, struct bfd_link_order *, bool);
@@ -1242,7 +1246,7 @@ AbsReloc:
 	  /* LoadSeg subtracts the address of the patched longword.
 	     Leave the target offset to the hunk writer, just as for
 	     ABS32.  Load-file RELRELOC32 uses 16-bit patch offsets.  */
-	  if (r->howto->type == H_PC32 && !hard_reloc
+	  if (amiga_pcrel32_reloc && r->howto->type == H_PC32 && !hard_reloc
 	      && sec->output_offset <= 0xffff
 	      && r->address <= 0xffff - sec->output_offset)
 	    {
