@@ -157,6 +157,7 @@ extern void stabs_generate_asm_func (const char *, const char *);
 extern void stabs_generate_asm_endfunc (const char *, const char *);
 extern void stabs_begin (void);
 extern void stabs_end (void);
+extern const pseudo_typeS *find_pseudo_op (const char *);
 extern void do_repeat (size_t, const char *, const char *, const char *);
 extern void end_repeat (int);
 extern TC_PARSE_CONS_RETURN_TYPE do_parse_cons_expression (expressionS *, int);

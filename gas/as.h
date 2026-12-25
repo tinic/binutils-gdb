@@ -608,6 +608,12 @@ void sframe_convert_frag (fragS *);
 /* This one starts the chain of target dependent headers.  */
 #include "targ-env.h"
 
+/* A target can define this to compute "*LEFT OP RIGHT" for constants in its
+   own way.  It returns true if it has replaced *LEFT.  */
+#ifndef md_fold_operator
+#define md_fold_operator(OP, LEFT, RIGHT) false
+#endif
+
 #ifdef OBJ_MAYBE_ELF
 #define IS_ELF (OUTPUT_FLAVOR == bfd_target_elf_flavour)
 #else

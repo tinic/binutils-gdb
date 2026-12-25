@@ -1688,6 +1688,7 @@ resolve_symbol_value (symbolS *symp)
 	      left = right = 0;
 	    }
 
+	  if (!md_fold_operator (op, &left, right))
 	  switch (symp->x->value.X_op)
 	    {
 	    /* See expr() for reasons of the use of valueT casts here.  */

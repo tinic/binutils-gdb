@@ -267,7 +267,11 @@ input_scrub_end (void)
 char *
 input_scrub_new_file (const char *filename)
 {
+#ifdef TC_RAW_INPUT
+  input_file_open (filename, !flag_no_comments && !TC_RAW_INPUT);
+#else
   input_file_open (filename, !flag_no_comments);
+#endif
   physical_input_file = filename[0] ? filename : _("{standard input}");
   physical_input_line = 0;
 
@@ -322,7 +326,12 @@ input_scrub_include_sb (sb *from, char *position, enum expansion expansion)
       /* Add the sentinel required by read.c.  */
       sb_add_char (&from_sb, '\n');
     }
-  sb_scrub_and_add_sb (&from_sb, from);
+#ifdef TC_RAW_INPUT
+  if (TC_RAW_INPUT)
+    sb_add_sb (&from_sb, from);
+  else
+#endif
+    sb_scrub_and_add_sb (&from_sb, from);
 
   /* Make sure the parser looks at defined contents when it scans for
      e.g. end-of-line at the end of a macro.  */

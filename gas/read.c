@@ -242,7 +242,6 @@ static int hex_float (int, char *);
 static segT get_known_segmented_expression (expressionS * expP);
 static void pobegin (void);
 static void poend (void);
-static size_t get_macro_line_sb (sb *);
 static void generate_file_debug (void);
 static char *_find_end_of_line (char *, int, int, int);
 #if defined (TE_PE) && defined (O_secrel)
@@ -652,6 +651,14 @@ poend (void)
       continue;								\
     }
 
+/* Return the pseudo-op NAME, or NULL.  */
+
+const pseudo_typeS *
+find_pseudo_op (const char *name)
+{
+  return str_hash_find (po_hash, name);
+}
+
 /* Helper function of read_a_source_file, which tries to expand a macro.  */
 static int
 try_macro (char term, const char *line)
@@ -1052,9 +1059,16 @@ read_a_source_file (const char *name)
 	    }
 
 	  if (was_new_line)
-	    {
-	      line_label = NULL;
+	    line_label = NULL;
 
+#ifdef md_parse_statement
+	  /* A target with another syntax can parse whole statements.  */
+	  if (md_parse_statement ())
+	    continue;
+#endif
+
+	  if (was_new_line)
+	    {
 	      if (LABELS_WITHOUT_COLONS || flag_m68k_mri)
 		{
 		  next_char = * input_line_pointer;
@@ -2851,7 +2865,7 @@ get_non_macro_line_sb (sb *line)
   return get_line_sb (line, 0);
 }
 
-static size_t
+size_t
 get_macro_line_sb (sb *line)
 {
   return get_line_sb (line, 1);
@@ -6910,8 +6924,16 @@ input_scrub_insert_line (const char *line)
   size_t len = strlen (line);
   sb_build (&newline, len);
   sb_add_buffer (&newline, line, len);
-  input_scrub_include_sb (&newline, input_line_pointer, expanding_none);
+  input_scrub_insert_sb (&newline, expanding_none);
   sb_kill (&newline);
+}
+
+/* Likewise, for all lines of TEXT.  */
+
+void
+input_scrub_insert_sb (sb *text, enum expansion expansion)
+{
+  input_scrub_include_sb (text, input_line_pointer, expansion);
   buffer_limit = input_scrub_next_buffer (&input_line_pointer);
 }
 
@@ -6937,6 +6959,11 @@ _find_end_of_line (char *s, int mri_string, int insn ATTRIBUTE_UNUSED,
 {
   char inquote = '\0';
   int inescape = 0;
+
+#ifdef TC_RAW_INPUT
+  if (TC_RAW_INPUT)
+    return s + strcspn (s, "\n");
+#endif
 
   while (!is_end_of_stmt (*s)
 	 || (inquote && !ISCNTRL (*s))

@@ -817,6 +817,11 @@ operand (expressionS *expressionP, enum expr_mode mode)
   /* Digits, assume it is a bignum.  */
 
   SKIP_WHITESPACE ();		/* Leading whitespace is part of operand.  */
+#ifdef md_parse_operand
+  /* Let the target parse operands with a syntax of its own.  */
+  if (md_parse_operand (expressionP, mode))
+    goto parsed;
+#endif
   c = *input_line_pointer++;	/* input_line_pointer -> past char in c.  */
 
   if (is_end_of_stmt (c))
@@ -1456,6 +1461,9 @@ operand (expressionS *expressionP, enum expr_mode mode)
       break;
     }
 
+#ifdef md_parse_operand
+ parsed:
+#endif
   SKIP_ALL_WHITESPACE ();		/* -> 1st char after operand.  */
   know (!is_whitespace (*input_line_pointer));
 
@@ -1617,7 +1625,7 @@ expr_set_precedence (void)
 void
 expr_set_rank (operatorT op, operator_rankT rank)
 {
-  gas_assert (op >= O_md1 && op < ARRAY_SIZE (op_rank));
+  gas_assert (op < ARRAY_SIZE (op_rank));
   op_rank[op] = rank;
 }
 
@@ -1663,6 +1671,12 @@ operatorf (int *num_chars)
 
   if (is_end_of_stmt (c))
     return O_illegal;
+
+#ifdef md_parse_operator
+  ret = md_parse_operator (num_chars);
+  if (ret != O_absent)
+    return ret;
+#endif
 
 #ifdef md_operator
   if (is_name_beginner (c))
@@ -2380,6 +2394,7 @@ resolve_expression (expressionS *expressionP)
 	}
 
       right += frag_off / OCTETS_PER_BYTE;
+      if (!md_fold_operator (op, &left, right))
       switch (op)
 	{
 	case O_add:			left += right; break;
