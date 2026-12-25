@@ -127,7 +127,8 @@ struct m68k_opcode_alias
       a three bit register offset, depending on the field type.
 
    #  immediate data.  Stored in special places (b, w or l)
-      which say how many bits to store.
+      which say how many bits to store.  K is the low 12 bits of the
+      second word, for the 68080's perm.
    ^  immediate data for floating point instructions.   Special places
       are offset by 2 bytes from '#'...
    B  pc-relative address, converted to an offset

@@ -1856,6 +1856,14 @@ m68k_ip (char *instring)
 			   && (opP->disp.exp.X_op != O_constant
 			       || ! issword (opP->disp.exp.X_add_number)))
 		    losing++;
+		  else if (s[1] == 'K'
+			   && (opP->disp.exp.X_op != O_constant
+			       || (valueT) opP->disp.exp.X_add_number > 0xfff
+			       /* With a bank prefix, perm takes an address
+				  register for one of e0-e23.  */
+			       || (opP[1].mode == AREG && opP[1].bank != 0)
+			       || (opP[2].mode == AREG && opP[2].bank != 0)))
+		    losing++;
 		  break;
 
 		case '^':
@@ -2603,7 +2611,9 @@ m68k_ip (char *instring)
     // 68080 support
     int k;
     int bank = 0xf7100;
-    for (k = 0, opP = &the_ins.operands[0]; k < opsfound; ++k, ++opP) {
+    /* The source and the destination of perm follow its selector.  */
+    int first = startswith (the_ins.args, "#K") ? 1 : 0;
+    for (k = 0, opP = &the_ins.operands[first]; k < opsfound - first; ++k, ++opP) {
 	bank |= (int)opP->bank << (2 - k*2);
     }
     if (bank != 0xf7100)
@@ -3271,6 +3281,9 @@ m68k_ip (char *instring)
 	      insop (tmpreg >> 16, opcode);
 	      if (isvar (&opP->disp))
 		the_ins.reloc[the_ins.nrel - 1].n = (opcode->m_codenum) * 2;
+	      break;
+	    case 'K':
+	      the_ins.opcode[1] |= tmpreg;
 	      break;
 	    case '3':
 	      tmpreg &= 0xFF;

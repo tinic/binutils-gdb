@@ -92,6 +92,8 @@ if { [istarget m68*-*-*] || [istarget fido*-*-*] } then {
     run_dump_test fixup-byte-range
 
     run_dump_test ctrl-1
+    run_dump_test perm
+    run_dump_test perm-range
     run_dump_test ctrl-2
     run_dump_test packed-immediate
     run_dump_test packed-immediate-range
