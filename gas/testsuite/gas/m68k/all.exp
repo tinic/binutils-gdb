@@ -49,6 +49,35 @@ if { [istarget m68*-*-*] || [istarget fido*-*-*] } then {
 	run_dump_test amiga-pcrel
 	run_dump_test amiga-bra-isac
 	run_dump_test amiga-weak-quoted
+
+	run_dump_test amiga-mot
+	run_dump_test amiga-mot-macro
+	run_dump_test amiga-mot-cond
+	run_dump_test amiga-mot-label
+	run_dump_test amiga-mot-data
+	run_dump_test amiga-mot-equ
+	run_dump_test amiga-mot-text
+	run_dump_test amiga-mot-include
+	run_dump_test amiga-mot-section
+	run_dump_test amiga-mot-reloc
+	run_dump_test amiga-mot-fpu
+	run_dump_test amiga-mot-expr
+	run_dump_test amiga-mot-expr-devpac
+	run_dump_test amiga-mot-expr-devpac "{name {genam}} {as {--amiga-compat=genam}}"
+	run_dump_test amiga-mot-expr-phxass
+	run_dump_test amiga-mot-opt
+	run_dump_test amiga-mot-opt-off
+	run_dump_test amiga-mot-opt-devpac
+	run_dump_test amiga-mot-opt-genam
+	run_dump_test amiga-mot-opt-phxass
+	run_dump_test amiga-mot-err
+	run_dump_test amiga-mot-undef
+	gas_test_error "amiga-mot-expr.s" "--amiga-compat=other" \
+	    "--amiga-compat with an unknown name"
+    } else {
+	# Only the Hunk format has this mode.
+	gas_test_error "amiga-mot-expr.s" "--amiga-compat=vasm" \
+	    "--amiga-compat without Hunk"
     }
 
     # Since fido is basically CPU32, it does not support those

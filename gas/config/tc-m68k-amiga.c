@@ -126,11 +126,11 @@ amiga_unused_section (asection *candidate)
   return true;
 }
 
-/* Preserve length-prefixed scope keys during lookup.  An unresolved
-   local reference leaves the object as a Hunk EXT name, where vasm
-   separates a nonempty scope and its local label with a space.  */
+/* Report local labels without a definition.  No other file can define them.
+   Their names consist of ".L", the length of the scope, ".", the scope and
+   the label.  */
 static void
-amiga_external_locals (void)
+amiga_check_locals (void)
 {
   for (symbolS *sym = symbol_rootP; sym; sym = symbol_next (sym))
     {
@@ -147,21 +147,11 @@ amiga_external_locals (void)
       const char *local = scope + n;
       if (*local != '.' && local[strlen (local) - 1] != '$')
 	continue;
-      if (ISDIGIT (*local))
-	{
-	  as_bad (_("local label `%s' is not defined"), local);
-	  continue;
-	}
       if (n)
-	{
-	  char *external = notes_alloc (strlen (scope) + 2);
-	  memcpy (external, scope, n);
-	  external[n] = ' ';
-	  strcpy (external + n + 1, local);
-	  symbol_get_bfdsym (sym)->name = external;
-	}
+	as_bad (_("local label `%s' is not defined after `%.*s'"), local,
+		(int) n, scope);
       else
-	symbol_get_bfdsym (sym)->name = local;
+	as_bad (_("local label `%s' is not defined"), local);
     }
 }
 
@@ -176,7 +166,7 @@ amiga_mot_finish_sections (void)
 
   if (!amiga_mot)
     return;
-  amiga_external_locals ();
+  amiga_check_locals ();
   for (s = stdoutput->sections; s; s = s->next)
     amiga_order_relocs (s);
   while (amiga_counts)
@@ -3035,6 +3025,8 @@ amiga_select_profile (const char *name)
   if (!amiga_devpac && !amiga_native_phx && strcmp (name, "vasm"))
     as_fatal (_("expected --amiga-compat=devpac, genam, phxass or vasm"));
   amiga_mot = flag_mri = flag_m68k_mri = 1;
+  /* d(An) has a 16-bit displacement on all processors.  */
+  flag_short_refs = 1;
   m68k_comment_chars = "";
 }
 

@@ -1262,6 +1262,39 @@ amiga_equ_register (symbolS *sym)
   return true;
 }
 
+/* Whether the value of SYM has at most *BUDGET terms.  A variable that
+   depends on itself twice, for example in both arms of a condition that is
+   not known yet, doubles its terms with every SET.  */
+static bool
+amiga_simple_value (symbolS *sym, int *budget)
+{
+  if (--*budget < 0)
+    return false;
+  if (symbol_constant_p (sym)
+      || (S_GET_SEGMENT (sym) != expr_section && !symbol_equated_p (sym)))
+    return true;
+
+  expressionS *e = symbol_get_value_expression (sym);
+  switch (e->X_op)
+    {
+    case O_illegal:
+    case O_absent:
+    case O_constant:
+    case O_register:
+    case O_big:
+      return true;
+    case O_symbol:
+    case O_uminus:
+    case O_bit_not:
+    case O_logical_not:
+      return amiga_simple_value (e->X_add_symbol, budget);
+    default:
+      return (amiga_simple_value (e->X_add_symbol, budget)
+	      && (!e->X_op_symbol
+		  || amiga_simple_value (e->X_op_symbol, budget)));
+    }
+}
+
 /* Give NAME the value of the operand.  SET can change it again.  */
 static void
 amiga_assign (char *name, bool set)
@@ -1325,6 +1358,14 @@ amiga_assign (char *name, bool set)
       symbol_set_value_expression (sym, symbol_get_value_expression (value));
       symbol_set_frag (sym, symbol_get_frag (value));
       copy_symbol_attributes (sym, value);
+      int budget = 20000;
+      if (!amiga_simple_value (sym, &budget))
+	{
+	  as_bad (_("the value of `%s' depends on too many unknown terms"),
+		  name);
+	  S_SET_SEGMENT (sym, absolute_section);
+	  S_SET_VALUE (sym, 0);
+	}
     }
   else
     {
@@ -1557,9 +1598,8 @@ amiga_set_precedence (void)
     expr_set_rank (ranks[i].op, ranks[i].rank);
 }
 
-/* Compute "*RESULT OP RIGHT".  Division and ordered comparisons are signed
-   and shifts are logical, all on 32 bits.  A true logical expression is
-   -1.  */
+/* Compute "*RESULT OP RIGHT".  Division, right shifts and ordered comparisons are
+   signed and use 32 bits.  A true logical expression is -1.  */
 static bool
 amiga_fold (operatorT op, valueT *result, valueT operand)
 {
