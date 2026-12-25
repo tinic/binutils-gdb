@@ -4547,6 +4547,23 @@ m68k_fix_size (int wid)
     }
 }
 
+/* Settle the architecture from the options and directives so far.  */
+
+static void
+m68k_finish_arch (void)
+{
+  if (!selected_cpu && !selected_arch)
+    {
+      /* We've not selected an architecture yet.  Set the default
+	 now.  We do this lazily so that an initial .cpu or .arch directive
+	 can specify.  */
+      if (!m68k_set_cpu (TARGET_CPU, 1, 1))
+	as_bad (_("unrecognized default cpu `%s'"), TARGET_CPU);
+    }
+  if (!initialized)
+    m68k_init_arch ();
+}
+
 void
 md_assemble (char *str)
 {
@@ -4558,16 +4575,7 @@ md_assemble (char *str)
   int shorts_this_frag;
   fixS *fixP;
 
-  if (!selected_cpu && !selected_arch)
-    {
-      /* We've not selected an architecture yet.  Set the default
-	 now.  We do this lazily so that an initial .cpu or .arch directive
-	 can specify.  */
-      if (!m68k_set_cpu (TARGET_CPU, 1, 1))
-	as_bad (_("unrecognized default cpu `%s'"), TARGET_CPU);
-    }
-  if (!initialized)
-    m68k_init_arch ();
+  m68k_finish_arch ();
 
   /* In MRI mode, the instruction and operands are separated by a
      space.  Anything following the operands is a comment.  The label
@@ -5940,6 +5948,10 @@ mri_chip (void)
       return;
     }
   *input_line_pointer = c;
+
+  /* The first instruction would add the architecture of the options to
+     the one set here.  */
+  m68k_finish_arch ();
 
   if (*input_line_pointer == '/')
     current_architecture = 0;
