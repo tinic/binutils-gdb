@@ -251,7 +251,7 @@ static bool amiga_write_armap (bfd *, unsigned int,
 static int determine_type (arelent *);
 static bool amiga_write_section_contents (bfd *, sec_ptr,
 	sec_ptr, unsigned long, int *, int);
-static bool amiga_write_symbols (bfd *, sec_ptr);
+static bool amiga_write_symbols (bfd *, sec_ptr, bool);
 static bool amiga_get_section_contents (bfd *, sec_ptr, void *,
 	file_ptr, bfd_size_type);
 static bool amiga_new_section_hook (bfd *, sec_ptr);
@@ -2270,7 +2270,9 @@ amiga_write_object_contents (
 
       /* Write out unit header */
       n[0]=HUNK_UNIT;
-      if (!write_longs (n, 1, abfd) || !write_name (abfd, abfd->filename, 0))
+      const char *unit = AMIGA_DATA (abfd)->unit_name;
+      if (!write_longs (n, 1, abfd)
+	  || !write_name (abfd, unit ? unit : abfd->filename, 0))
 	return false;
 
       unsigned i;
@@ -2339,6 +2341,14 @@ amiga_write_object_contents (
   for (p=abfd->sections; p!=NULL; p=p->next)
     max_hunk++;
 
+  /* Common definitions go out once, with .bss as the third section or
+     else with the last section that is written.  */
+  sec_ptr common_sec = NULL;
+  for (p=abfd->sections; p!=NULL; p=p->next)
+    if (index_map[p->index] >= 0
+	&& (common_sec == NULL || common_sec->index != 2))
+      common_sec = p;
+
   /* Write out every section */
   for (p=abfd->sections; p!=NULL; p=p->next)
     {
@@ -2349,7 +2359,7 @@ amiga_write_object_contents (
       if (!amiga_write_section_contents (abfd, p, data_sec, ddrels, index_map, max_hunk))
 	return false;
 
-      if (!amiga_write_symbols (abfd,p)) /* Write out symbols + HUNK_END */
+      if (!amiga_write_symbols (abfd, p, p == common_sec)) /* Write out symbols + HUNK_END */
 	return false;
     }/* of for sections */
 
@@ -3117,7 +3127,7 @@ amiga_write_lto_undefined_symbols (bfd *abfd,
 }
 
 static bool amiga_write_symbols (
-  bfd *abfd, sec_ptr section)
+  bfd *abfd, sec_ptr section, bool commons)
 {
   sec_ptr osection;
   asymbol *sym_p;
@@ -3396,7 +3406,7 @@ static bool amiga_write_symbols (
       else
 	{
 	  /* write common definitions as bss common references */
-	  if (bfd_is_com_section(osection->output_section) && section->index == 2)
+	  if (bfd_is_com_section(osection->output_section) && commons)
 	    {
 	      if ((symbol_count++)==0) /* First write out the header */
 		{

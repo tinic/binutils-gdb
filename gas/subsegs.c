@@ -255,6 +255,13 @@ section_symbol (segT sec)
      sure an undefined_section symbol isn't equated to some other
      undefined symbol.  */
   s = symbol_find (sec->symbol->name);
+#ifdef TE_AMIGA
+  /* Motorola sources commonly name a section after a routine.  An
+     undefined reference to that routine must stay external.  */
+  if (amiga_mot)
+    s = symbol_create (sec->symbol->name, sec, &zero_address_frag, 0);
+  else
+#endif
   if (s == NULL
       || S_GET_SEGMENT (s) != undefined_section
       || !symbol_constant_p (s))

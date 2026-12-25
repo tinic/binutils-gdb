@@ -951,6 +951,26 @@ print_lines (list_info_type *list, unsigned int lineno,
     }
 }
 
+#ifdef TE_AMIGA
+/* Private equates are removed before the symbol listing is printed.
+   Keep them available to builds which exchange addresses via -as.  */
+struct amiga_equate
+{
+  symbolS *symbol;
+  struct amiga_equate *next;
+};
+static struct amiga_equate *amiga_equates;
+
+void
+listing_amiga_equate (symbolS *sym)
+{
+  struct amiga_equate *item = XNEW (struct amiga_equate);
+  item->symbol = sym;
+  item->next = amiga_equates;
+  amiga_equates = item;
+}
+#endif
+
 static void
 list_symbol_table (void)
 {
@@ -1004,6 +1024,27 @@ list_symbol_table (void)
 	}
 
     }
+#ifdef TE_AMIGA
+  while (amiga_equates)
+    {
+      char buf[30];
+      struct amiga_equate *item = amiga_equates;
+      ptr = item->symbol;
+      amiga_equates = item->next;
+      free (item);
+      if (!got_some)
+	{
+	  fprintf (list_file, "DEFINED SYMBOLS\n");
+	  on_page++;
+	  got_some = 1;
+	}
+      bfd_sprintf_vma (stdoutput, buf, S_GET_VALUE (ptr));
+      fprintf (list_file, "%33s:%s %s\n", segment_name (absolute_section),
+	       buf, S_GET_NAME (ptr));
+      on_page++;
+      listing_page (NULL);
+    }
+#endif
   if (!got_some)
     {
       fprintf (list_file, "NO DEFINED SYMBOLS\n");

@@ -153,6 +153,19 @@ buffer_and_nest (const char *from, const char *to, sb *ptr,
 		 colon after a label.  If we do have a colon on the
 		 first label then handle more than one label on the
 		 line, assuming that each label has a colon.  */
+#ifdef TE_AMIGA
+	      /* Asm-One permits a column-one label on ENDM.  vasm
+		 discards it with the directive, so flag the lost label.  */
+	      if (amiga_mot && !had_colon && line_start < ptr->len
+		  && is_name_beginner (ptr->ptr[line_start])
+		  && i + to_len <= ptr->len
+		  && !strncasecmp (ptr->ptr + i, to, to_len)
+		  && (i + to_len == ptr->len || is_whitespace (ptr->ptr[i + to_len])))
+		{
+		  as_warn (_("ignoring label on %s"), to);
+		  break;
+		}
+#endif
 	      if (LABELS_WITHOUT_COLONS && !had_colon)
 		break;
 	      i = line_start;
@@ -283,15 +296,57 @@ getstring (size_t idx, sb *in, sb *acc)
       if (in->ptr[idx] == '<')
 	{
 	  int nest = 0;
+#ifdef TE_AMIGA
+	  char quote = 0;
+	  bool closed = false;
+	  size_t start = acc->len;
+#endif
 	  idx++;
 	  while (idx < in->len)
 	    {
-	      if (in->ptr[idx] == '!' && idx + 1 < in->len)
+#ifdef TE_AMIGA
+	      /* A quoted macro argument may itself contain < or >.
+		 Preserve its delimiters for the expanded statement.  */
+	      if (amiga_mot && (quote || in->ptr[idx] == '"'
+				|| in->ptr[idx] == '\'' || in->ptr[idx] == '`'))
+		{
+		  char ch = in->ptr[idx++];
+		  sb_add_char (acc, ch);
+		  /* An unmatched apostrophe can be literal text.  */
+		  if (!quote && memchr (in->ptr + idx, ch, in->len - idx))
+		    quote = ch;
+		  else if (ch == quote)
+		    quote = 0;
+		  continue;
+		}
+#endif
+	      if (in->ptr[idx] == '!' && idx + 1 < in->len
+#ifdef TE_AMIGA
+		  && !amiga_mot
+#endif
+		  )
 		idx++;
+#ifdef TE_AMIGA
+	      /* The original assemblers do not nest angle brackets.
+		 A doubled > is part of the argument.  Devpac stores one
+		 character for it and PhxAss stores both.  */
+	      else if (amiga_mot && in->ptr[idx] == '<')
+		;
+	      else if (amiga_mot && in->ptr[idx] == '>' && idx + 1 < in->len
+		       && in->ptr[idx + 1] == '>')
+		{
+		  ++idx;
+		  if (amiga_native_phx)
+		    sb_add_char (acc, '>');
+		}
+#endif
 	      else if (in->ptr[idx] == '>')
 		{
 		  if (nest == 0)
 		    {
+#ifdef TE_AMIGA
+		      closed = true;
+#endif
 		      idx++;
 		      break;
 		    }
@@ -303,6 +358,13 @@ getstring (size_t idx, sb *in, sb *acc)
 	      sb_add_char (acc, in->ptr[idx]);
 	      idx++;
 	    }
+#ifdef TE_AMIGA
+	  /* The line end closes the argument.  Drop the blank that a
+	     carriage return leaves there.  */
+	  if (amiga_mot && !closed)
+	    while (acc->len > start && is_whitespace (acc->ptr[acc->len - 1]))
+	      --acc->len;
+#endif
 	}
       else if (in->ptr[idx] == '"' || in->ptr[idx] == '\'')
 	{
@@ -371,7 +433,11 @@ get_any_string (size_t idx, sb *in, sb *out)
 	  sprintf (buf, "%" PRId64, (int64_t) ex.X_add_number);
 	  sb_add_string (out, buf);
 	}
-      else if (in->ptr[idx] == '"'
+      else if ((in->ptr[idx] == '"'
+#ifdef TC_MRI_POSITIONAL_MACROS
+		&& !TC_MRI_POSITIONAL_MACROS
+#endif
+		)
 	       || (in->ptr[idx] == '<' && (flag_macro_alternate || flag_mri))
 	       || (flag_macro_alternate && in->ptr[idx] == '\''))
 	{
@@ -395,8 +461,15 @@ get_any_string (size_t idx, sb *in, sb *out)
 	  *in_br = '\0';
 	  while (idx < in->len
 		 && (*in_br || !is_whitespace (in->ptr[idx]))
-		 && in->ptr[idx] != ','
+		 && (in->ptr[idx] != ','
+#ifdef TC_MRI_POSITIONAL_MACROS
+		     || (TC_MRI_POSITIONAL_MACROS && *in_br)
+#endif
+		     )
 		 && (in->ptr[idx] != '<'
+#ifdef TC_MRI_POSITIONAL_MACROS
+		     || TC_MRI_POSITIONAL_MACROS
+#endif
 		     || (! flag_macro_alternate && ! flag_mri)))
 	    {
 	      char tchar = in->ptr[idx];
@@ -620,8 +693,67 @@ free_macro (macro_entry *macro)
   htab_delete (macro->formal_hash);
   sb_kill (&macro->sub);
   free ((char *) macro->name);
+#ifdef TE_AMIGA
+  free (macro->original_name);
+  if (macro->other)
+    free_macro (macro->other);
+#endif
   free (macro);
 }
+
+#ifdef TE_AMIGA
+/* Find the macro that NAME calls.  Names that differ only in case can
+   be separate macros.  The exact spelling comes first.  Unless EXACT,
+   another spelling finds the latest of them, but does not hide a
+   machine instruction, as with a macro Move that uses MOVE.  */
+
+macro_entry *
+amiga_find_macro (const char *name, bool exact)
+{
+  char *key = xstrdup (name);
+  if (!amiga_case_macros)
+    for (char *p = key; *p; ++p)
+      *p = TOLOWER (*p);
+  macro_entry *head = str_hash_find (macro_hash, key);
+  macro_entry *found = head;
+  while (found && found->original_name && strcmp (found->original_name, name))
+    found = found->other;
+  if (!found && head && !exact && !amiga_is_instruction (key))
+    found = head->other ? head->other : head;
+  free (key);
+  return found;
+}
+
+/* Remove MACRO from the macros that share its name.  */
+
+static void
+amiga_remove_macro (macro_entry *macro)
+{
+  macro_entry *head = str_hash_find (macro_hash, macro->name);
+  if (head == macro)
+    {
+      macro_entry *rest = macro->other;
+      macro->other = NULL;
+      if (rest)
+	{
+	  /* The key belongs to the entry that is freed.  */
+	  str_hash_delete (macro_hash, macro->name);
+	  str_hash_insert (macro_hash, rest->name, rest, 0);
+	}
+      else
+	str_hash_delete (macro_hash, macro->name);
+      return;
+    }
+  while (head && head->other != macro)
+    head = head->other;
+  if (head)
+    {
+      head->other = macro->other;
+      macro->other = NULL;
+      free_macro (macro);
+    }
+}
+#endif
 
 /* Define a new macro.  */
 
@@ -669,7 +801,19 @@ define_macro (sb *in, sb *label, size_t (*get_line) (sb *))
     {
       size_t cidx;
 
-      idx = get_token (idx, in, &name);
+#ifdef TE_AMIGA
+      /* Older PhxAss sources use MACRO<name> without a separator.  */
+      if (amiga_mot && idx < in->len && in->ptr[idx] == '<')
+	{
+	  idx = get_token (idx + 1, in, &name);
+	  if (idx == in->len || in->ptr[idx] != '>')
+	    error = _("missing `>' after macro name `%s'");
+	  else
+	    ++idx;
+	}
+      else
+#endif
+	idx = get_token (idx, in, &name);
       macro->name = sb_terminate (&name);
       if (name.len == 0)
 	error = _("Missing macro name");
@@ -684,10 +828,37 @@ define_macro (sb *in, sb *label, size_t (*get_line) (sb *))
     error = _("Bad parameter list for macro `%s'");
 
   /* And stick it in the macro hash table.  */
-  for (idx = 0; idx < name.len; idx++)
-    name.ptr[idx] = TOLOWER (name.ptr[idx]);
+#ifdef TE_AMIGA
+  /* IFMACROD tests the original spelling, unlike MRI invocation.  */
+  macro->original_name = amiga_mot ? xstrdup (macro->name) : NULL;
+  macro->other = NULL;
+#endif
+#ifdef TE_AMIGA
+  if (!amiga_case_macros)
+#endif
+    for (idx = 0; idx < name.len; idx++)
+      name.ptr[idx] = TOLOWER (name.ptr[idx]);
   if (!error)
     {
+#ifdef TE_AMIGA
+      macro_entry *same = NULL;
+      if (amiga_mot)
+	{
+	  same = amiga_find_macro (macro->original_name, true);
+	  if (same)
+	    {
+	      as_warn (_("redefining macro `%s'"), macro->original_name);
+	      amiga_remove_macro (same);
+	    }
+	  same = str_hash_find (macro_hash, macro->name);
+	}
+      if (same)
+	{
+	  macro->other = same->other;
+	  same->other = macro;
+	}
+      else
+#endif
       if (str_hash_insert (macro_hash, macro->name, macro, 0) != NULL)
 	error = _("Macro `%s' was already defined");
     }
@@ -767,6 +938,50 @@ sub_actual (size_t start, sb *in, sb *t, struct htab *formal_hash,
   return src;
 }
 
+#ifdef TE_AMIGA
+/* CARG is mutable inside REPT.  Unnamed formals are normally discarded
+   before GAS reads the expanded statements, so retain their text only
+   for invocations using the dynamic argument selector.  */
+struct amiga_call
+{
+  struct amiga_call *parent;
+  valueT saved;
+  char **args;
+  size_t count;
+};
+
+static struct amiga_call *amiga_calls;
+
+const char *
+amiga_current_argument (char selector)
+{
+  if (!amiga_calls || !amiga_calls->args)
+    return NULL;
+  symbolS *cursor = symbol_find ("CARG");
+  valueT index = S_GET_VALUE (cursor);
+  /* Post-increment and post-decrement also step past empty arguments.  */
+  if (selector != '.')
+    S_SET_VALUE (cursor, selector == '+' ? index + 1 : index - 1);
+  if (!index || index > amiga_calls->count || !amiga_calls->args[index - 1])
+    return "";
+  return amiga_calls->args[index - 1];
+}
+
+void
+amiga_macro_end (void)
+{
+  if (!amiga_calls)
+    return;
+  struct amiga_call *call = amiga_calls;
+  amiga_calls = call->parent;
+  S_SET_VALUE (symbol_find ("CARG"), call->saved);
+  for (size_t i = 0; i < call->count; ++i)
+    free (call->args[i]);
+  free (call->args);
+  free (call);
+}
+#endif
+
 /* Expand the body of a macro.  */
 
 static const char *
@@ -787,6 +1002,13 @@ macro_expand_body (sb *in, sb *out, formal_entry *formals,
       if (in->ptr[src] == '&')
 	{
 	  sb_reset (&t);
+#ifdef TE_AMIGA
+	  /* In Motorola expressions && is a logical operator, including
+	     when followed by a positional macro parameter.  */
+	  if (amiga_mot)
+	    sb_add_char (out, in->ptr[src++]);
+	  else
+#endif
 	  if (flag_mri)
 	    {
 	      if (src + 1 < in->len && in->ptr[src + 1] == '&')
@@ -826,8 +1048,35 @@ macro_expand_body (sb *in, sb *out, formal_entry *formals,
 	      char buffer[12];
 	      src++;
 	      sprintf (buffer, "%u", macro_number);
+#ifdef TC_MRI_POSITIONAL_MACROS
+	      /* A unique suffix can also start a symbol in Amiga macros.  */
+	      if (TC_MRI_POSITIONAL_MACROS)
+		sb_add_char (out, '_');
+#endif
 	      sb_add_string (out, buffer);
 	    }
+#ifdef TE_AMIGA
+	  else if (amiga_mot && macro && src < in->len
+		   && (in->ptr[src] == '.' || in->ptr[src] == '+'
+		       || in->ptr[src] == '-'))
+	    {
+	      struct amiga_call *call = amiga_calls;
+	      /* Save the arguments for line-by-line substitution.  */
+	      if (!call->args)
+		{
+		  for (formal_entry *f = formals; f; f = f->next)
+		    if (f->index >= 0 && (size_t) f->index >= call->count)
+		      call->count = f->index + 1;
+		  call->args = XCNEWVEC (char *, call->count + 1);
+		  for (formal_entry *f = formals; f; f = f->next)
+		    if (f->index >= 0)
+		      call->args[f->index] = xstrdup (sb_terminate
+			(f->actual.len ? &f->actual : &f->def));
+		}
+	      sb_add_char (out, '\\');
+	      sb_add_char (out, in->ptr[src++]);
+	    }
+#endif
 	  else if (src < in->len && in->ptr[src] == '+')
 	    {
 	      /* Sub in the current macro invocation number.  */
@@ -845,6 +1094,45 @@ macro_expand_body (sb *in, sb *out, formal_entry *formals,
 	      sb_add_char (out, '&');
 	      src++;
 	    }
+#ifdef TE_AMIGA
+	  else if (amiga_mot && src + 7 <= in->len
+		   && !memcmp (in->ptr + src, "<REPTN>", 7))
+	    {
+	      char index[32];
+	      snprintf (index, sizeof (index), "%" PRId64,
+			(int64_t) S_GET_VALUE (symbol_find ("REPTN")));
+	      sb_add_string (out, index);
+	      src += 7;
+	    }
+	  else if (amiga_mot && macro && src + 1 < in->len
+		   && in->ptr[src] == '?' && ISDIGIT (in->ptr[src + 1]))
+	    {
+	      /* \?1 is the length of the first argument as written, with
+		 its quotes.  The size qualifier always counts as one.  */
+	      char buffer[24];
+	      int ind = in->ptr[src + 1] - '0';
+	      size_t len = ind == 0;
+	      for (formal_entry *f = formals; f && ind; f = f->next)
+		if (f->index == ind - 1)
+		  {
+		    len = f->actual.len ? f->actual.len : f->def.len;
+		    break;
+		  }
+	      sprintf (buffer, "%lu", (unsigned long) len);
+	      sb_add_string (out, buffer);
+	      src += 2;
+	    }
+	  else if (amiga_mot && src < in->len && in->ptr[src] == '#')
+	    {
+	      ++src;
+	      for (formal_entry *f = formals; f; f = f->next)
+		if (f->index == NARG_INDEX)
+		  {
+		    sb_add_sb (out, &f->actual);
+		    break;
+		  }
+	    }
+#endif
 	  else if (flag_mri && src < in->len && ISALNUM (in->ptr[src]))
 	    {
 	      int ind;
@@ -868,6 +1156,16 @@ macro_expand_body (sb *in, sb *out, formal_entry *formals,
 		      break;
 		    }
 		}
+#ifdef TE_AMIGA
+	      /* A missing size qualifier defaults to word.  GenAm and
+		 native PhxAss use an upper-case default.  */
+	      if (amiga_mot && macro && !f && ind == 0)
+		sb_add_char (out, amiga_native_phx || amiga_genam ? 'W' : 'w');
+	      /* Unbound alphabetic escapes in a quoted Motorola macro
+		 string keep the letter.  Bound extended arguments still win.  */
+	      if (amiga_mot && !amiga_native_phx && inquote && !f && ind >= 10)
+		sb_add_char (out, in->ptr[src - 1]);
+#endif
 	    }
 	  else
 	    {
@@ -1047,6 +1345,10 @@ macro_expand (size_t idx, sb *in, macro_entry *m, sb *out)
 	      m->formals = n;
 
 	      idx = get_any_string (idx, in, &n->actual);
+#ifdef TE_AMIGA
+	      if (amiga_native_phx && n->actual.len == 1)
+		n->actual.ptr[0] = TOUPPER (n->actual.ptr[0]);
+#endif
 	    }
 	}
     }
@@ -1125,6 +1427,9 @@ macro_expand (size_t idx, sb *in, macro_entry *m, sb *out)
 	      f->index = c;
 	    }
 
+#ifdef TE_AMIGA
+	  bool angle = amiga_mot && in->ptr[idx] == '<';
+#endif
 	  if (f->type != FORMAL_VARARG)
 	    idx = get_any_string (idx, in, &f->actual);
 	  else if (idx < in->len)
@@ -1132,6 +1437,22 @@ macro_expand (size_t idx, sb *in, macro_entry *m, sb *out)
 	      sb_add_buffer (&f->actual, in->ptr + idx, in->len - idx);
 	      idx = in->len;
 	    }
+#ifdef TE_AMIGA
+	  /* Text after the closing bracket is dropped by Devpac and
+	     joined to the argument by PhxAss.  */
+	  if (angle)
+	    while (idx < in->len && in->ptr[idx] != ','
+		   && !is_whitespace (in->ptr[idx]))
+	      {
+		if (amiga_native_phx)
+		  sb_add_char (&f->actual, in->ptr[idx]);
+		++idx;
+	      }
+	  /* An empty argument still counts.  */
+	  if (amiga_mot)
+	    ++narg;
+	  else
+#endif
 	  if (f->actual.len > 0)
 	    ++narg;
 	  do
@@ -1146,7 +1467,13 @@ macro_expand (size_t idx, sb *in, macro_entry *m, sb *out)
       else
 	{
 	  if (idx < in->len && in->ptr[idx] == ',')
-	    ++idx;
+	    {
+	      ++idx;
+#ifdef TC_MRI_COMMA_SPACE
+	      if (TC_MRI_COMMA_SPACE)
+		idx = sb_skip_white (idx, in);
+#endif
+	    }
 	  if (idx < in->len && is_whitespace (in->ptr[idx]))
 	    break;
 	}
@@ -1230,10 +1557,31 @@ check_macro (const char *line, sb *expand,
     ++s;
 
   copy = xmemdup0 (line, s - line);
-  for (cls = copy; *cls != '\0'; cls ++)
-    *cls = TOLOWER (*cls);
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    macro = amiga_find_macro (copy, false);
+  else
+#endif
+    {
+      for (cls = copy; *cls != '\0'; cls ++)
+	*cls = TOLOWER (*cls);
 
-  macro = str_hash_find (macro_hash, copy);
+      macro = str_hash_find (macro_hash, copy);
+    }
+#ifdef TE_AMIGA
+  /* Prefer an exact match for dotted names.  Otherwise pass the
+     suffix to MRI's qualifier parser for the macro's argument zero.  */
+  if (!macro && amiga_mot)
+    {
+      char *dot = strrchr (copy, '.');
+      if (dot && dot != copy && dot[1])
+	{
+	  *dot = 0;
+	  macro = amiga_find_macro (copy, false);
+	  s = line + (dot - copy);
+	}
+    }
+#endif
   free (copy);
 
   if (macro == NULL)
@@ -1245,6 +1593,17 @@ check_macro (const char *line, sb *expand,
     sb_add_char (&line_sb, *s++);
 
   sb_new (expand);
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    {
+      struct amiga_call *call = XCNEW (struct amiga_call);
+      call->parent = amiga_calls;
+      amiga_calls = call;
+      symbolS *carg = symbol_find ("CARG");
+      call->saved = S_GET_VALUE (carg);
+      S_SET_VALUE (carg, 1);
+    }
+#endif
   *error = macro_expand (0, &line_sb, macro, expand);
 
   sb_kill (&line_sb);
@@ -1265,10 +1624,21 @@ delete_macro (const char *name)
   size_t i, len;
   macro_entry *macro;
 
+#ifdef TE_AMIGA
+  if (amiga_mot && (macro = amiga_find_macro (name, false)) != NULL)
+    {
+      amiga_remove_macro (macro);
+      return;
+    }
+#endif
   len = strlen (name);
   copy = XNEWVEC (char, len + 1);
   for (i = 0; i < len; ++i)
+#ifdef TE_AMIGA
+    copy[i] = amiga_case_macros ? name[i] : TOLOWER (name[i]);
+#else
     copy[i] = TOLOWER (name[i]);
+#endif
   copy[i] = '\0';
 
   macro = str_hash_find (macro_hash, copy);

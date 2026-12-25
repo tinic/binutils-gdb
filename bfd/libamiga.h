@@ -262,6 +262,7 @@ typedef struct amiga_data_struct {
 
   bool vma_reloc; /* SBF: relocate using vma addresses. */
   asection *last_hunk_section; /* amiga_get_section_by_hunk_number's cache */
+  const char *unit_name; /* Optional HUNK_UNIT name specified by IDNT.  */
 } amiga_data_type;
 
 #define adata(bfd)	((bfd)->tdata.amiga_data->a)

@@ -847,6 +847,14 @@ operand (expressionS *expressionP, enum expr_mode mode)
 #endif
 
     case '0':
+#ifdef TE_AMIGA
+      if (amiga_mot && (name = amiga_padded_label (0)) != NULL)
+	{
+	  expressionP->X_op = O_symbol;
+	  expressionP->X_add_symbol = symbol_find_or_make (name);
+	  break;
+	}
+#endif
       /* Non-decimal radix.  */
 
       if (NUMBERS_WITH_SUFFIX || flag_m68k_mri)
@@ -1071,11 +1079,64 @@ operand (expressionS *expressionP, enum expr_mode mode)
 	  break;
 	}
 
-      mri_char_constant (expressionP);
-      break;
+#ifdef TE_AMIGA
+      if (!amiga_mot)
+#endif
+	{
+	  mri_char_constant (expressionP);
+	  break;
+	}
 
 #ifdef TC_M68K
+      /* Fall through.  */
     case '"':
+#ifdef TE_AMIGA
+    case '`':
+      if (c == '`' && !amiga_mot)
+	goto de_fault;
+      if (amiga_mot)
+	{
+	  /* Numeric literals pack bytes from the right for each delimiter.
+	     MRI otherwise pads a three-byte constant on the right.  */
+	  unsigned char quote = input_line_pointer[-1];
+	  valueT value = 0;
+	  unsigned int length = 0;
+	  while (*input_line_pointer && *input_line_pointer != '\n')
+	    {
+	      unsigned char ch = *input_line_pointer++;
+	      if (ch == quote)
+		{
+		  if (*input_line_pointer != quote)
+		    {
+		      /* PhxAss packs numeric literals into a 32-bit
+			 accumulator, retaining the final four bytes.  */
+		      if (amiga_native_phx)
+			value = (uint32_t) value;
+		      else if (length > sizeof (value))
+			as_bad (_("character constant too large"));
+		      expressionP->X_op = O_constant;
+		      expressionP->X_add_number = value;
+		      goto end_amiga_constant;
+		    }
+		  ++input_line_pointer;
+		}
+	      else if (amiga_esc && ch == '\\')
+		{
+		  int decoded = amiga_escape_char (length ? (int) (value & 255) : -1);
+		  if (decoded < 0)
+		    break;
+		  ch = decoded;
+		}
+	      value = (value << 8) | ch;
+	      ++length;
+	    }
+	  as_bad (_("unterminated character constant"));
+	  expressionP->X_op = O_constant;
+	  expressionP->X_add_number = 0;
+	end_amiga_constant:
+	  break;
+	}
+#endif
       /* Double quote is the bitwise not operator in MRI mode.  */
       if (! flag_m68k_mri)
 	goto de_fault;
@@ -1317,6 +1378,10 @@ operand (expressionS *expressionP, enum expr_mode mode)
       break;
 
     case '@':
+#ifdef TE_AMIGA
+      if (amiga_mot && is_name_beginner (*input_line_pointer))
+	goto de_fault;
+#endif
       if (! flag_m68k_mri)
 	goto de_fault;
       integer_constant (8, expressionP);
@@ -1401,11 +1466,44 @@ operand (expressionS *expressionP, enum expr_mode mode)
 	    }
 #endif
 
+#ifdef TE_AMIGA
+	  if (amiga_mot)
+	    {
+	      if (c == '\\' && input_line_pointer[1] == '.')
+		{
+		  char *prefix = amiga_label_prefix (name);
+		  restore_line_pointer (c);
+		  ++input_line_pointer;
+		  c = get_symbol_name (&name);
+		  name = notes_concat (prefix, name, NULL);
+		}
+	      else
+		name = amiga_scope_label (name, 0);
+	      char *literal = amiga_float_literal (name);
+	      if (literal)
+		{
+		  restore_line_pointer (c);
+		  char *end = input_line_pointer;
+		  input_line_pointer = literal;
+		  floating_constant (expressionP);
+		  input_line_pointer = end;
+		  break;
+		}
+	    }
+#endif
 	  symbolP = symbol_find_or_make (name);
 
 	  /* If we have an absolute symbol or a reg, then we know its
 	     value now.  */
 	  segment = S_GET_SEGMENT (symbolP);
+#ifdef TE_AMIGA
+	  /* A forward field size leaves the structure counter symbolic.
+	     Capture its current expression before another RS or RSRESET.  */
+	  if (amiga_mot && segment == expr_section
+	      && (!strcmp (name, "__RS") || !strcmp (name, "__SO")))
+	    expr_copy (expressionP, symbol_get_value_expression (symbolP));
+	  else
+#endif
 	  if (!expr_defer_p (mode)
 	      && segment == absolute_section
 	      && !S_FORCE_RELOC (symbolP, 0))
@@ -1612,6 +1710,25 @@ expr_set_precedence (void)
       op_rank[O_divide] = STANDARD_MUL_PRECEDENCE;
       op_rank[O_modulus] = STANDARD_MUL_PRECEDENCE;
     }
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    {
+      /* vasm separates &, ^ and |, and compares before testing equality.
+	 Devpac and PhxAss give each group one rank.  PhxAss alone
+	 multiplies before the bitwise operators.  */
+      bool old = amiga_old_precedence ();
+      op_rank[O_uminus] = op_rank[O_bit_not] = op_rank[O_logical_not] = 13;
+      op_rank[O_left_shift] = op_rank[O_right_shift] = 12;
+      op_rank[O_bit_and] = 10;
+      op_rank[O_bit_exclusive_or] = old ? 10 : 9;
+      op_rank[O_bit_inclusive_or] = op_rank[O_bit_or_not] = old ? 10 : 8;
+      op_rank[O_multiply] = op_rank[O_divide] = op_rank[O_modulus]
+	= amiga_native_phx ? 11 : 7;
+      op_rank[O_add] = op_rank[O_subtract] = 6;
+      op_rank[O_lt] = op_rank[O_le] = op_rank[O_ge] = op_rank[O_gt] = 5;
+      op_rank[O_eq] = op_rank[O_ne] = old ? 5 : 4;
+    }
+#endif
 }
 
 void
@@ -1709,6 +1826,16 @@ operatorf (int *num_chars)
 #endif
       return ret;
 
+#ifdef TE_AMIGA
+    case '/':
+      if (amiga_mot && input_line_pointer[1] == '/')
+	{
+	  *num_chars = 2;
+	  return O_modulus;
+	}
+      return op_encoding[c];
+#endif
+
     case '+':
     case '-':
       return op_encoding[c];
@@ -1732,6 +1859,10 @@ operatorf (int *num_chars)
       return ret;
 
     case '=':
+#ifdef TE_AMIGA
+      if (amiga_mot && input_line_pointer[1] != '=')
+	return O_eq;
+#endif
       if (input_line_pointer[1] != '=')
 	return op_encoding[c];
 
@@ -1769,6 +1900,12 @@ operatorf (int *num_chars)
 	    return O_bit_inclusive_or;
 	  return op_encoding[c];
 	}
+
+#ifdef TE_AMIGA
+    case '~':
+      /* Between two operands vasm reads this as exclusive or.  */
+      return amiga_mot ? O_bit_exclusive_or : op_encoding[c];
+#endif
 
     case '|':
       if (input_line_pointer[1] != '|')
@@ -1993,6 +2130,13 @@ expr (int rankarg,		/* Larger # is higher rank.  */
 	{
 	  /* Constant OP constant.  */
 	  offsetT v = right.X_add_number;
+#ifdef TE_AMIGA
+	  if (AMIGA_SIGNED_OP (op_left))
+	    {
+	      resultP->X_add_number = (int32_t) resultP->X_add_number;
+	      v = (int32_t) v;
+	    }
+#endif
 	  if (v == 0 && (op_left == O_divide || op_left == O_modulus))
 	    {
 	      as_warn (_("division by zero"));
@@ -2053,6 +2197,10 @@ expr (int rankarg,		/* Larger # is higher rank.  */
 	      else if (op_left == O_left_shift)
 		resultP->X_add_number
 		  = (valueT) resultP->X_add_number << (valueT) v;
+#ifdef TE_AMIGA
+	      else if (amiga_mot)
+		resultP->X_add_number = amiga_shift_right (resultP->X_add_number, v);
+#endif
 	      else
 		resultP->X_add_number
 		  = (valueT) resultP->X_add_number >> (valueT) v;
@@ -2100,12 +2248,12 @@ expr (int rankarg,		/* Larger # is higher rank.  */
 	      is_unsigned = false;
 	      break;
 	    case O_logical_and:
-	      resultP->X_add_number = resultP->X_add_number && v;
-	      is_unsigned = true;
-	      break;
 	    case O_logical_or:
-	      resultP->X_add_number = resultP->X_add_number || v;
-	      is_unsigned = true;
+	      resultP->X_add_number = (op_left == O_logical_and
+				       ? resultP->X_add_number && v
+				       : resultP->X_add_number || v)
+		? TC_LOGICAL_TRUE : 0;
+	      is_unsigned = TC_LOGICAL_TRUE > 0;
 	      break;
 	    }
 	}
@@ -2380,6 +2528,13 @@ resolve_expression (expressionS *expressionP)
 	}
 
       right += frag_off / OCTETS_PER_BYTE;
+#ifdef TE_AMIGA
+      if (AMIGA_SIGNED_OP (op))
+	{
+	  left = (int32_t) left;
+	  right = (int32_t) right;
+	}
+#endif
       switch (op)
 	{
 	case O_add:			left += right; break;
@@ -2414,6 +2569,10 @@ resolve_expression (expressionS *expressionP)
 	case O_right_shift:
 	  if (right >= sizeof (left) * CHAR_BIT)
 	    left = 0;
+#ifdef TE_AMIGA
+	  else if (amiga_mot)
+	    left = amiga_shift_right (left, right);
+#endif
 	  else
 	    left >>= right;
 	  break;
@@ -2444,8 +2603,8 @@ resolve_expression (expressionS *expressionP)
 	case O_gt:
 	  left = (offsetT) left >  (offsetT) right ? ~ (valueT) 0 : 0;
 	  break;
-	case O_logical_and:	left = left && right; break;
-	case O_logical_or:	left = left || right; break;
+	case O_logical_and:	left = left && right ? TC_LOGICAL_TRUE : 0; break;
+	case O_logical_or:	left = left || right ? TC_LOGICAL_TRUE : 0; break;
 	default:		abort ();
 	}
 

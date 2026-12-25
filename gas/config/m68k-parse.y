@@ -287,6 +287,19 @@ motorola_operand:
 		  op->disp = $2;
 		  op->index = $4;
 		}
+	| '(' zdireg ',' EXPR ',' zapc ')'
+		{
+		  /* Some Amiga assemblers also place the displacement
+		     between a data index and its base register.  */
+#ifdef TE_AMIGA
+		  if (!amiga_mot)
+#endif
+		    yyerror (_("syntax error"));
+		  op->mode = BASE;
+		  op->reg = $6;
+		  op->disp = $4;
+		  op->index = $2;
+		}
 	| '(' zdireg ',' EXPR ')'
 		{
 		  op->mode = BASE;
@@ -645,6 +658,18 @@ reglistpair:
 		  else
 		    $$ = (1 << ($1 + 1)) - 1 - ((1 << $3) - 1);
 		}
+	| reglistpair '-' reglistreg
+		{
+		  /* Devpac syntax d0-a0-a1 extends the range.  */
+#ifdef TE_AMIGA
+		  if (!amiga_mot || (1UL << $3) < (unsigned long) $1)
+#endif
+		    {
+		      yyerror (_("syntax error"));
+		      YYERROR;
+		    }
+		  $$ = ((1 << ($3 + 1)) - 1) & ~(($1 & -$1) - 1);
+		}
 	;
 
 reglistreg:
@@ -715,6 +740,95 @@ m68k_reg_parse (char **ccp)
   c = *p;
   *p = 0;
   symbolp = symbol_find (start);
+#ifdef TE_AMIGA
+  /* A dotted identifier like PC.MSG is a symbol.  Keep the single
+     letter width suffix in register operands such as d0.w*2.  */
+  if (amiga_mot && c == '.' && is_part_of_name (p[1])
+      && (is_part_of_name (p[2]) || !strchr ("bBwWlL", p[1])))
+    {
+      *p = c;
+      return 0;
+    }
+  if (amiga_mot && (*start == '.' || p[-1] == '$'))
+    symbolp = symbol_find (amiga_scope_label (start, 0));
+  /* A structure offset may share a register's spelling.  In an
+     immediate expression use its numeric value, not the alias.  */
+  if (amiga_mot && *strorig != '#' && symbolp
+      && S_GET_SEGMENT (symbolp) != reg_section)
+    {
+      symbolS *alias = amiga_equr_alias (symbolp, false);
+      if (alias)
+	symbolp = alias;
+    }
+  /* PC is a register only as the base in parentheses.  Elsewhere it can
+     name a label.  */
+  if (amiga_mot && !strcasecmp (start, "pc"))
+    {
+      const char *before = start;
+      while (before > strorig && is_whitespace (before[-1]))
+	--before;
+      *p = c;
+      if (before == strorig || !strchr ("(,[", before[-1]))
+	return 0;
+      *ccp = p;
+      return PC;
+    }
+  /* Devpac permits a data label named sp outside register operands.  */
+  if (amiga_devpac && !strcasecmp (start, "sp"))
+    {
+      *p = c;
+      *ccp = p;
+      return ADDR7;
+    }
+  if (amiga_mot && amiga_devpac_fp_operand () && p - start == 3
+      && TOLOWER (start[0]) == 'f' && TOLOWER (start[1]) == 'p'
+      && start[2] >= '0' && start[2] <= '7')
+    {
+      *p = c;
+      *ccp = p;
+      return FP0 + start[2] - '0';
+    }
+  /* The Apollo banks must not reserve labels on classic CPUs.
+     Test at use time since MACHINE can change within a file.  */
+  if (amiga_mot && amiga_apollo_registers ()
+      && p - start >= 2 && p - start <= 3
+      && (TOLOWER (*start) == 'b' || TOLOWER (*start) == 'e')
+      && ISDIGIT (start[1])
+      && (p - start == 2 || (start[1] != '0' && ISDIGIT (start[2]))))
+    {
+      bool data = TOLOWER (*start) == 'e';
+      int n = start[1] - '0';
+      if (p - start == 3)
+	n = n * 10 + start[2] - '0';
+      if (n < (data ? 24 : 8))
+	{
+	  *p = c;
+	  *ccp = p;
+	  return (data ? DATA8 : ADDR8) + n;
+	}
+    }
+  int context_reg = amiga_mot ? amiga_context_register (start) : 0;
+  /* No register can follow #, so there the name means the label.  */
+  if (amiga_mot && !context_reg && *strorig != '#')
+    context_reg = amiga_hidden_register (start);
+  if (context_reg)
+    {
+      *p = c;
+      *ccp = p;
+      return context_reg;
+    }
+  if (amiga_mot && !symbolp && p - start < 32)
+    {
+      /* Register names are case-insensitive. Never fold an ordinary
+	 user symbol to another symbol with a different spelling.  */
+      char lower[32];
+      for (char *q = start; q <= p; ++q)
+	lower[q - start] = TOLOWER (*q);
+      symbolS *candidate = symbol_find (lower);
+      if (candidate && S_GET_SEGMENT (candidate) == reg_section)
+	symbolp = candidate;
+    }
+#endif
   *p = c;
 
   if (symbolp != NULL && S_GET_SEGMENT (symbolp) == reg_section)
@@ -744,6 +858,19 @@ m68k_reg_parse (char **ccp)
   return 0;
 }
 
+#ifdef TE_AMIGA
+/* D0-7/A0-6 inherits the register bank at each shortened endpoint.
+   Match whole components only, leaving unary minus to the expression parser.  */
+static bool
+amiga_range_end (const char *dash)
+{
+  return dash - strorig >= 2 && (dash == strorig + 2 || dash[-3] == '/')
+    && (TOLOWER (dash[-2]) == 'a' || TOLOWER (dash[-2]) == 'd')
+    && dash[-1] >= '0' && dash[-1] <= '7' && *dash == '-'
+    && dash[1] >= '0' && dash[1] <= '7' && (!dash[2] || dash[2] == '/');
+}
+#endif
+
 /* The lexer.  */
 
 static int
@@ -761,10 +888,22 @@ yylex (void)
   if (*str == '\0')
     return 0;
 
+#ifdef TE_AMIGA
+  if (amiga_mot && str > strorig && amiga_range_end (str - 1))
+    {
+      bool addr = TOLOWER (str[-3]) == 'a';
+      yylval.reg = (addr ? ADDR0 : DATA0) + (*str++ - '0');
+      return addr ? AR : DR;
+    }
+#endif
   /* Various special characters are just returned directly.  */
   switch (*str)
     {
     case '@':
+#ifdef TE_AMIGA
+      if (amiga_mot && is_name_beginner (str[1]))
+	break;
+#endif
       /* In MRI mode, this can be the start of an octal number.  */
       if (flag_mri)
 	{
@@ -774,12 +913,19 @@ yylex (void)
 	    break;
 	}
       /* Fall through.  */
+    case '[':
+#ifdef TE_AMIGA
+      /* Asm-One groups immediate arithmetic with square brackets.
+	 Keep the memory-indirect grammar for ([...],...).  */
+      if (amiga_mot && *strorig == '#')
+	break;
+#endif
+      /* Fall through.  */
     case '#':
     case '&':
     case ',':
     case ')':
     case '/':
-    case '[':
     case ']':
     case '<':
     case '>':
@@ -797,6 +943,10 @@ yylex (void)
          expression, unless it it trailed by a '&'(see mac load insn).  */
       if (str[1] == '\0' || (str[1] == '&' && str[2] == '\0'))
 	return *str++;
+#ifdef TE_AMIGA
+      if (amiga_mot && amiga_range_end (str))
+	return *str++;
+#endif
       s = str + 1;
       if (*s == '(')
 	++s;
@@ -1006,6 +1156,20 @@ yylex (void)
 	default:
 	  break;
 	}
+#ifdef TE_AMIGA
+      /* Motorola dot sizes are case insensitive.  GNU colon sizes
+	 retain the AmigaPorts base-relative convention.  */
+      if (amiga_mot && s[-2] == '.')
+	yylval.exp.baserel = 0;
+#endif
+#ifdef TE_AMIGA
+      /* In global\.w the end is a local label, not a size.  */
+      if (amiga_mot && s > str + 3 && s[-2] == '.' && s[-3] == '\\')
+	{
+	  yylval.exp.size = SIZE_UNSPEC;
+	  yylval.exp.baserel = 0;
+	}
+#endif
       if (yylval.exp.size != SIZE_UNSPEC)
 	tail = 2;
     }

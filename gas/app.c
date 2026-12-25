@@ -244,6 +244,13 @@ do_scrub_begin (int m68k_mri ATTRIBUTE_UNUSED)
 #ifdef TC_M68K
   if (m68k_mri)
     {
+#ifdef TE_AMIGA
+      if (amiga_mot)
+	{
+	  lex['"'] = LEX_IS_STRINGQUOTE;
+	  lex['`'] = LEX_IS_STRINGQUOTE;
+	}
+#endif
       lex['\''] = LEX_IS_STRINGQUOTE;
       lex[';'] = LEX_IS_COMMENT_START;
       lex['*'] = LEX_IS_LINE_COMMENT_START;
@@ -272,6 +279,9 @@ do_scrub_begin (int m68k_mri ATTRIBUTE_UNUSED)
 /* Saved state of the scrubber.  */
 static int state;
 static int old_state;
+/* The delimiter can change during a nested macro or include while
+   the outer input buffer ends in the middle of a string.  */
+static char quotechar;
 static const char *out_string;
 static char out_buf[20];
 static int add_newlines;
@@ -288,6 +298,7 @@ struct app_save
 {
   int          state;
   int          old_state;
+  char         quotechar;
   const char * out_string;
   char         out_buf[sizeof (out_buf)];
   int          add_newlines;
@@ -313,6 +324,7 @@ app_push (void)
   saved = XNEW (struct app_save);
   saved->state = state;
   saved->old_state = old_state;
+  saved->quotechar = quotechar;
   saved->out_string = out_string;
   memcpy (saved->out_buf, out_buf, sizeof (out_buf));
   saved->add_newlines = add_newlines;
@@ -352,6 +364,7 @@ app_pop (char *arg)
   /* There is no do_scrub_end ().  */
   state = saved->state;
   old_state = saved->old_state;
+  quotechar = saved->quotechar;
   out_string = saved->out_string;
   memcpy (out_buf, saved->out_buf, sizeof (out_buf));
   add_newlines = saved->add_newlines;
@@ -476,8 +489,6 @@ do_scrub_chars (size_t (*get) (char *, size_t), char *tostart, size_t tolen,
   char *fromend;
   size_t fromlen;
   int ch, ch2 = 0;
-  /* Character that started the string we're working on.  */
-  static char quotechar;
 
   /*State 0: beginning of normal line
 	  1: After first whitespace on line (flush more white)
@@ -670,7 +681,11 @@ do_scrub_chars (size_t (*get) (char *, size_t), char *tostart, size_t tolen,
 	      state = old_state;
 	      PUT (ch);
 	    }
-	  else if (TC_STRING_ESCAPES && ch == '\\')
+	  else if (TC_STRING_ESCAPES && ch == '\\'
+#ifdef TE_AMIGA
+		   && (!amiga_mot || amiga_esc)
+#endif
+		   )
 	    {
 	      state = 6;
 	      PUT (ch);
@@ -681,7 +696,12 @@ do_scrub_chars (size_t (*get) (char *, size_t), char *tostart, size_t tolen,
 		   bne	label	loop if we haven't reach end yet.  */
 	      state = old_state;
 	      UNGET (ch);
-	      PUT ('\'');
+	      /* Leave incomplete double quotes to the operand parser.
+		 They are also legal in trailing Amiga comments.  */
+#ifdef TE_AMIGA
+	      if (!amiga_mot || quotechar == '\'')
+#endif
+		PUT ('\'');
 	    }
 	  else
 	    {
@@ -1155,6 +1175,21 @@ do_scrub_chars (size_t (*get) (char *, size_t), char *tostart, size_t tolen,
 	  break;
 
 	case LEX_IS_STRINGQUOTE:
+#ifdef TE_AMIGA
+	  /* A lone quote after the operands is part of a comment.  Drop
+	     the rest of the line if a ; there would start a statement.  */
+	  if (amiga_mot && state >= 3
+	      && to > tostart && IS_WHITESPACE ((unsigned char) to[-1]))
+	    {
+	      char *eol = memchr (from, '\n', fromend - from);
+	      if (eol && !memchr (from, ch, eol - from)
+		  && memchr (from, ';', eol - from))
+		{
+		  from = eol;
+		  continue;
+		}
+	    }
+#endif
 	  quotechar = ch;
 	  if (state == 10)
 	    {
@@ -1508,6 +1543,10 @@ do_scrub_chars (size_t (*get) (char *, size_t), char *tostart, size_t tolen,
 
 		  ch2 = *(unsigned char *) s;
 		  type = lex[ch2];
+#ifdef TE_AMIGA
+		  if (amiga_mot && ch2 == '<')
+		    break;
+#endif
 		  if (type != 0
 		      && type != LEX_IS_SYMBOL_COMPONENT)
 		    break;
@@ -1538,6 +1577,29 @@ do_scrub_chars (size_t (*get) (char *, size_t), char *tostart, size_t tolen,
 	  /* Fall through.  */
 	default:
 	de_fault:
+#ifdef TE_AMIGA
+	  /* Preserve whitespace in angle-quoted Motorola macro arguments.
+	     A less-than operator after a value stays an operator.  */
+	  if (amiga_mot && ch == '<' && state == 3
+	      && ((to > tostart ? to[-1] : last_char) == ','
+		  || (to > tostart ? to[-1] : last_char) == ' '))
+	    {
+	      /* A left shift cannot start an angle-quoted argument.
+		 Look across input buffer boundaries without consuming it.  */
+	      int next = GET ();
+	      if (next != EOF)
+		UNGET (next);
+	      /* A leading string owns any angle brackets in its text.  */
+	      if (next != '<' && next != '"' && next != '\'')
+		{
+		  quotechar = '>';
+		  old_state = 9;
+		  state = 5;
+		  PUT (ch);
+		  break;
+		}
+	    }
+#endif
 	  /* Some relatively `normal' character.  */
 	  if (state == 0)
 	    {

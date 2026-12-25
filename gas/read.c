@@ -185,6 +185,12 @@ symbolS *mri_common_symbol;
    dc.b, ds.b, or dcb.b.  This variable is set to 1 if an alignment
    may be needed.  */
 static int mri_pending_align;
+#ifdef TE_AMIGA
+static segT amiga_org_bss;
+#endif
+#ifndef TC_MRI_AUTO_ALIGN
+#define TC_MRI_AUTO_ALIGN 1
+#endif
 
 /* Record the current function so that we can issue an error message for
    misplaced .func,.endfunc, and also so that .endfunc needs no
@@ -237,6 +243,11 @@ static void do_s_func (int end_p, const char *default_prefix);
 static void s_altmacro (int);
 static void s_bad_end (int);
 static void s_errwarn_if (int);
+#ifdef TE_AMIGA
+static htab_t amiga_floats;
+static void amiga_float_equ (char *);
+static void pseudo_set_internal (symbolS *, bool);
+#endif
 static void s_reloc (int);
 static int hex_float (int, char *);
 static segT get_known_segmented_expression (expressionS * expP);
@@ -244,6 +255,7 @@ static void pobegin (void);
 static void poend (void);
 static size_t get_macro_line_sb (sb *);
 static void generate_file_debug (void);
+static void s_reserve (int);
 static char *_find_end_of_line (char *, int, int, int);
 #if defined (TE_PE) && defined (O_secrel)
 static void s_cv_comp (int sign);
@@ -268,6 +280,11 @@ read_begin (void)
 
   if (flag_mri)
     lex_type['?'] = LEX_BEGIN_NAME | LEX_NAME;
+#ifdef TE_AMIGA
+  /* Allow @Open without swallowing the @ in GNU a0@ addressing.  */
+  if (amiga_mot)
+    lex_type['@'] |= LEX_BEGIN_NAME;
+#endif
 
   stabs_begin ();
 
@@ -301,11 +318,21 @@ read_begin (void)
 #endif
 }
 
+#ifdef TE_AMIGA
+static htab_t amiga_includes;
+#endif
+
 void
 read_end (void)
 {
   if (!ENABLE_LEAK_CHECK)
     return;
+#ifdef TE_AMIGA
+  if (amiga_floats)
+    htab_delete (amiga_floats);
+  if (amiga_includes)
+    htab_delete (amiga_includes);
+#endif
   stabs_end ();
   poend ();
   _obstack_free (&cond_obstack, NULL);
@@ -378,14 +405,17 @@ static const pseudo_typeS potable[] = {
   {"dcb.s", s_float_space, 'f'},
   {"dcb.w", s_space, 2},
   {"dcb.x", s_float_space, 'x'},
-  {"ds", s_space, 2},
-  {"ds.b", s_space, 1},
-  {"ds.d", s_space, 8},
-  {"ds.l", s_space, 4},
-  {"ds.p", s_space, 'p'},
-  {"ds.s", s_space, 4},
-  {"ds.w", s_space, 2},
-  {"ds.x", s_space, 'x'},
+  {"ds", s_reserve, 2},
+  {"ds.b", s_reserve, 1},
+  {"ds.d", s_reserve, 8},
+  {"ds.l", s_reserve, 4},
+  {"ds.p", s_reserve, 'p'},
+#ifdef TE_AMIGA
+  {"ds.q", s_reserve, 8},
+#endif
+  {"ds.s", s_reserve, 4},
+  {"ds.w", s_reserve, 2},
+  {"ds.x", s_reserve, 'x'},
   {"debug", s_ignore, 0},
 #ifdef S_SET_DESC
   {"desc", s_desc, 0},
@@ -904,6 +934,107 @@ find_no_app (char *s, char next_char)
   return NULL;
 }
 
+#ifdef TE_AMIGA
+/* SET may change between two uses in the same macro.  Expand numeric
+   substitutions as each statement is read, before scanning its labels.  */
+static void
+amiga_numeric_line (void)
+{
+  char *line = input_line_pointer;
+  char *end = memchr (line, '\n', buffer_limit - line);
+  if (!end || !memchr (line, '\\', end - line))
+    return;
+
+  sb out;
+  sb_new (&out);
+  char *start = line;
+  for (char *p = line; p + 1 < end; ++p)
+    if (*p == '\\' && (p[1] == '.' || p[1] == '+' || p[1] == '-'))
+      {
+	const char *arg = amiga_current_argument (p[1]);
+	if (!arg)
+	  continue;
+	sb_add_buffer (&out, start, p - start);
+	sb_add_string (&out, arg);
+	start = p + 2;
+	++p;
+      }
+    else if (*p == '\\' && p[1] == '<' && !amiga_ignoring_input ())
+      {
+	char *name = p + 2;
+	bool hex = *name == '$';
+	if (hex)
+	  ++name;
+	char *close = memchr (name, '>', end - name);
+	if (!close)
+	  {
+	    as_bad (_("unterminated numeric macro substitution"));
+	    break;
+	  }
+	*close = 0;
+	symbolS *sym = symbol_find (amiga_scope_label (name, 0));
+	*close = '>';
+	if (!sym || S_GET_SEGMENT (sym) != absolute_section)
+	  {
+	    as_bad (_("expected absolute symbol in numeric macro substitution"));
+	    break;
+	  }
+	char number[16];
+	snprintf (number, sizeof number, hex ? "%X" : "%u",
+		  (unsigned int) S_GET_VALUE (sym));
+	sb_add_buffer (&out, start, p - start);
+	sb_add_string (&out, number);
+	start = close + 1;
+	p = close;
+      }
+  if (start != line)
+    {
+      sb_add_buffer (&out, start, end + 1 - start);
+      sb_terminate (&out);
+      input_line_pointer = end + 1;
+      input_scrub_insert_line (out.ptr);
+    }
+  sb_kill (&out);
+}
+
+/* Equates bypass colon (), so record their export before equals ().
+   A SET is mutable and does not create an exported absolute constant.  */
+static void
+amiga_export_equate (char *name, char delimiter, const char *rest)
+{
+  if (amiga_mot && delimiter == ':' && *rest == ':')
+    {
+      ++rest;
+      if (is_whitespace (*rest))
+	++rest;
+      if (*rest == '=' || (!strncasecmp (rest, "equ", 3)
+			   && is_whitespace (rest[3])))
+	{
+	  symbolS *sym = symbol_find_or_make (amiga_scope_label (name, 0));
+	  S_SET_EXTERNAL (sym);
+	}
+    }
+}
+#endif
+
+/* Consume the delimiter for either column-one or indented labels.  */
+static void
+consume_label_colon (void)
+{
+#ifdef TE_AMIGA
+  if (amiga_mot && is_whitespace (*input_line_pointer))
+    ++input_line_pointer;
+#endif
+  ++input_line_pointer;
+#ifdef TE_AMIGA
+  if (amiga_mot && *input_line_pointer == ':')
+    {
+      S_SET_EXTERNAL (line_label);
+      ++input_line_pointer;
+    }
+#endif
+}
+
 /* We read the file, putting things into a web that represents what we
    have been reading.  */
 void
@@ -953,6 +1084,10 @@ read_a_source_file (const char *name)
 	  if (was_new_line)
 	    {
 	      symbol_set_value_now (&dot_symbol);
+#ifdef TE_AMIGA
+	      if (amiga_mot && macro_nest)
+		amiga_numeric_line ();
+#endif
 #ifdef md_start_line_hook
 	      md_start_line_hook ();
 #endif
@@ -1064,10 +1199,49 @@ read_a_source_file (const char *name)
 		    {
 		      char *line_start;
 		      int mri_line_macro;
+#ifdef TE_AMIGA
+		      bool equr = false, offset_field = false;
+#endif
 
+#ifdef TE_AMIGA
+		      /* A label before a conditional is part of the skipped
+			 arm.  Still parse the directive in the opcode field.  */
+		      if (amiga_mot && ignore_input ())
+			{
+			  char *rest = input_line_pointer + 1;
+			  while (is_part_of_name (*rest))
+			    ++rest;
+			  if (*rest == ':')
+			    ++rest;
+			  if (is_whitespace (*rest))
+			    ++rest;
+			  if (!strncasecmp (rest, "if", 2)
+			      || !strncasecmp (rest, "endc", 4)
+			      || !strncasecmp (rest, "else", 4)
+			      || !strncasecmp (rest, "elif", 4)
+			      || !strncasecmp (rest, "endif", 5))
+			    {
+			      input_line_pointer = rest;
+			      continue;
+			    }
+			}
+#endif
 		      HANDLE_CONDITIONAL_ASSEMBLY (0);
 
 		      nul_char = get_symbol_name (& line_start);
+#ifdef TE_AMIGA
+		      /* Global\.local defines a label of another scope.  */
+		      bool scoped = (amiga_mot && nul_char == '\\'
+				     && input_line_pointer[1] == '.');
+		      if (scoped)
+			{
+			  char *prefix = amiga_label_prefix (line_start);
+			  restore_line_pointer (nul_char);
+			  ++input_line_pointer;
+			  nul_char = get_symbol_name (& line_start);
+			  line_start = notes_concat (prefix, line_start, NULL);
+			}
+#endif
 		      next_char = (nul_char == '"' ? input_line_pointer[1] : nul_char);
 
 		      /* In MRI mode, the EQU and MACRO pseudoops must
@@ -1077,10 +1251,40 @@ read_a_source_file (const char *name)
 			{
 			  char *rest = input_line_pointer + 1;
 
+#ifdef TE_AMIGA
+			  amiga_export_equate (line_start, next_char, rest);
+#endif
 			  if (*rest == ':')
 			    ++rest;
 			  if (is_whitespace (*rest))
 			    ++rest;
+#ifdef TE_AMIGA
+			  if (amiga_mot && (!strncasecmp (rest, "rs", 2)
+					    || !strncasecmp (rest, "so", 2)
+					    || !strncasecmp (rest, "fo", 2)))
+			    {
+			      const char *end = rest + 2;
+			      if (*end == '.' && end[1] && strchr ("bBwWlL", end[1]))
+				end += 2;
+			      offset_field = is_whitespace (*end) || is_end_of_stmt (*end);
+			    }
+			  equr = (amiga_mot && !strncasecmp (rest, "equr", 4)
+				  && is_whitespace (rest[4]));
+			  if (amiga_mot && (next_char == '=' || *rest == '='))
+			    {
+			      if (next_char != '=')
+				input_line_pointer = rest;
+			      equals (line_start, 0);
+			      continue;
+			    }
+			  if (amiga_mot && !strncasecmp (rest, "equ.x", 5)
+			      && is_whitespace (rest[5]))
+			    {
+			      input_line_pointer = rest + 6;
+			      amiga_float_equ (amiga_scope_label (line_start, 0));
+			      continue;
+			    }
+#endif
 			  if ((strncasecmp (rest, "EQU", 3) == 0
 			       || strncasecmp (rest, "SET", 3) == 0)
 			      && is_whitespace (rest[3]))
@@ -1104,15 +1308,41 @@ read_a_source_file (const char *name)
 			  && TC_START_LABEL_WITHOUT_COLON (nul_char, next_char)
 #endif
 			  )
-			line_label = colon (line_start);
+			{
+#ifdef TE_AMIGA
+			  if (amiga_mot && !scoped)
+			    line_start = amiga_scope_label (line_start, !equr && !offset_field);
+			  symbolS *label = (equr || offset_field)
+			    ? symbol_find (line_start) : NULL;
+			  if (offset_field && label && S_GET_SEGMENT (label) == reg_section)
+			    {
+			      /* Preserve the register for instruction operands.
+				 The structure directive assigns the numeric field.  */
+			      symbolS *reg = amiga_equr_alias (label, true);
+			      S_SET_SEGMENT (reg, reg_section);
+			      S_SET_VALUE (reg, S_GET_VALUE (label));
+			      line_label = label;
+			    }
+			  else if (equr && label && S_IS_DEFINED (label)
+			      && S_GET_SEGMENT (label) != reg_section)
+			    line_label = amiga_equr_alias (label, true);
+			  else
+#endif
+			    line_label = colon (line_start);
+			}
 		      else
 			line_label = symbol_create (line_start,
 						    absolute_section,
 						    &zero_address_frag, 0);
 
 		      next_char = restore_line_pointer (nul_char);
+#ifdef TE_AMIGA
+		      if (amiga_mot && is_whitespace (next_char)
+			  && input_line_pointer[1] == ':')
+			next_char = ':';
+#endif
 		      if (next_char == ':')
-			input_line_pointer++;
+			consume_label_colon ();
 		    }
 		}
 	    }
@@ -1142,6 +1372,17 @@ read_a_source_file (const char *name)
 	      nul_char = get_symbol_name (& s);	/* name's delimiter.  */
 	      next_char = (nul_char == '"' ? input_line_pointer[1] : nul_char);
 	      rest = input_line_pointer + (nul_char == '"' ? 2 : 1);
+#ifdef TE_AMIGA
+	      /* The scrubber has folded label-to-colon spacing to one byte.  */
+	      if (amiga_mot && is_whitespace (next_char) && *rest == ':'
+		  /* A bare current-volume path starts with a colon too.  */
+		  && !(rest[1] && !is_whitespace (rest[1])
+		       && !is_end_of_stmt (rest[1])
+		       && (!strcasecmp (s, "include") || !strcasecmp (s, "incbin")
+			   || !strcasecmp (s, "inciff") || !strcasecmp (s, "inciffp")
+			   || !strcasecmp (s, "incdir"))))
+		next_char = ':';
+#endif
 
 	      /* NEXT_CHAR is character after symbol.
 		 The end of symbol in the input line is now '\0'.
@@ -1152,6 +1393,9 @@ read_a_source_file (const char *name)
 		{
 		  if (flag_m68k_mri)
 		    {
+#ifdef TE_AMIGA
+		      amiga_export_equate (s, next_char, rest);
+#endif
 		      /* In MRI mode, \tsym: set 0 is permitted.  */
 		      if (*rest == ':')
 			++rest;
@@ -1169,9 +1413,14 @@ read_a_source_file (const char *name)
 			}
 		    }
 
+#ifdef TE_AMIGA
+		  /* Indented colon labels also occur inside macro bodies.  */
+		  if (amiga_mot)
+		    s = amiga_scope_label (s, 1);
+#endif
 		  line_label = colon (s);	/* User-defined label.  */
 		  restore_line_pointer (nul_char);
-		  ++ input_line_pointer;
+		  consume_label_colon ();
 #ifdef tc_check_label
 		  tc_check_label (line_label);
 #endif
@@ -1201,6 +1450,13 @@ read_a_source_file (const char *name)
 		{
 		  /* Expect pseudo-op or machine instruction.  */
 		  pop = NULL;
+#ifdef TE_AMIGA
+		  /* Preserve the spelling for macro lookup.  Fold just the
+		     pseudo-op key, and fold the mnemonic after macro lookup.  */
+		  char *amiga_key = NULL;
+		  if (amiga_mot && macro_defined)
+		    amiga_key = xstrdup (s);
+#endif
 
 #ifndef TC_CASE_SENSITIVE
 		  {
@@ -1210,6 +1466,10 @@ read_a_source_file (const char *name)
 			     sizeof (original_case_string) - 1);
 		    original_case_string[sizeof (original_case_string) - 1] = 0;
 
+#ifdef TE_AMIGA
+		    if (amiga_key)
+		      s2 = amiga_key;
+#endif
 		    while (*s2)
 		      {
 			*s2 = TOLOWER (*s2);
@@ -1221,7 +1481,29 @@ read_a_source_file (const char *name)
 		    {
 		      /* The MRI assembler uses pseudo-ops without
 			 a period.  */
+#ifdef TE_AMIGA
+		      pop = str_hash_find (po_hash, amiga_key ? amiga_key : s);
+		      const char *macro_key = amiga_key && !amiga_case_macros ? amiga_key : s;
+#else
 		      pop = str_hash_find (po_hash, s);
+# ifdef TC_MRI_POSITIONAL_MACROS
+		      const char *macro_key = s;
+# endif
+#endif
+#ifdef TC_MRI_POSITIONAL_MACROS
+		      /* NDK headers define macros named BYTE, WORD, etc.  */
+		      if (pop && TC_MRI_POSITIONAL_MACROS && macro_defined
+#ifdef TE_AMIGA
+			  /* A68k sources can supply a fallback EVEN macro.
+			     The native alignment directive takes priority.  */
+			  && !(amiga_mot && strcmp (pop->poc_name, "even") == 0)
+#endif
+			  && str_hash_find (macro_hash, macro_key))
+			pop = NULL;
+#endif
+#ifdef TE_AMIGA
+		      free (amiga_key);
+#endif
 		      if (pop != NULL && pop->poc_handler == NULL)
 			pop = NULL;
 		    }
@@ -1243,11 +1525,21 @@ read_a_source_file (const char *name)
 		      /* In MRI mode, we may need to insert an
 			 automatic alignment directive.  What a hack
 			 this is.  */
+#ifdef TE_AMIGA
+		      /* Even a zero-length DS.W aligns the attached label.  */
+		      if (amiga_auto_align && pop && pop->poc_val > 1
+			  && (pop->poc_handler == cons || pop->poc_handler == s_space
+			      || pop->poc_handler == s_reserve
+			      || pop->poc_handler == s_float_space
+			      || pop->poc_handler == float_cons))
+			mri_pending_align = 1;
+#endif
 		      if (mri_pending_align
 			  && (pop == NULL
 			      || !((pop->poc_handler == cons
 				    && pop->poc_val == 1)
-				   || (pop->poc_handler == s_space
+				   || ((pop->poc_handler == s_space
+					|| pop->poc_handler == s_reserve)
 				       && pop->poc_val == 1)
 #ifdef tc_conditional_pseudoop
 				   || tc_conditional_pseudoop (pop)
@@ -1319,7 +1611,16 @@ read_a_source_file (const char *name)
 
 		      if (macro_defined && try_macro (next_char, s))
 			continue;
+#ifdef TE_AMIGA
+		      if (amiga_mot && macro_defined)
+			for (char *p = s; *p && !is_whitespace (*p); ++p)
+			  *p = TOLOWER (*p);
+#endif
 
+#ifdef TE_AMIGA
+		      if (amiga_auto_align && (frag_now_fix () & 1))
+			mri_pending_align = 1;
+#endif
 		      if (mri_pending_align)
 			{
 			  do_align (1, NULL, 0, 0);
@@ -1358,6 +1659,19 @@ read_a_source_file (const char *name)
 
 	      HANDLE_CONDITIONAL_ASSEMBLY (1);
 
+#ifdef TE_AMIGA
+	      if (amiga_mot && next_char == '0')
+		{
+		  char *label = amiga_padded_label (1);
+		  if (label)
+		    {
+		      if (*input_line_pointer == ':')
+			++input_line_pointer;
+		      colon (label);
+		      continue;
+		    }
+		}
+#endif
 	      temp = next_char - '0';
 
 	      /* Read the whole number.  */
@@ -1387,9 +1701,16 @@ read_a_source_file (const char *name)
 
 	      if (LOCAL_LABELS_DOLLAR
 		  && *input_line_pointer == '$'
-		  && *(input_line_pointer + 1) == ':')
+		  && (input_line_pointer[1] == ':'
+#ifdef TE_AMIGA
+		      || (amiga_mot && (is_whitespace (input_line_pointer[1])
+					|| is_end_of_stmt (input_line_pointer[1])))
+#endif
+		      ))
 		{
-		  input_line_pointer += 2;
+		  ++input_line_pointer;
+		  if (*input_line_pointer == ':')
+		    ++input_line_pointer;
 
 		  if (dollar_label_defined (temp))
 		    {
@@ -1493,6 +1814,34 @@ convert_to_bignum (expressionS *exp)
   return sign;
 }
 
+#ifdef TE_AMIGA
+/* PhxAss always starts a comment at a spaced star, even in "7 * k".
+   Other spaced sources multiply there, but some NDK equates end with
+   "* Open existing file" or "* 4 bit mask".  Two consecutive words
+   without an operator cannot be a multiplication operand.  A lone name
+   can be a forward reference.  DEPTH counts the open parentheses before S.  */
+static bool
+amiga_star_comment (const char *s, unsigned int depth)
+{
+  if (depth || s[1] != '*' || !is_whitespace (s[2]))
+    return false;
+  if (amiga_native_phx || amiga_phx_opt)
+    return true;
+  s += 2;
+  while (is_whitespace (*s))
+    ++s;
+  if (!is_part_of_name (*s))
+    return false;
+  while (is_part_of_name (*s))
+    ++s;
+  if (!is_whitespace (*s))
+    return false;
+  while (is_whitespace (*s))
+    ++s;
+  return is_part_of_name (*s);
+}
+#endif
+
 /* For most MRI pseudo-ops, the line actually ends at the first
    nonquoted space.  This function looks for that point, stuffs a null
    in, and sets *STOPCP to the character that used to be there, and
@@ -1507,16 +1856,49 @@ mri_comment_field (char *stopcp)
   char *s;
 #ifdef TC_M68K
   int inquote = 0;
+#ifdef TE_AMIGA
+  unsigned int depth = 0;
+#endif
 
   know (flag_m68k_mri);
 
   for (s = input_line_pointer;
        ((!is_end_of_stmt (*s) && !is_whitespace (*s))
+#ifdef TC_MRI_COMMA_SPACE
+	|| (TC_MRI_COMMA_SPACE && is_whitespace (*s)
+	    && s > input_line_pointer && s[-1] == ',')
+#endif
+#ifdef TE_AMIGA
+	|| (amiga_mot && is_whitespace (*s) && s > input_line_pointer
+	    && (s[-1] == '\'' || s[-1] == '"') && s[1] == ',')
+	/* With -spaces the expression parser owns the multiplication
+	   operator even outside parentheses.  */
+	|| (amiga_spaces && is_whitespace (*s)
+	    && !amiga_star_comment (s, depth))
+#endif
 	|| inquote);
        s++)
     {
-      if (*s == '\'')
-	inquote = !inquote;
+#ifdef TE_AMIGA
+      if (amiga_mot)
+	{
+	  if (*s == '\0' || *s == '\n')
+	    break;
+	  if (!inquote && *s == '(')
+	    ++depth;
+	  else if (!inquote && *s == ')' && depth)
+	    --depth;
+	  if (amiga_esc && inquote && *s == '\\' && s[1] && s[1] != '\n')
+	    ++s;
+	  else if (*s == inquote)
+	    inquote = 0;
+	  else if (!inquote && (*s == '\'' || *s == '"' || *s == '`'))
+	    inquote = *s;
+	}
+      else
+#endif
+	if (*s == '\'')
+	  inquote = !inquote;
     }
 #else
   for (s = input_line_pointer;
@@ -1539,6 +1921,16 @@ mri_comment_end (char *stop, int stopc)
 
   input_line_pointer = stop;
   *stop = stopc;
+#ifdef TE_AMIGA
+  /* A quoted semicolon in an Amiga comment survives the scrubber.
+     It does not introduce another instruction.  */
+  if (amiga_mot && is_whitespace (stopc))
+    {
+      while (*input_line_pointer && *input_line_pointer != '\n')
+	++input_line_pointer;
+      return;
+    }
+#endif
   while (!is_end_of_stmt (*input_line_pointer))
     ++input_line_pointer;
 }
@@ -1606,6 +1998,16 @@ s_align (signed int arg, int bytes_p)
 	}
     }
 
+#ifdef TE_AMIGA
+  /* Motorola syntax uses a 32-bit shift count for ALIGN.  In particular
+     ALIGN 64 does not reserve two gigabytes of chip memory.  */
+  if (amiga_mot && !amiga_native_phx && !bytes_p
+      && align >= 32 && align <= INT_MAX)
+    {
+      align &= 31;
+      as_warn (_("Motorola alignment exponent reduced to %u"), (unsigned) align);
+    }
+#endif
   if (align > align_limit)
     {
       align = align_limit;
@@ -2279,12 +2681,24 @@ s_errwarn (int err)
 
 /* Handle the .errif and .warnif pseudo-ops.  */
 
+#ifdef TE_AMIGA
+/* DCB patterns holding an address of a fixed image, known after layout.  */
+static struct amiga_fill {
+  struct amiga_fill *next;
+  symbolS *value;
+  char *where;
+  int size;
+} *amiga_fills;
+#endif
+
 static struct deferred_diag {
   struct deferred_diag *next;
   const char *file;
   unsigned int lineno;
   bool err;
+  operatorT test;
   expressionS exp;
+  char *message;
 } *deferred_diag_head, **deferred_diag_tail = &deferred_diag_head;
 
 static void
@@ -2302,6 +2716,8 @@ s_errwarn_if (int err)
     }
 
   diag->err = err;
+  diag->test = O_ne;
+  diag->message = NULL;
   diag->file = as_where (&diag->lineno);
   diag->next = NULL;
   *deferred_diag_tail = diag;
@@ -2314,14 +2730,41 @@ void
 evaluate_deferred_diags (void)
 {
   struct deferred_diag *diag;
+#ifdef TE_AMIGA
+  amiga_resolve_data ();
+  for (struct amiga_fill *f = amiga_fills; f; f = f->next)
+    md_number_to_chars (f->where, resolve_symbol_value (f->value), f->size);
+#endif
 
   while ((diag = deferred_diag_head) != NULL)
     {
+#ifdef TE_AMIGA
+      /* Layout is done, so a label in a fixed image is a number.  */
+      if (amiga_org && diag->message && diag->exp.X_op != O_constant)
+	{
+	  symbolS *sym = make_expr_symbol (&diag->exp);
+	  valueT value = resolve_symbol_value (sym);
+	  if (S_GET_SEGMENT (sym) == absolute_section
+	      || amiga_origin_section (S_GET_SEGMENT (sym)))
+	    {
+	      diag->exp.X_op = O_constant;
+	      diag->exp.X_add_number = (int32_t) value;
+	    }
+	}
+#endif
       if (!resolve_expression (&diag->exp) || diag->exp.X_op != O_constant)
-	as_warn_where (diag->file, diag->lineno,
-		       _("expression does not evaluate to a constant"));
-      else if (diag->exp.X_add_number == 0)
+	{
+	  if (diag->message)
+	    as_bad_where (diag->file, diag->lineno,
+			  _("unresolved condition guarding FAIL"));
+	  else
+	    as_warn_where (diag->file, diag->lineno,
+			   _("expression does not evaluate to a constant"));
+	}
+      else if (!conditional_test (diag->test, diag->exp.X_add_number))
 	;
+      else if (diag->message)
+	as_bad_where (diag->file, diag->lineno, "%s", diag->message);
       else if (diag->err)
 	as_bad_where (diag->file, diag->lineno,
 		      _(".errif expression evaluates to true"));
@@ -2329,6 +2772,7 @@ evaluate_deferred_diags (void)
 	as_warn_where (diag->file, diag->lineno,
 		       _(".warnif expression evaluates to true"));
       deferred_diag_head = diag->next;
+      free (diag->message);
       free (diag);
     }
   deferred_diag_tail = &deferred_diag_head;
@@ -2342,6 +2786,33 @@ s_fail (int ignore ATTRIBUTE_UNUSED)
   offsetT temp;
   char *stop = NULL;
   char stopc = 0;
+
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    {
+      operatorT test;
+      expressionS *guard = amiga_fail_guard (&test);
+      char *end = find_end_of_line (input_line_pointer, 1);
+      if (!guard)
+	as_bad (_("FAIL: %.*s"), (int) (end - input_line_pointer),
+		input_line_pointer);
+      else
+	{
+	  struct deferred_diag *diag = XNEW (struct deferred_diag);
+	  diag->exp = *guard;
+	  diag->test = test;
+	  diag->err = true;
+	  diag->message = xstrndup (input_line_pointer, end - input_line_pointer);
+	  diag->file = as_where (&diag->lineno);
+	  diag->next = NULL;
+	  *deferred_diag_tail = diag;
+	  deferred_diag_tail = &diag->next;
+	}
+      input_line_pointer = end;
+      demand_empty_rest_of_line ();
+      return;
+    }
+#endif
 
   if (flag_mri)
     stop = mri_comment_field (&stopc);
@@ -2868,7 +3339,11 @@ s_macro (int ignore ATTRIBUTE_UNUSED)
 
   eol = find_end_of_line (input_line_pointer, 0);
   sb_build (&s, eol - input_line_pointer);
-  sb_add_buffer (&s, input_line_pointer, eol - input_line_pointer);
+#ifdef TC_MRI_POSITIONAL_MACROS
+  /* Text after "name MACRO" documents positional arguments.  */
+  if (!TC_MRI_POSITIONAL_MACROS || !line_label)
+#endif
+    sb_add_buffer (&s, input_line_pointer, eol - input_line_pointer);
   input_line_pointer = eol;
 
   if (line_label != NULL)
@@ -2896,6 +3371,9 @@ s_macro (int ignore ATTRIBUTE_UNUSED)
 	}
 
       if (((NO_PSEUDO_DOT || flag_m68k_mri)
+#ifdef TC_MRI_POSITIONAL_MACROS
+	   && !TC_MRI_POSITIONAL_MACROS
+#endif
 	   && str_hash_find (po_hash, macro->name) != NULL)
 	  || (!flag_m68k_mri
 	      && macro->name[0] == '.'
@@ -3012,6 +3490,230 @@ do_org (segT segment, expressionS *exp, int fill)
     }
 }
 
+#ifdef TE_AMIGA
+static symbolS *amiga_equ_regs[32];
+
+/* A single zero-based code hunk can represent disjoint fixed addresses.
+   Subsections sort the blocks before relaxation, including data declared
+   ahead of lower-addressed code.  Keep Hunk tail padding out of the span.  */
+static segT amiga_org_code;
+symbolS *amiga_zero_origin;
+struct amiga_origin *amiga_low_origins;
+static fragS *amiga_stream_first, *amiga_stream_current;
+static subsegT amiga_org_min, amiga_org_max;
+
+/* RORG pads up to an offset from the current block.  Leave the gap to
+   rs_org so it follows changes in instruction sizes during relaxation.  */
+void
+amiga_rorg (int unused ATTRIBUTE_UNUSED)
+{
+  char stopc, *stop = mri_comment_field (&stopc);
+  offsetT offset = get_absolute_expression ();
+  int fill = 0;
+  if (*input_line_pointer == ',')
+    {
+      ++input_line_pointer;
+      fill = get_absolute_expression ();
+    }
+  demand_empty_rest_of_line ();
+  mri_comment_end (stop, stopc);
+  if (now_seg == absolute_section || offset < 0
+      || (valueT) offset > UINT32_MAX)
+    {
+      as_bad (_("expected a nonnegative RORG offset in a section"));
+      return;
+    }
+  symbolS *base = NULL;
+  if (amiga_org_stream && now_seg == amiga_org_code && amiga_stream_current)
+    base = symbol_temp_new (now_seg, amiga_stream_current, 0);
+  else if (amiga_org && now_seg == amiga_org_code)
+    offset += now_subseg;
+  if (fill && in_bss ())
+    as_warn (_("ignoring fill value in section `%s'"), segment_name (now_seg));
+  /* Subtype one marks a minimum offset, unlike an exact .org.  */
+  *frag_var (rs_org, 1, 1, 1, base, offset, NULL) = fill;
+}
+
+/* Asm-One sources may start with JMP address immediately before
+   ORG address. Keep this entry stub at offset zero, separate from
+   the fixed-origin payload and the alignment gap.  */
+static bool
+amiga_org_entry (offsetT addr)
+{
+  offsetT prefix;
+  return (amiga_org && addr >= 6 && now_subseg == 0
+	  && frag_now_fix () == 6
+	  && frag_offset_fixed_p (frchain_now->frch_root, frag_now, &prefix)
+	  && prefix == 0
+	  && bfd_getb16 (frag_now->fr_literal) == 0x4ef9
+	  && bfd_getb32 (frag_now->fr_literal + 2) == (valueT) addr);
+}
+
+/* Code before the first ORG, without a SECTION, starts at zero.  */
+static bool
+amiga_org_prefix (offsetT addr)
+{
+  return (amiga_org && addr > 0 && now_seg == text_section && now_subseg == 0
+	  && seg_not_empty_p (now_seg) && !amiga_org_entry (addr));
+}
+
+bool
+amiga_origin_section (segT section)
+{
+  return amiga_org && amiga_org_code && section == amiga_org_code;
+}
+
+bool
+amiga_fixed_origin (void)
+{
+  return amiga_org_code && now_seg == amiga_org_code;
+}
+
+/* QREPT evaluates the body once and copies the resulting fixed bytes.
+   A fixup or a variable fragment would require re-evaluating each copy.  */
+struct amiga_qblock
+{
+  struct amiga_qblock *outer;
+  fragS *first;
+  frchainS *chain;
+  fixS *last_fix;
+  offsetT count;
+};
+
+static struct amiga_qblock *amiga_qtop;
+
+void
+amiga_qrept (int end)
+{
+  struct amiga_qblock *block = amiga_qtop;
+  if (!end)
+    {
+      offsetT count = get_absolute_expression ();
+      if (!SEG_NORMAL (now_seg) || seg_info (now_seg)->bss)
+	{
+	  as_bad (_("QREPT requires an initialized section"));
+	  count = 0;
+	}
+      if (count <= 0)
+	{
+	  if (count < 0)
+	    as_bad (_("negative QREPT count"));
+	  do_repeat (0, "QREPT", "ENDQR", NULL);
+	  return;
+	}
+      demand_empty_rest_of_line ();
+      frag_wane (frag_now);
+      frag_new (0);
+      amiga_qtop = notes_alloc (sizeof (*block));
+      amiga_qtop->outer = block;
+      amiga_qtop->first = frag_now;
+      amiga_qtop->chain = frchain_now;
+      amiga_qtop->last_fix = frchain_now->fix_tail;
+      amiga_qtop->count = count;
+      return;
+    }
+
+  demand_empty_rest_of_line ();
+  if (!block)
+    {
+      as_bad (_("ENDQR without QREPT"));
+      return;
+    }
+  amiga_qtop = block->outer;
+  if (frchain_now != block->chain || frchain_now->fix_tail != block->last_fix)
+    {
+      as_bad (_("QREPT requires fixed bytes without relocations"));
+      return;
+    }
+  frag_wane (frag_now);
+  frag_new (0);
+  fragS *limit = frag_now;
+  size_t size = 0;
+  for (fragS *f = block->first; f != limit; f = f->fr_next)
+    {
+      if (!f || f->fr_type != rs_fill || f->fr_var)
+	{
+	  as_bad (_("QREPT requires a fixed instruction layout"));
+	  return;
+	}
+      if (f->fr_fix > INT_MAX - size)
+	{
+	  as_bad (_("QREPT block too large"));
+	  return;
+	}
+      size += f->fr_fix;
+    }
+  if (!size || block->count == 1)
+    return;
+  if ((valueT) block->count > INT_MAX / size)
+    {
+      as_bad (_("QREPT output too large"));
+      return;
+    }
+  char *out = frag_more (size * (block->count - 1));
+  for (offsetT i = 1; i < block->count; ++i)
+    for (fragS *f = block->first; f != limit; f = f->fr_next)
+      {
+	memcpy (out, f->fr_literal, f->fr_fix);
+	out += f->fr_fix;
+      }
+}
+
+void
+amiga_mot_finish (void)
+{
+  if (amiga_qtop)
+    as_bad (_("QREPT without ENDQR"));
+  /* An EQU naming an otherwise undefined register-like symbol refers
+     to an external, never to the internal register number.  */
+  for (unsigned i = 0; i < ARRAY_SIZE (amiga_equ_regs); ++i)
+    {
+      symbolS *s = amiga_equ_regs[i];
+      if (s && S_GET_SEGMENT (s) == reg_section)
+	{
+	  S_SET_SEGMENT (s, undefined_section);
+	  S_SET_VALUE (s, 0);
+	}
+    }
+  if (amiga_org_code)
+    {
+      if (amiga_org_stream)
+	{
+	  fragS *base = amiga_stream_first;
+	  for (fragS *f = base; f; f = f->fr_next)
+	    {
+	      if (f->tc_frag_data.origin)
+		base = f;
+	      f->tc_frag_data.origin = base;
+	    }
+	  /* Keep the physical byte count independent of final Hunk padding.  */
+	  subseg_set (amiga_org_code, 0);
+	  frag_wane (frag_now);
+	  frag_new (0);
+	  /* A Devpac stream can be embedded in a relocatable loader.
+	     Do not export a synthetic binary extraction marker there.  */
+	  if (amiga_devpac || amiga_opt_speed)
+	    return;
+	  symbolS *limit = colon ("__amiga_org_end");
+	  S_SET_EXTERNAL (limit);
+	  return;
+	}
+      symbolS *start = symbol_find_or_make ("__amiga_org_start");
+      if (S_IS_DEFINED (start))
+	as_bad (_("reserved origin symbol already defined"));
+      else
+	{
+	  S_SET_SEGMENT (start, absolute_section);
+	  S_SET_VALUE (start, amiga_org_min);
+	  S_SET_EXTERNAL (start);
+	}
+      subseg_set (amiga_org_code, amiga_org_max);
+      symbolS *end = colon ("__amiga_org_end");
+      S_SET_EXTERNAL (end);
+    }
+}
+#endif
+
 void
 s_org (int ignore ATTRIBUTE_UNUSED)
 {
@@ -3026,6 +3728,101 @@ s_org (int ignore ATTRIBUTE_UNUSED)
   /* The m68k MRI assembler has a different meaning for .org.  It
      means to create an absolute section at a given address.  We can't
      support that--use a linker script instead.  */
+#ifdef TE_AMIGA
+  if (amiga_mot && now_seg != absolute_section
+      && seg_info (now_seg)->bss && !seg_not_empty_p (now_seg)
+      && !(bfd_section_flags (now_seg) & (SEC_CODE | SEC_LOAD)))
+    {
+      segT bss = now_seg;
+      s_struct (0);
+      amiga_org_bss = bss;
+      return;
+    }
+  if ((amiga_org || amiga_org_stream) && (bfd_section_flags (now_seg) & SEC_CODE))
+    {
+      char stopc;
+      char *stop = mri_comment_field (&stopc);
+      offsetT addr = get_absolute_expression ();
+      demand_empty_rest_of_line ();
+      mri_comment_end (stop, stopc);
+      /* Stream origins are logical addresses only.  A ROM mapped
+	 above 16 MiB must not allocate a hole up to its load address.  */
+      bool wide = amiga_org_stream && amiga_opt_speed;
+      if (wide && (valueT) addr > UINT32_MAX)
+	as_bad (_("expected a 32-bit origin"));
+      else if (!wide && (addr < 0 || addr > 0xffffff))
+	as_bad (_("expected a 24-bit origin"));
+      else if ((amiga_org_code && amiga_org_code != now_seg)
+	       || (!amiga_org_code && !(amiga_org_stream && (amiga_devpac || amiga_opt_speed))
+		   && seg_not_empty_p (now_seg) && !amiga_org_entry (addr)
+		   && !amiga_org_prefix (addr)))
+	as_bad (_("fixed origins require one code section starting with ORG"));
+      else
+	{
+	  if (amiga_org_stream)
+	    {
+	      if (addr && !amiga_devpac && !amiga_opt_speed)
+		as_bad (_("stream blocks require ORG 0"));
+	      amiga_org_code = now_seg;
+	      /* A zero-width alignment prevents folding a difference
+		 across independent origins as a physical byte count.  */
+	      frag_align (0, 0, 0);
+	      amiga_stream_current = frag_now;
+	      frag_now->tc_frag_data.origin = frag_now;
+	      frag_now->tc_frag_data.origin_address = addr;
+	      if (amiga_opt_speed && (valueT) addr < 32768)
+		{
+		  struct amiga_origin *start = notes_alloc (sizeof (*start));
+		  start->base = symbol_temp_new_now ();
+		  start->address = addr;
+		  start->next = amiga_low_origins;
+		  amiga_low_origins = start;
+		}
+	      if (!amiga_stream_first)
+		amiga_stream_first = frag_now;
+	      return;
+	    }
+	  if (!amiga_org_code && amiga_org_prefix (addr))
+	    {
+	      /* The image starts at zero with what came before ORG.  */
+	      struct amiga_origin *start = notes_alloc (sizeof (*start));
+	      start->base = symbol_temp_new (now_seg, frchain_now->frch_root, 0);
+	      start->address = 0;
+	      start->next = amiga_low_origins;
+	      amiga_low_origins = start;
+	      amiga_zero_origin = start->base;
+	      amiga_org_code = now_seg;
+	      amiga_org_min = 0;
+	    }
+	  else if (!amiga_org_code && seg_not_empty_p (now_seg))
+	    {
+	      symbolS *entry = colon ("__amiga_org_prefix_end");
+	      S_SET_EXTERNAL (entry);
+	    }
+	  if (!amiga_org_code || addr < amiga_org_min)
+	    amiga_org_min = addr;
+	  if (addr > amiga_org_max)
+	    amiga_org_max = addr;
+	  amiga_org_code = now_seg;
+	  subseg_set (now_seg, addr);
+	  memset (&exp, 0, sizeof exp);
+	  exp.X_op = O_constant;
+	  exp.X_add_number = addr;
+	  do_org (absolute_section, &exp, 0);
+	  if (addr < 32768)
+	    {
+	      struct amiga_origin *start = notes_alloc (sizeof (*start));
+	      start->base = symbol_temp_new_now ();
+	      start->address = addr;
+	      start->next = amiga_low_origins;
+	      amiga_low_origins = start;
+	      if (!addr && !amiga_zero_origin)
+		amiga_zero_origin = start->base;
+	    }
+	}
+      return;
+    }
+#endif
   if (flag_m68k_mri)
     {
       as_bad (_("MRI style ORG pseudo-op not supported"));
@@ -3252,14 +4049,25 @@ do_repeat (size_t count, const char *start, const char *end,
   sb_terminate (&one);
 
   limit = (size_t) LONG_MAX < 0xffffffff ? (size_t) LONG_MAX : 0xffffffff;
-  if (_bfd_mul_overflow (count, one.len, &total) || total > limit)
+  bool expand_plus = expander && !*expander && strstr (one.ptr, "\\+");
+#ifdef TE_AMIGA
+  bool indexed = amiga_mot && !strcasecmp (start, "REPT") && one.len;
+  /* Inside a Motorola macro, \+ selects an argument as each repeated
+     statement is read.  Outside a macro it remains a repeat index.  */
+  if (indexed && expand_plus && amiga_current_argument ('.') != NULL)
+    expand_plus = false;
+#else
+  const bool indexed = false;
+#endif
+  if (_bfd_mul_overflow (count, one.len, &total) || total > limit
+      || (indexed && count > (limit - total) / 48))
     {
       as_bad_where (file, line,
 		    _("excessive count %zu for %s - ignored"), count, start);
       count = 1;
     }
 
-  if (expander != NULL && !*expander && strstr (one.ptr, "\\+") != NULL)
+  if (expand_plus || indexed)
     {
       /* The 3 here and below are arbitrary, added in an attempt to limit
 	 re-allocation needs in sb_add_...() for moderate repeat counts.  */
@@ -3270,6 +4078,21 @@ do_repeat (size_t count, const char *start, const char *end,
 	  const char *ptr, *bs;
 	  sb processed;
 
+#ifdef TE_AMIGA
+	  /* A SET between iterations also reaches macros invoked from
+	     the body.  The input stack restores the enclosing value.  */
+	  if (indexed)
+	    {
+	      char index[48];
+	      snprintf (index, sizeof (index), "REPTN SET %zu\n", done);
+	      sb_add_string (&many, index);
+	      if (!expand_plus)
+		{
+		  sb_add_sb (&many, &one);
+		  continue;
+		}
+	    }
+#endif
 	  sb_build (&processed, one.len + 3);
 
 	  for (ptr = one.ptr; (bs = strchr (ptr, '\\')) != NULL; )
@@ -3415,7 +4238,22 @@ assign_symbol (char *name, int mode)
 	 original with the copy, so that previous uses of the symbol will
 	 retain the value of the symbol at the point of use.  */
       else if (S_IS_VOLATILE (symbolP))
-	symbolP = symbol_clone (symbolP, 1);
+	{
+#ifdef TE_AMIGA
+	  /* In a SET update the right side must see the previous value,
+	     including when it still depends on a forward difference.
+	     A single undefined symbol plus a constant is stored in the
+	     undefined section, even after the SET has been assigned.  */
+	  if (amiga_mot && mode == 0
+	      && (S_GET_SEGMENT (symbolP) == expr_section
+		  || S_GET_SEGMENT (symbolP) == undefined_section))
+	    {
+	      pseudo_set_internal (symbolP, true);
+	      return;
+	    }
+#endif
+	  symbolP = symbol_clone (symbolP, 1);
+	}
       S_CLEAR_WEAKREFR (symbolP);
     }
 
@@ -3457,8 +4295,8 @@ s_set (int equiv)
   free (name);
 }
 
-void
-s_space (int mult)
+static void
+space_worker (int mult, bool reserve ATTRIBUTE_UNUSED)
 {
   expressionS exp;
   expressionS val;
@@ -3503,7 +4341,7 @@ s_space (int mult)
 
   /* In m68k MRI mode, we need to align to a word boundary, unless
      this is ds.b.  */
-  if (flag_m68k_mri && mult > 1)
+  if (flag_m68k_mri && TC_MRI_AUTO_ALIGN && mult > 1)
     {
       if (now_seg == absolute_section)
 	{
@@ -3544,6 +4382,27 @@ s_space (int mult)
   bytes = mult;
 
   expression (&exp);
+#ifdef TE_AMIGA
+  /* DCB.B limit-* at origin zero is a difference between two
+     positions, so GAS can defer the padding until branch relaxation.  */
+  if (amiga_zero_origin && amiga_fixed_origin () && exp.X_op == O_subtract
+      && S_GET_SEGMENT (exp.X_op_symbol) == now_seg
+      && S_GET_SEGMENT (exp.X_add_symbol) == absolute_section
+      && symbol_constant_p (exp.X_add_symbol))
+    {
+      exp.X_add_number += S_GET_VALUE (exp.X_add_symbol);
+      exp.X_add_symbol = amiga_zero_origin;
+    }
+  int64_t least, most;
+  if (amiga_mot && exp.X_op != O_constant && exp.X_op != O_absent
+      && exp.X_op != O_illegal && exp.X_op != O_big
+      && amiga_expression_range (&exp, &least, &most) && least == most)
+    {
+      exp.X_op = O_constant;
+      exp.X_add_symbol = exp.X_op_symbol = NULL;
+      exp.X_add_number = least;
+    }
+#endif
 
   SKIP_WHITESPACE ();
   if (*input_line_pointer == ',')
@@ -3557,6 +4416,66 @@ s_space (int mult)
       val.X_add_number = 0;
     }
 
+#ifdef TE_AMIGA
+  /* DS reserves zeroed space even with a second operand.  Only DCB
+     and BLK repeat the supplied pattern in Motorola syntax.  */
+  if (amiga_mot && reserve && !amiga_native_phx)
+    {
+      val.X_op = O_constant;
+      val.X_add_number = 0;
+    }
+  /* DCB.W/L with a literal pattern needs only one fill fragment.
+     Keep the expansion limit below for per-element expressions.  */
+  if (amiga_mot && (mult == 2 || mult == 4)
+      && val.X_op == O_constant && val.X_add_number != 0
+      && exp.X_op == O_constant && exp.X_add_number > 0
+      && now_seg != absolute_section && !mri_common_symbol && !in_bss ()
+      && (mult == 4 || (val.X_add_number >= -32768
+			&& val.X_add_number <= 65535)))
+    {
+      addressT total;
+      if (_bfd_mul_overflow ((addressT) exp.X_add_number, mult, &total)
+	  || (offsetT) total < 0)
+	as_bad (_("DCB repeat count overflow"));
+      else if (!need_pass_2)
+	{
+	  p = frag_var (rs_fill, mult, mult, 0, NULL, exp.X_add_number, NULL);
+	  md_number_to_chars (p, val.X_add_number, mult);
+	}
+      goto getout;
+    }
+#endif
+
+#ifdef TE_AMIGA
+  /* A word or long pattern repeated up to an address that depends on
+     the instruction sizes before it.  */
+  if (amiga_mot && (mult == 2 || mult == 4) && !need_pass_2
+      && exp.X_op != O_constant && exp.X_op != O_absent
+      && exp.X_op != O_illegal && exp.X_op != O_big
+      && now_seg != absolute_section && !mri_common_symbol && !in_bss ()
+      && (val.X_op == O_constant ? val.X_add_number != 0
+	  : amiga_fixed_origin () && val.X_op != O_absent
+	    && val.X_op != O_illegal && val.X_op != O_big))
+    {
+      expressionS scale = { .X_op = O_multiply,
+			    .X_add_symbol = make_expr_symbol (&exp),
+			    .X_op_symbol = expr_build_uconstant (mult) };
+      p = frag_var (rs_space, mult, mult, 0, make_expr_symbol (&scale), 0,
+		    NULL);
+      if (val.X_op == O_constant)
+	md_number_to_chars (p, val.X_add_number, mult);
+      else
+	{
+	  struct amiga_fill *fill = notes_alloc (sizeof *fill);
+	  fill->value = make_expr_symbol (&val);
+	  fill->where = p;
+	  fill->size = mult;
+	  fill->next = amiga_fills;
+	  amiga_fills = fill;
+	}
+      goto getout;
+    }
+#endif
   if ((val.X_op != O_constant
        || val.X_add_number < - 0x80
        || val.X_add_number > 0xff
@@ -3623,6 +4542,16 @@ s_space (int mult)
 	    {
 	      if (val.X_op != O_constant || val.X_add_number != 0)
 		as_warn (_("ignoring fill value in absolute section"));
+#ifdef TE_AMIGA
+	      /* An ORG in a Hunk BSS changes symbol values, but DS
+		 still reserves the requested number of bytes there.  */
+	      if (amiga_mot && amiga_org_bss && !need_pass_2)
+		{
+		  subseg_set (amiga_org_bss, 0);
+		  *frag_var (rs_fill, 1, 1, 0, NULL, total, NULL) = 0;
+		  subseg_set (absolute_section, 0);
+		}
+#endif
 	      abs_section_offset += total;
 	      goto getout;
 	    }
@@ -3654,6 +4583,19 @@ s_space (int mult)
 	      mri_common_symbol = NULL;
 	    }
 
+#ifdef TE_AMIGA
+	  /* A deferred DS count is in elements, but rs_space takes bytes.  */
+	  if (amiga_mot && mult > 1 && !need_pass_2)
+	    {
+	      expressionS scale = { 0 };
+	      scale.X_op = O_constant;
+	      scale.X_add_number = mult;
+	      exp.X_add_symbol = make_expr_symbol (&exp);
+	      exp.X_op_symbol = make_expr_symbol (&scale);
+	      exp.X_op = O_multiply;
+	      exp.X_add_number = 0;
+	    }
+#endif
 	  if (!need_pass_2)
 	    p = frag_var (rs_space, 1, 1, 0, make_expr_symbol (&exp), 0, NULL);
 	}
@@ -3670,13 +4612,25 @@ s_space (int mult)
   /* In MRI mode, after an odd number of bytes, we must align to an
      even word boundary, unless the next instruction is a dc.b, ds.b
      or dcb.b.  */
-  if (flag_mri && (bytes & 1) != 0)
+  if (flag_mri && TC_MRI_AUTO_ALIGN && (bytes & 1) != 0)
     mri_pending_align = 1;
 
   demand_empty_rest_of_line ();
 
   if (flag_mri)
     mri_comment_end (stop, stopc);
+}
+
+void
+s_space (int mult)
+{
+  space_worker (mult, false);
+}
+
+static void
+s_reserve (int mult)
+{
+  space_worker (mult, true);
 }
 
 void
@@ -3850,6 +4804,38 @@ float_length (int float_type, int *pad_p)
   return length;
 }
 
+#ifdef TE_AMIGA
+/* Keep decimal literals for conversion at the use site's precision.
+   Integer symbol values cannot hold an extended precision operand.  */
+char *
+amiga_float_literal (const char *name)
+{
+  return amiga_floats ? str_hash_find (amiga_floats, name) : NULL;
+}
+
+static void
+amiga_float_equ (char *name)
+{
+  char stopc, *stop = mri_comment_field (&stopc);
+  char bytes[MAXIMUM_NUMBER_OF_CHARS_FOR_FLOAT];
+  char *start = input_line_pointer;
+  int len;
+  if (md_atof ('x', bytes, &len) || input_line_pointer == start
+      || input_line_pointer != stop)
+    as_bad (_("expected a floating literal for EQU.X"));
+  else
+    {
+      if (!amiga_floats)
+	amiga_floats = str_htab_create ();
+      if (symbol_find (name)
+	  || str_hash_insert (amiga_floats, notes_concat (name, NULL),
+			      notes_concat (start, NULL), 0))
+	as_bad (_("symbol '%s' already defined"), name);
+    }
+  mri_comment_end (stop, stopc);
+}
+#endif
+
 static int
 parse_one_float (int float_type, char temp[MAXIMUM_NUMBER_OF_CHARS_FOR_FLOAT])
 {
@@ -3881,7 +4867,24 @@ parse_one_float (int float_type, char temp[MAXIMUM_NUMBER_OF_CHARS_FOR_FLOAT])
     {
       const char *err;
 
+#ifdef TE_AMIGA
+      char *resume = NULL;
+      if (amiga_floats && is_name_beginner (*input_line_pointer))
+	{
+	  char *name, *start = input_line_pointer;
+	  char c = get_symbol_name (&name);
+	  char *literal = amiga_float_literal (amiga_scope_label (name, 0));
+	  restore_line_pointer (c);
+	  if (literal)
+	    resume = input_line_pointer;
+	  input_line_pointer = literal ? literal : start;
+	}
+#endif
       err = md_atof (float_type, temp, &length);
+#ifdef TE_AMIGA
+      if (resume)
+	input_line_pointer = resume;
+#endif
       know (length <= MAXIMUM_NUMBER_OF_CHARS_FOR_FLOAT);
       know (err != NULL || length > 0);
       if (err)
@@ -3960,6 +4963,10 @@ s_struct (int ignore ATTRIBUTE_UNUSED)
 {
   char *stop = NULL;
   char stopc = 0;
+
+#ifdef TE_AMIGA
+  amiga_org_bss = NULL;
+#endif
 
   if (flag_mri)
     stop = mri_comment_field (&stopc);
@@ -4166,14 +5173,17 @@ set_zero_frag (symbolS *symbolP)
 	Tried to set symbol to value of expression.
 	Will change symbols type, value, and frag;  */
 
-void
-pseudo_set (symbolS *symbolP)
+static void
+pseudo_set_internal (symbolS *symbolP, bool replace)
 {
   expressionS exp;
   segT seg;
 
   know (symbolP);		/* NULL pointer is logic error.  */
 
+#ifdef TE_AMIGA
+  char *operand = input_line_pointer;
+#endif
 #ifdef md_expr_init_rest
   md_expr_init_rest (&exp);
 #endif
@@ -4185,6 +5195,12 @@ pseudo_set (symbolS *symbolP)
 #else
     (void) expr (0, &exp, expr_defer_incl_dot);
 #endif
+
+  if (replace)
+    {
+      symbolP = symbol_clone (symbolP, 1);
+      S_CLEAR_WEAKREFR (symbolP);
+    }
 
 #if defined(OBJ_AMIGAHUNK)
 // needed to get .stabs working
@@ -4234,6 +5250,28 @@ pseudo_set (symbolS *symbolP)
       break;
 
     case O_register:
+#ifdef TE_AMIGA
+      /* EQU is numeric, whereas EQUR names a register.  An equate
+	 named A0 ... A7 or D0 ... D7 may be defined later.  Retain
+	 that symbol instead of taking a snapshot of the register ID.  */
+      if (amiga_mot && !amiga_native_phx && input_line_pointer - operand == 2
+	  && (TOLOWER (operand[0]) == 'a' || TOLOWER (operand[0]) == 'd')
+	  && operand[1] >= '0' && operand[1] <= '7')
+	{
+	  char name[] = { operand[0], operand[1], 0 };
+	  symbolS *target = symbol_find (name);
+	  if (target && target != symbolP && S_GET_SEGMENT (target) == reg_section)
+	    {
+	      exp.X_op = O_symbol;
+	      exp.X_add_symbol = target;
+	      unsigned index = (name[1] - '0') + (TOLOWER (name[0]) == 'a' ? 8 : 0)
+		+ (ISUPPER (name[0]) ? 16 : 0);
+	      amiga_equ_regs[index] = target;
+	      exp.X_add_number = 0;
+	      goto expr;
+	    }
+	}
+#endif
 #ifndef TC_GLOBAL_REGISTER_SYMBOL_OK
       if (S_IS_EXTERNAL (symbolP))
 	{
@@ -4294,6 +5332,12 @@ pseudo_set (symbolS *symbolP)
       break;
     }
 }
+
+void
+pseudo_set (symbolS *symbolP)
+{
+  pseudo_set_internal (symbolP, false);
+}
 
 /*			cons()
 
@@ -4352,6 +5396,90 @@ parse_repeat_cons (expressionS *exp, unsigned int nbytes);
 #endif
 #endif
 
+#ifdef TE_AMIGA
+/* Decode the character following a backslash in DC.B or an immediate.  */
+int
+amiga_escape_char (int previous)
+{
+  unsigned char ch;
+  int escape = (unsigned char) *input_line_pointer;
+  if (!escape || escape == '\n')
+    return -1;
+  ++input_line_pointer;
+  switch (escape)
+    {
+    case '\\': case '\'': case '"': ch = escape; break;
+    case 'b': ch = '\b'; break;
+    case 'f': ch = '\f'; break;
+    case 'n': ch = '\n'; break;
+    case 'r': ch = '\r'; break;
+    case 't': ch = '\t'; break;
+    case 'x':
+      if (!ISXDIGIT (*input_line_pointer))
+	{
+	  as_bad (_("missing hexadecimal escape digits"));
+	  ch = 0;
+	  break;
+	}
+      ch = hex_value (*input_line_pointer++);
+      if (ISXDIGIT (*input_line_pointer))
+	ch = 16 * ch + hex_value (*input_line_pointer++);
+      break;
+    default:
+      if (escape >= '0' && escape <= '7')
+	{
+	  ch = escape - '0';
+	  for (int n = 1; n < 3 && *input_line_pointer >= '0'
+	       && *input_line_pointer <= '7'; ++n)
+	    ch = 8 * ch + *input_line_pointer++ - '0';
+	}
+      else
+	{
+	  /* The legacy assembler repeats the preceding byte and
+	     processes the unknown escape letter as normal text.  */
+	  as_warn (_("unknown escape sequence \\%c"), escape);
+	  ch = previous < 0 ? '\\' : previous;
+	  --input_line_pointer;
+	}
+      break;
+    }
+  return ch;
+}
+
+/* Handle byte strings in one pass.  MRI's normal chunking rewrites
+   the input between bytes, losing the preceding byte of an escape.  */
+static void
+amiga_dc_bytes (void)
+{
+  char quote = *input_line_pointer++;
+  int previous = -1;
+
+  while (*input_line_pointer && *input_line_pointer != '\n')
+    {
+      unsigned char ch = *input_line_pointer++;
+      expressionS exp = { 0 };
+      if (ch == quote)
+	{
+	  if (*input_line_pointer != quote)
+	    return;
+	  ++input_line_pointer;
+	}
+      else if (amiga_esc && ch == '\\')
+	{
+	  int decoded = amiga_escape_char (previous);
+	  if (decoded < 0)
+	    break;
+	  ch = decoded;
+	}
+      exp.X_op = O_constant;
+      exp.X_add_number = ch;
+      emit_expr (&exp, 1);
+      previous = ch;
+    }
+  as_bad (_("unterminated string constant"));
+}
+#endif
+
 /* Worker to do .byte etc statements.
    Clobbers input_line_pointer and checks end-of-line.  */
 
@@ -4382,6 +5510,14 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
   if (nbytes == 0)
     nbytes = TC_ADDRESS_BYTES ();
 
+#ifdef TE_AMIGA
+  if (amiga_mot && amiga_conditional_data (nbytes))
+    {
+      mri_comment_end (stop, stopc);
+      return;
+    }
+#endif
+
 #ifdef md_cons_align
   md_cons_align (nbytes);
 #endif
@@ -4390,6 +5526,48 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
   do
     {
       TC_PARSE_CONS_RETURN_TYPE ret = TC_PARSE_CONS_RETURN_NONE;
+#ifdef TE_AMIGA
+      /* Keep the string path for a quoted DC item after a spaced comma.  */
+      if (amiga_mot)
+	SKIP_WHITESPACE ();
+      /* Word and long operands are numeric character constants.  A byte
+	 string may instead start an expression, for example ':' & $df.  */
+      if (amiga_mot && !rva
+	  && (*input_line_pointer == '\'' || *input_line_pointer == '"')
+	  && (nbytes > 1
+	      || (input_line_pointer[1] && input_line_pointer[1] != '\n'
+		  && input_line_pointer[1] != *input_line_pointer
+		  && input_line_pointer[2] == *input_line_pointer
+		  && input_line_pointer[3]
+		  && strchr ("+-*/&|!^<>%", input_line_pointer[3]))))
+	{
+	  ret = TC_PARSE_CONS_EXPRESSION (&exp, nbytes);
+	  emit_expr_with_reloc (&exp, nbytes, ret);
+	  continue;
+	}
+      /* An empty byte string contributes no elements.  A pair of
+	 doubled quotes, however, still represents one literal quote.  */
+      if (amiga_mot && nbytes == 1 && !rva
+	  && (*input_line_pointer == '\'' || *input_line_pointer == '"')
+	  && input_line_pointer[1] == *input_line_pointer
+	  && input_line_pointer[2] != *input_line_pointer)
+	{
+	  input_line_pointer += 2;
+	  if (*input_line_pointer != ',' && !is_end_of_stmt (*input_line_pointer))
+	    {
+	      as_warn (_("ignoring trailing text after empty DC.B string"));
+	      input_line_pointer = find_end_of_line (input_line_pointer, 1);
+	    }
+	  continue;
+	}
+      if (amiga_mot && nbytes == 1 && !rva
+	  && (*input_line_pointer == '\'' || *input_line_pointer == '"'
+	      || *input_line_pointer == '`'))
+	{
+	  amiga_dc_bytes ();
+	  goto next_item;
+	}
+#endif
 #ifdef TC_CONS_FIX_CHECK
       fixS **cur_fix = &frchain_now->fix_tail;
 
@@ -4425,6 +5603,12 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
 #ifdef TC_CONS_FIX_CHECK
       TC_CONS_FIX_CHECK (&exp, nbytes, *cur_fix);
 #endif
+#ifdef TE_AMIGA
+    next_item:
+      if (amiga_mot && is_whitespace (*input_line_pointer)
+	  && input_line_pointer[1] == ',')
+	++input_line_pointer;
+#endif
       ++c;
     }
   while (*input_line_pointer++ == ',');
@@ -4432,7 +5616,7 @@ cons_worker (int nbytes,	/* 1=.byte, 2=.word, 4=.long.  */
   /* In MRI mode, after an odd number of bytes, we must align to an
      even word boundary, unless the next instruction is a dc.b, ds.b
      or dcb.b.  */
-  if (flag_mri && nbytes == 1 && (c & 1) != 0)
+  if (flag_mri && TC_MRI_AUTO_ALIGN && nbytes == 1 && (c & 1) != 0)
     mri_pending_align = 1;
 
   input_line_pointer--;		/* Put terminator back into stream.  */
@@ -4735,6 +5919,17 @@ emit_expr_with_reloc (expressionS *exp,
       return;
     }
 
+#ifdef TE_AMIGA
+  /* Amiga Hunk BSS carries only an allocation size.  Keep the storage
+     occupied by an initialized scalar, but diagnose the discarded value.  */
+  if (amiga_mot && op == O_constant && exp->X_add_number != 0 && in_bss ()
+      && reloc == TC_PARSE_CONS_RETURN_NONE)
+    {
+      as_warn (_("ignoring initializer in BSS section `%s'"), segment_name (now_seg));
+      memset (frag_more (nbytes), 0, nbytes);
+      return;
+    }
+#endif
   /* Allow `.word 0' in BSS style sections.  */
   if ((op != O_constant || exp->X_add_number != 0) && in_bss ())
     as_bad (_("attempt to store non-zero value in section `%s'"),
@@ -4751,7 +5946,13 @@ emit_expr_with_reloc (expressionS *exp,
 #ifndef WORKING_DOT_WORD
   /* If we have the difference of two symbols in a word, save it on
      the broken_words list.  See the code in write.c.  */
-  if (op == O_subtract && nbytes == 2)
+  if (op == O_subtract && nbytes == 2
+#ifdef TE_AMIGA
+      /* Motorola word tables store unsigned offsets too.  A synthesized
+	 branch island changes both the data and every following address.  */
+      && !amiga_mot
+#endif
+      )
     {
       struct broken_word *x;
 
@@ -4978,7 +6179,12 @@ emit_expr_fix (expressionS *exp, unsigned int nbytes, fragS *frag, char *p,
 static void
 parse_mri_cons (expressionS *exp, unsigned int nbytes)
 {
-  if (*input_line_pointer != '\''
+  char quote = '\'';
+#ifdef TE_AMIGA
+  if (amiga_mot && *input_line_pointer == '"')
+    quote = '"';
+#endif
+  if (*input_line_pointer != quote
       && (input_line_pointer[1] != '\''
 	  || (*input_line_pointer != 'A'
 	      && *input_line_pointer != 'E')))
@@ -5002,16 +6208,28 @@ parse_mri_cons (expressionS *exp, unsigned int nbytes)
       input_line_pointer++;
       for (scan = 0; scan < nbytes; scan++)
 	{
-	  if (*input_line_pointer == '\'')
+	  if (!*input_line_pointer || *input_line_pointer == '\n')
 	    {
-	      if (input_line_pointer[1] == '\'')
+	      as_bad (_("unterminated string constant"));
+	      exp->X_op = O_constant;
+	      exp->X_add_number = 0;
+	      return;
+	    }
+	  if (*input_line_pointer == quote)
+	    {
+	      if (input_line_pointer[1] == quote)
 		{
 		  input_line_pointer++;
 		}
 	      else
 		break;
 	    }
-	  result = (result << 8) | (*input_line_pointer++);
+#ifdef TE_AMIGA
+	  if (amiga_mot)
+	    result = (result << 8) | (unsigned char) *input_line_pointer++;
+	  else
+#endif
+	    result = (result << 8) | (*input_line_pointer++);
 	}
 
       /* Left justify.  */
@@ -5026,12 +6244,11 @@ parse_mri_cons (expressionS *exp, unsigned int nbytes)
       exp->X_add_number = result;
 
       /* Fake it so that we can read the next char too.  */
-      if (input_line_pointer[0] != '\'' ||
-	  (input_line_pointer[0] == '\'' && input_line_pointer[1] == '\''))
+      if (input_line_pointer[0] != quote || input_line_pointer[1] == quote)
 	{
 	  input_line_pointer -= 2;
 	  input_line_pointer[0] = ',';
-	  input_line_pointer[1] = '\'';
+	  input_line_pointer[1] = quote;
 	}
       else
 	input_line_pointer++;
@@ -6472,7 +7689,29 @@ equals (char *sym_name, int reassign)
   if (flag_mri)
     stop = mri_comment_field (&stopc);
 
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    sym_name = amiga_scope_label (sym_name, 0);
+#endif
   assign_symbol (sym_name, reassign >= 0 ? !reassign : reassign);
+
+#ifdef TE_AMIGA
+  /* A parenthesized absolute equate may carry an address-size suffix.  */
+  if (amiga_mot && input_line_pointer[-1] == ')'
+      && *input_line_pointer == '.' && input_line_pointer[1]
+      && strchr ("wWlL", input_line_pointer[1]) && input_line_pointer + 2 == stop)
+    input_line_pointer += 2;
+  /* PhxAss 4.40 accepts offset(An) in EQU but stores only the offset.
+     Keep this surprising behavior explicit and diagnose it.  */
+  if (amiga_native_phx && stop && stop - input_line_pointer == 4
+      && input_line_pointer[0] == '(' && TOLOWER (input_line_pointer[1]) == 'a'
+      && input_line_pointer[2] >= '0' && input_line_pointer[2] <= '7'
+      && input_line_pointer[3] == ')')
+    {
+      as_warn (_("PhxAss EQU discards the address register"));
+      input_line_pointer = stop;
+    }
+#endif
 
   if (flag_mri)
     {
@@ -6507,6 +7746,166 @@ search_and_open (const char *filename, char *path)
 
 /* .incbin -- include a file verbatim at the current location.  */
 
+#ifdef TE_AMIGA
+/* The longest path that amiga_open_file can build for a name of LEN
+   bytes.  Every byte may take two in UTF-8.  */
+static size_t
+amiga_path_size (size_t len)
+{
+  const char *from = as_where_physical (NULL);
+  return 2 * len + include_dir_maxlen + (from ? strlen (from) : 0) + 2;
+}
+
+/* Amiga sources often carry ISO-8859-1 file names.  Prefer the exact
+   spelling and retry with UTF-8 only if the host could not find it.  */
+static FILE *
+amiga_open_file (char *name, char *path)
+{
+  FILE *f = search_and_open (name, path);
+  if (f || !amiga_mot)
+    return f;
+  /* As a last resort look beside the file that asks for it.  */
+  const char *from = as_where_physical (NULL);
+  size_t dir = from ? lbasename (from) - from : 0;
+  if (dir && !IS_ABSOLUTE_PATH (name))
+    {
+      char *beside = xmalloc (dir + strlen (name) + 1);
+      memcpy (beside, from, dir);
+      strcpy (beside + dir, name);
+      f = fopen (beside, FOPEN_RB);
+      if (f)
+	{
+	  strcpy (path, beside);
+	  free (beside);
+	  return f;
+	}
+      free (beside);
+    }
+  const unsigned char *s = (const unsigned char *) name;
+  while (*s && *s < 128)
+    ++s;
+  if (!*s)
+    return NULL;
+  char *utf8 = xmalloc (2 * strlen (name) + 1);
+  char *out = utf8;
+  for (s = (const unsigned char *) name; *s; ++s)
+    {
+      if (*s < 128)
+	*out++ = *s;
+      else
+	{
+	  *out++ = 0xc0 | (*s >> 6);
+	  *out++ = 0x80 | (*s & 63);
+	}
+    }
+  *out = 0;
+  f = search_and_open (utf8, path);
+  free (utf8);
+  if (!f)
+    strcpy (path, name);
+  return f;
+}
+
+/* Expand assigns before allocating the search path.
+   Leave other filenames, including host drive letters, unchanged.  */
+static char *
+amiga_expand_volume (char *name, int *length)
+{
+  const char *colon = strchr (name, ':');
+  /* Use the include search path for the current Amiga volume.  */
+  if (colon == name && name[1])
+    {
+      --*length;
+      return name + 1;
+    }
+  if (colon)
+    {
+      const char *dir = amiga_volume (name, colon - name);
+      if (dir)
+	{
+	  size_t n = strlen (dir) + 1 + strlen (colon + 1);
+	  if (n >= INT_MAX)
+	    as_fatal (_("Amiga filename too long"));
+	  *length = n;
+	  char *path = notes_alloc (n + 1);
+	  sprintf (path, "%s/%s", dir, colon + 1);
+	  return path;
+	}
+    }
+  return name;
+}
+
+/* Keep commas available for INCBIN's optional offset and length.  */
+static char *
+amiga_filename (int *length)
+{
+  char quote = 0;
+  char *start;
+
+  SKIP_WHITESPACE ();
+  if (*input_line_pointer == '\'' || *input_line_pointer == '"'
+      || *input_line_pointer == '`')
+    quote = *input_line_pointer++;
+  start = input_line_pointer;
+  while (!is_end_of_stmt (*input_line_pointer)
+	 && (quote ? *input_line_pointer != quote
+	     : !is_whitespace (*input_line_pointer) && *input_line_pointer != ','))
+    ++input_line_pointer;
+  *length = input_line_pointer - start;
+  if (!*length || (quote && *input_line_pointer != quote))
+    {
+      as_bad (_("missing or unterminated filename"));
+      return NULL;
+    }
+  if (quote)
+    ++input_line_pointer;
+  return amiga_expand_volume (obstack_copy0 (&notes, start, *length), length);
+}
+
+void
+amiga_incdir (int unused ATTRIBUTE_UNUSED)
+{
+  int len;
+  /* An empty directory requests the current directory, already first
+     in the search order.  Keep empty INCBIN filenames invalid.  */
+  SKIP_WHITESPACE ();
+  if (is_it_end_of_statement ()
+      || ((*input_line_pointer == '"' || *input_line_pointer == '\''
+	   || *input_line_pointer == '`')
+	  && input_line_pointer[1] == *input_line_pointer))
+    {
+      ignore_rest_of_line ();
+      return;
+    }
+  char *path = amiga_filename (&len);
+
+  if (path)
+    {
+      add_include_dir (path);
+      /* Nested projects use INCDIR "../include" relative to the file
+	 containing the directive.  Keep command-line paths and the
+	 working-directory interpretation ahead of this fallback.  */
+      const char *file = as_where_physical (NULL);
+      if (file && !IS_ABSOLUTE_PATH (path) && !strchr (path, ':'))
+	{
+	  /* Cross-host builds can receive DOS spellings even when
+	     libiberty defaults to Unix path separators.  */
+	  const char *base = (ISALPHA (file[0]) && file[1] == ':'
+			      ? dos_lbasename (file) : lbasename (file));
+	  size_t prefix = base - file;
+	  if (prefix)
+	    {
+	      char *dir = notes_alloc (prefix + strlen (path) + 1);
+	      memcpy (dir, file, prefix);
+	      strcpy (dir + prefix, path);
+	      add_include_dir (dir);
+	    }
+	}
+    }
+  ignore_rest_of_line ();
+}
+#endif
+
 void
 s_incbin (int x ATTRIBUTE_UNUSED)
 {
@@ -6528,15 +7927,40 @@ s_incbin (int x ATTRIBUTE_UNUSED)
 #endif
 
   SKIP_WHITESPACE ();
-  filename = demand_copy_string (& len);
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    filename = amiga_filename (&len);
+  else
+#endif
+    filename = demand_copy_string (& len);
   if (filename == NULL)
     {
       ignore_rest_of_line ();
       return;
     }
 
+#ifdef TE_AMIGA
+  if (amiga_mot && *input_line_pointer == '"'
+      && is_end_of_stmt (input_line_pointer[1]))
+    {
+      as_warn (_("ignoring a second closing quote"));
+      ++input_line_pointer;
+    }
+  if (amiga_mot && !amiga_spaces && is_whitespace (*input_line_pointer)
+      && input_line_pointer[1] != ',')
+    while (!is_end_of_stmt (*input_line_pointer))
+      ++input_line_pointer;
+#endif
   SKIP_WHITESPACE ();
 
+#ifdef TE_AMIGA
+  if (x && *input_line_pointer == ',')
+    {
+      as_bad (_("INCIFF does not take an offset or count"));
+      ignore_rest_of_line ();
+      return;
+    }
+#endif
   /* Look for optional skip and count.  */
   if (* input_line_pointer == ',')
     {
@@ -6559,8 +7983,13 @@ s_incbin (int x ATTRIBUTE_UNUSED)
 
   demand_empty_rest_of_line ();
 
+#ifdef TE_AMIGA
+  path = XNEWVEC (char, amiga_path_size (len));
+  binfile = amiga_open_file (filename, path);
+#else
   path = XNEWVEC (char, len + include_dir_maxlen + 2);
   binfile = search_and_open (filename, path);
+#endif
 
   if (binfile == NULL)
     as_bad (_("file not found: %s"), filename);
@@ -6604,6 +8033,14 @@ s_incbin (int x ATTRIBUTE_UNUSED)
 	  goto done;
 	}
 
+#ifdef TE_AMIGA
+      if (x)
+	{
+	  if (!amiga_inciff (binfile, file_len, x == 2))
+	    as_bad (_("invalid or unsupported ILBM file '%s'"), path);
+	  goto done;
+	}
+#endif
       /* Allocate frag space and store file contents in it.  */
       binfrag = frag_more (count);
 
@@ -6642,6 +8079,47 @@ s_include (int arg ATTRIBUTE_UNUSED)
     {
       SKIP_WHITESPACE ();
       i = 0;
+#ifdef TC_MRI_QUOTED_INCLUDES
+      if (TC_MRI_QUOTED_INCLUDES
+	  && (*input_line_pointer == '\'' || *input_line_pointer == '"'
+	      || *input_line_pointer == '<'
+#ifdef TE_AMIGA
+	      || (amiga_mot && *input_line_pointer == '`')
+#endif
+	      ))
+	{
+	  int quote = *input_line_pointer++;
+	  char *start = input_line_pointer;
+
+	  if (quote == '<')
+	    quote = '>';
+
+	  while (!is_end_of_stmt (*input_line_pointer)
+		 && *input_line_pointer != quote)
+	    ++input_line_pointer;
+	  if (*input_line_pointer != quote)
+	    {
+#ifdef TE_AMIGA
+	      if (amiga_mot && quote == '"' && start != input_line_pointer)
+		as_warn (_("missing closing quote on include filename"));
+	      else
+#endif
+		{
+		  as_bad (_("unterminated quoted include filename"));
+		  ignore_rest_of_line ();
+		  return;
+		}
+	    }
+	  i = input_line_pointer - start;
+	  /* The scrubber preserves CR inside an unclosed string.  */
+	  if (*input_line_pointer != quote && i && start[i - 1] == '\r')
+	    --i;
+	  obstack_grow (&notes, start, i);
+	  if (*input_line_pointer == quote)
+	    ++input_line_pointer;
+	}
+      else
+#endif
       while (!is_end_of_stmt (*input_line_pointer)
 	     && !is_whitespace (*input_line_pointer))
 	{
@@ -6658,11 +8136,38 @@ s_include (int arg ATTRIBUTE_UNUSED)
 
   demand_empty_rest_of_line ();
 
+#ifdef TE_AMIGA
+  if (amiga_mot)
+    filename = amiga_expand_volume (filename, &i);
+  path = notes_alloc (amiga_path_size (i));
+  try_file = amiga_open_file (filename, path);
+#else
   path = notes_alloc (i + include_dir_maxlen + 2);
   try_file = search_and_open (filename, path);
+#endif
+#ifdef TE_AMIGA
+  bool opened = try_file != NULL;
+#endif
   if (try_file)
     fclose (try_file);
 
+#ifdef TE_AMIGA
+  /* Deduplicate resolved source files only.  Repeated INCBIN data
+     and missing INCLUDE diagnostics retain their normal semantics.  */
+  if (amiga_include_once && opened)
+    {
+      if (!amiga_includes)
+	amiga_includes = htab_create (31, filename_hash, filename_eq, free);
+      char *key = lrealpath (path);
+      void **slot = htab_find_slot (amiga_includes, key, INSERT);
+      if (*slot)
+	{
+	  free (key);
+	  return;
+	}
+      *slot = key;
+    }
+#endif
   register_dependency (path);
   input_scrub_insert_file (path);
 }
@@ -6937,6 +8442,9 @@ _find_end_of_line (char *s, int mri_string, int insn ATTRIBUTE_UNUSED,
 {
   char inquote = '\0';
   int inescape = 0;
+#ifdef TE_AMIGA
+  char *start = s;
+#endif
 
   while (!is_end_of_stmt (*s)
 	 || (inquote && !ISCNTRL (*s))
@@ -6953,6 +8461,37 @@ _find_end_of_line (char *s, int mri_string, int insn ATTRIBUTE_UNUSED,
 	 || (in_macro && inescape && *s == '@')
 	)
     {
+#ifdef TE_AMIGA
+      if (amiga_mot && mri_string)
+	{
+	  if (*s == '\0' || *s == '\n')
+	    break;
+	  /* A trailing comment can contain unmatched quote marks.  */
+	  if (insn && !inquote && s > start && is_whitespace (*s)
+	      && s[-1] != ','
+	      && ((s[1] == '*' && is_whitespace (s[2]))
+		  || (!amiga_spaces && (s[1] == '"' || s[1] == '\'')
+		      && (s[2] == '\n' || !s[2]))))
+	    {
+	      while (*s && *s != '\n')
+		++s;
+	      break;
+	    }
+	  /* Match the scrubber's angle-delimited macro arguments.
+	     Apostrophes inside are literal text.  */
+	  if (insn && !inquote && *s == '<' && s[1] != '<' && s > start
+	      && s[1] != '"' && s[1] != '\''
+	      && (s[-1] == ',' || is_whitespace (s[-1]))
+	      && s[1 + strcspn (s + 1, ">\n")] == '>')
+	    inquote = '>';
+	  else if (inquote == *s)
+	    inquote = 0;
+	  else if (!inquote && (*s == '\'' || *s == '"'))
+	    inquote = *s;
+	  ++s;
+	  continue;
+	}
+#endif
       if (mri_string && *s == '\'')
 	inquote ^= *s;
       else if (inescape)

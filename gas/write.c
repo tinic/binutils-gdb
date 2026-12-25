@@ -2603,6 +2603,23 @@ relax_frag (segT segment, fragS *fragP, long stretch)
       know (S_GET_SEGMENT (symbolP) != absolute_section
 	    || sym_frag == &zero_address_frag);
       target += S_GET_VALUE (symbolP);
+#ifdef TE_AMIGA
+      /* Embedded blocks are adjacent in the file, but branches must
+	 span their runtime addresses.  Stretch in an earlier block does
+	 not move the next block's fixed origin.  */
+      if (amiga_org_stream && sym_frag && sym_frag->tc_frag_data.origin
+	  && fragP->tc_frag_data.origin != sym_frag->tc_frag_data.origin)
+	{
+	  target -= AMIGA_ORIGIN_BIAS (sym_frag);
+	  if (fragP->tc_frag_data.origin)
+	    address -= AMIGA_ORIGIN_BIAS (fragP);
+	  stretch = 0;
+	}
+      else if (amiga_org_stream && fragP->tc_frag_data.origin
+	       && symbolP == &abs_symbol)
+	/* Match the runtime PC used by md_convert_frag for a literal.  */
+	address -= AMIGA_ORIGIN_BIAS (fragP);
+#endif
 
       /* If SYM_FRAG has yet to be reached on this pass, assume it
 	 will move by STRETCH just as we did, unless there is an
@@ -2624,7 +2641,14 @@ relax_frag (segT segment, fragS *fragP, long stretch)
 	     far that omitting STRETCH would make the branch
 	     negative.  Don't allow this in case the negative reach is
 	     large enough to require a larger branch instruction.  */
-	  else if (target < address)
+	  else if (target < address
+#ifdef TE_AMIGA
+		   /* Alignment can also make a forward target temporarily
+		      appear adjacent. Wait for the next pass before forcing
+		      a zero-distance byte branch to word width.  */
+		   || (amiga_mot && target == address)
+#endif
+		   )
 	    return 0;
 	}
     }
@@ -2742,7 +2766,12 @@ relax_segment (struct frag *segment_frag_root, segT segment, int pass)
 	case rs_align_code:
 	case rs_align_test:
 	  {
-	    addressT offset = relax_align (address, (int) fragP->fr_offset);
+	    addressT pc = address;
+#ifdef TE_AMIGA
+	    if (amiga_org_stream && fragP->tc_frag_data.origin)
+	      pc -= AMIGA_ORIGIN_BIAS (fragP);
+#endif
+	    addressT offset = relax_align (pc, (int) fragP->fr_offset);
 
 	    if (fragP->fr_subtype != 0 && offset > fragP->fr_subtype)
 	      offset = 0;
@@ -2765,7 +2794,20 @@ relax_segment (struct frag *segment_frag_root, segT segment, int pass)
 	  break;
 
 	case rs_org:
-	  /* Assume .org is nugatory. It will grow with 1st relax.  */
+#ifdef TE_AMIGA
+	  /* A stream RORG is relative to a block already visited.
+	     Seed its gap now so a branch over it does not initially
+	     look like a short branch with a zero displacement.  */
+	  if (amiga_mot && fragP->fr_subtype == 1)
+	    {
+	      addressT end = fragP->fr_offset;
+	      if (fragP->fr_symbol)
+		end += symbol_get_frag (fragP->fr_symbol)->fr_address;
+	      if (address < end)
+		address = end;
+	    }
+#endif
+	  /* Other .org gaps grow on the first relaxation pass.  */
 	  region += 1;
 	  break;
 
@@ -2971,6 +3013,17 @@ relax_segment (struct frag *segment_frag_root, segT segment, int pass)
 					(int) offset);
 		  newoff = relax_align (address + fragP->fr_fix,
 					(int) offset);
+#ifdef TE_AMIGA
+		  if (amiga_org_stream && fragP->tc_frag_data.origin)
+		    {
+		      /* Earlier blocks may have moved the origin already.
+			 Read the previous gap from the next unvisited frag.  */
+		      oldoff = fragP->fr_next->fr_address - was_address - fragP->fr_fix;
+		      newoff = relax_align (address + fragP->fr_fix
+					    - AMIGA_ORIGIN_BIAS (fragP),
+					    (int) offset);
+		    }
+#endif
 
 		  if (fragP->fr_subtype != 0)
 		    {
@@ -3041,6 +3094,12 @@ relax_segment (struct frag *segment_frag_root, segT segment, int pass)
 
 		  know (fragP->fr_next);
 		  after = fragP->fr_next->fr_address + stretch;
+#ifdef TE_AMIGA
+		  /* RORG leaves an already reached offset alone.  */
+		  if (amiga_mot && fragP->fr_subtype == 1
+		      && target < (offsetT) (address + fragP->fr_fix))
+		    target = address + fragP->fr_fix;
+#endif
 		  growth = target - after;
 
 		  /* Growth may be negative, but variable part of frag

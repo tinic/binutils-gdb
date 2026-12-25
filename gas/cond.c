@@ -19,6 +19,10 @@
    02110-1301, USA.  */
 
 #include "as.h"
+#ifdef TE_AMIGA
+#include "safe-ctype.h"
+#include "subsegs.h"
+#endif
 #include "sb.h"
 #include "macro.h"
 
@@ -55,6 +59,15 @@ struct conditional_frame
   int dead_tree;
   /* Macro nesting level at which this conditional was created.  */
   int macro_nest;
+#ifdef TE_AMIGA
+  /* An assertion or two equal-width scalar alternatives can wait for
+     layout without changing the length of a section.  */
+  operatorT test;
+  expressionS guard;
+  expressionS first_value;
+  int width;
+  bool guard_used;
+#endif
 };
 
 static void initialize_cframe (struct conditional_frame *cframe);
@@ -62,8 +75,7 @@ static char *get_mri_string (int, int *);
 
 static struct conditional_frame *current_cframe = NULL;
 
-/* Performs the .ifdef (test_defined == 1) and
-   the .ifndef (test_defined == 0) pseudo op.  */
+/* Bit 0 negates the test.  Bit 1 selects the Amiga macro namespace.  */
 
 void
 s_ifdef (int test_defined)
@@ -71,7 +83,8 @@ s_ifdef (int test_defined)
   /* Points to name of symbol.  */
   char *name;
   /* Points to symbol.  */
-  symbolS *symbolP;
+  symbolS *symbolP = NULL;
+  bool extra_defined = false;
   struct conditional_frame cframe;
   char c;
 
@@ -88,7 +101,20 @@ s_ifdef (int test_defined)
     }
 
   c = get_symbol_name (& name);
-  symbolP = symbol_find (name);
+#ifdef TE_AMIGA
+  if (test_defined & 2)
+    {
+      extra_defined = amiga_find_macro (name, true) != NULL;
+    }
+  else if (amiga_mot)
+    {
+      char *scoped = amiga_scope_label (name, 0);
+      extra_defined = amiga_float_literal (scoped) != NULL;
+      symbolP = symbol_find (scoped);
+    }
+  else
+#endif
+    symbolP = symbol_find (name);
   (void) restore_line_pointer (c);
 
   initialize_cframe (&cframe);
@@ -107,7 +133,7 @@ s_ifdef (int test_defined)
 	&& (S_IS_DEFINED (symbolP) || symbol_equated_p (symbolP))
 	&& S_GET_SEGMENT (symbolP) != reg_section;
 
-      cframe.ignoring = ! (test_defined ^ is_defined);
+      cframe.ignoring = ! ((test_defined & 1) ^ (extra_defined || is_defined));
     }
 
   current_cframe = obstack_alloc (&cond_obstack, sizeof cframe);
@@ -122,10 +148,29 @@ s_ifdef (int test_defined)
   demand_empty_rest_of_line ();
 }
 
+bool
+conditional_test (operatorT test, offsetT value)
+{
+  switch (test)
+    {
+    case O_eq: return value == 0;
+    case O_ne: return value != 0;
+    case O_lt: return value < 0;
+    case O_le: return value <= 0;
+    case O_ge: return value >= 0;
+    case O_gt: return value > 0;
+    default:
+      abort ();
+    }
+}
+
 void
 s_if (int arg)
 {
   expressionS operand;
+#ifdef TE_AMIGA
+  bool defer = false;
+#endif
   struct conditional_frame cframe;
   int t;
   char *stop = NULL;
@@ -137,6 +182,18 @@ s_if (int arg)
   /* Leading whitespace is part of operand.  */
   SKIP_WHITESPACE ();
 
+#ifdef TE_AMIGA
+  /* Like vasm, model a single source pass and warn about the choice.  */
+  if (amiga_mot && (arg == -1 || arg == -2))
+    {
+      operand.X_op = O_constant;
+      operand.X_add_number = arg == -1;
+      if (!current_cframe || !current_cframe->ignoring)
+	as_warn (_("assuming pass 1 for IF%d"), -arg);
+      arg = O_ne;
+    }
+  else
+#endif
   if (current_cframe != NULL && current_cframe->ignoring)
     {
       operand.X_add_number = 0;
@@ -146,26 +203,39 @@ s_if (int arg)
   else
     {
       expression_and_evaluate (&operand);
+#ifdef TE_AMIGA
+      if (amiga_mot && operand.X_op != O_constant
+	  && operand.X_op != O_absent && operand.X_op != O_illegal)
+	{
+	  /* Decide now if every layout gives the same answer.  */
+	  int64_t lo, hi;
+	  operatorT test = (operatorT) arg;
+	  if (amiga_expression_range (&operand, &lo, &hi)
+	      && ((test == O_eq || test == O_ne) ? lo > 0 || hi < 0 || lo == hi
+		  : conditional_test (test, lo) == conditional_test (test, hi)))
+	    operand.X_add_number = lo;
+	  else
+	    defer = true;
+	}
+      else
+#endif
       if (operand.X_op != O_constant)
 	as_bad (_("non-constant expression in \".if\" statement"));
     }
 
-  switch ((operatorT) arg)
-    {
-    case O_eq: t = operand.X_add_number == 0; break;
-    case O_ne: t = operand.X_add_number != 0; break;
-    case O_lt: t = operand.X_add_number < 0; break;
-    case O_le: t = operand.X_add_number <= 0; break;
-    case O_ge: t = operand.X_add_number >= 0; break;
-    case O_gt: t = operand.X_add_number > 0; break;
-    default:
-      abort ();
-      return;
-    }
+  t = conditional_test ((operatorT) arg, operand.X_add_number);
 
   /* If the above error is signaled, this will dispatch
      using an undefined result.  No big deal.  */
   initialize_cframe (&cframe);
+#ifdef TE_AMIGA
+  if (defer)
+    {
+      cframe.guard = operand;
+      cframe.test = (operatorT) arg;
+      t = 1;
+    }
+#endif
   cframe.ignoring = cframe.dead_tree || ! t;
   current_cframe = obstack_alloc (&cond_obstack, sizeof cframe);
   memcpy (current_cframe, & cframe, sizeof cframe);
@@ -225,6 +295,26 @@ get_mri_string (int terminator, int *len)
 
   SKIP_WHITESPACE ();
   s = ret = input_line_pointer;
+#ifdef TE_AMIGA
+  /* Motorola IFC compares the characters inside string delimiters.  */
+  if (amiga_mot && (*s == '\'' || *s == '"' || *s == '<'))
+    {
+      char end = *s == '<' ? '>' : *s;
+      ret = s = ++input_line_pointer;
+      while (!is_end_of_stmt (*input_line_pointer))
+	{
+	  if (*input_line_pointer == end)
+	    {
+	      ++input_line_pointer;
+	      if (end == '>' || *input_line_pointer != end)
+		break;
+	    }
+	  *s++ = *input_line_pointer++;
+	}
+      SKIP_WHITESPACE ();
+    }
+  else
+#endif
   if (*input_line_pointer == '\'')
     {
       ++s;
@@ -301,6 +391,13 @@ s_ifc (int arg)
 void
 s_elseif (int arg)
 {
+#ifdef TE_AMIGA
+  if (amiga_mot && is_end_of_stmt (*input_line_pointer))
+    {
+      s_else (0);
+      return;
+    }
+#endif
   if (current_cframe == NULL)
     {
       as_bad (_("\".elseif\" without matching \".if\""));
@@ -428,6 +525,10 @@ s_else (int arg ATTRIBUTE_UNUSED)
 
       current_cframe->ignoring =
 	current_cframe->dead_tree | !current_cframe->ignoring;
+#ifdef TE_AMIGA
+      if (current_cframe->width)
+	current_cframe->ignoring = 0;
+#endif
 
       if (LISTING_SKIP_COND ()
 	  && (current_cframe->previous_cframe == NULL
@@ -517,6 +618,38 @@ ignore_input (void)
 	return current_cframe != NULL && current_cframe->ignoring;
     }
 
+#ifdef TE_AMIGA
+  if (current_cframe && current_cframe->guard.X_op != O_illegal)
+    {
+      bool allowed;
+      if (current_cframe->guard_used)
+	allowed = ((!strncasecmp (s, "endif", 5) && !is_part_of_name (s[5]))
+		   || (!strncasecmp (s, "endc", 4) && !is_part_of_name (s[4])));
+      else if (current_cframe->width && !current_cframe->else_seen)
+	allowed = ((!strncasecmp (s, "else", 4) || !strncasecmp (s, "elif", 4))
+		   && !is_part_of_name (s[4]));
+      else
+	allowed = ((!current_cframe->width && !strncasecmp (s, "fail", 4)
+		    && (is_whitespace (s[4]) || is_end_of_stmt (s[4])))
+		   || (!strncasecmp (s, "dc.", 3) && s[3]
+		       && strchr ("bBwWlL", s[3]) && is_whitespace (s[4])));
+      if (!allowed)
+	{
+	  /* An ELSE or another ending with nothing usable before it is a
+	     fault of the condition, a directive is one of the arm.  */
+	  if (!strncasecmp (s, "else", 4) || !strncasecmp (s, "elif", 4)
+	      || !strncasecmp (s, "end", 3) || !ISALPHA (*s))
+	    as_bad_where (current_cframe->if_file_line.file,
+			  current_cframe->if_file_line.line,
+			  _("non-constant expression in \".if\" statement"));
+	  else
+	    as_bad (_("`%.*s' cannot depend on an \".if\" condition that is"
+		      " not known yet"), (int) strcspn (s, " \t\r\n;"), s);
+	  current_cframe->guard.X_op = O_illegal;
+	  current_cframe->width = 0;
+	}
+    }
+#endif
   /* We cannot ignore certain pseudo ops.  */
   switch (s[0])
     {
@@ -526,6 +659,10 @@ ignore_input (void)
       break;
     case 'e': case 'E':
       if (!strncasecmp (s, "else", 4)
+#ifdef TE_AMIGA
+	  || (amiga_mot && !strncasecmp (s, "elif", 4)
+	      && !is_part_of_name (s[4]))
+#endif
 	  || !strncasecmp (s, "endif", 5)
 	  || !strncasecmp (s, "endc", 4))
 	return 0;
@@ -538,6 +675,112 @@ ignore_input (void)
 
   return current_cframe != NULL && current_cframe->ignoring;
 }
+
+#ifdef TE_AMIGA
+struct amiga_choice
+{
+  struct amiga_choice *next;
+  struct file_line where;
+  operatorT test;
+  expressionS condition, yes, no;
+  char *slot;
+  int width;
+};
+
+static struct amiga_choice *choices;
+
+/* Accept exactly one scalar DC per branch.  Reserve the bytes only
+   after both alternatives have been checked.  No speculative labels,
+   macro definitions or variable-sized fragments are permitted.  */
+bool
+amiga_conditional_data (int width)
+{
+  struct conditional_frame *f = current_cframe;
+  expressionS value;
+  if (!f || f->guard.X_op == O_illegal)
+    return false;
+  if (now_seg == absolute_section || seg_info (now_seg)->bss
+      || (f->width && f->width != width))
+    {
+      as_bad (_("conditional data requires equal widths in an initialized section"));
+      ignore_rest_of_line ();
+      return true;
+    }
+  char *start = input_line_pointer;
+  expression (&value);
+  if (width == 1 && (*start == '\'' || *start == '"')
+      && (input_line_pointer - start < 3 || start[2] != *start))
+    as_bad (_("conditional DC.B requires a single byte"));
+  demand_empty_rest_of_line ();
+  if (!f->else_seen)
+    {
+      f->first_value = value;
+      f->width = width;
+    }
+  else
+    {
+      struct amiga_choice *choice = XNEW (struct amiga_choice);
+      choice->where = f->if_file_line;
+      choice->test = f->test;
+      choice->condition = f->guard;
+      choice->yes = f->first_value;
+      choice->no = value;
+      choice->width = width;
+      choice->slot = frag_more (width);
+      memset (choice->slot, 0, width);
+      choice->next = choices;
+      choices = choice;
+      f->guard_used = true;
+    }
+  return true;
+}
+
+void
+amiga_resolve_data (void)
+{
+  while (choices)
+    {
+      struct amiga_choice *c = choices;
+      choices = c->next;
+      if (!resolve_expression (&c->condition) || c->condition.X_op != O_constant)
+	as_bad_where (c->where.file, c->where.line,
+		      _("unresolved conditional data expression"));
+      else
+	{
+	  expressionS *v = conditional_test (c->test, c->condition.X_add_number)
+	    ? &c->yes : &c->no;
+	  if (!resolve_expression (v) || v->X_op != O_constant)
+	    as_bad_where (c->where.file, c->where.line,
+			  _("conditional data must be absolute"));
+	  else if ((int64_t) v->X_add_number < -(INT64_C (1) << (8 * c->width - 1))
+		   || (int64_t) v->X_add_number >= (INT64_C (1) << (8 * c->width)))
+	    as_bad_where (c->where.file, c->where.line,
+			  _("conditional data value out of range"));
+	  else
+	    md_number_to_chars (c->slot, v->X_add_number, c->width);
+	}
+      free (c);
+    }
+}
+
+/* The macro line hook runs before the next token is scanned.  Calling
+   ignore_input there would validate a pending guard against whitespace.  */
+bool
+amiga_ignoring_input (void)
+{
+  return current_cframe && current_cframe->ignoring;
+}
+
+expressionS *
+amiga_fail_guard (operatorT *test)
+{
+  if (!current_cframe || current_cframe->guard.X_op == O_illegal)
+    return NULL;
+  *test = current_cframe->test;
+  current_cframe->guard_used = true;
+  return &current_cframe->guard;
+}
+#endif
 
 static void
 initialize_cframe (struct conditional_frame *cframe)
@@ -557,6 +800,17 @@ initialize_cframe (struct conditional_frame *cframe)
 void
 cond_finish_check (int nest)
 {
+#ifdef TE_AMIGA
+  /* A macro can open a conditional that its caller closes.  An
+     unterminated one is still found at the end of the file.  */
+  if (amiga_mot && nest > 0)
+    {
+      for (struct conditional_frame *f = current_cframe;
+	   f != NULL && f->macro_nest >= nest; f = f->previous_cframe)
+	f->macro_nest = nest - 1;
+      return;
+    }
+#endif
   if (current_cframe != NULL && current_cframe->macro_nest >= nest)
     {
       if (nest >= 0)
