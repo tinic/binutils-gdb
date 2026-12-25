@@ -7898,8 +7898,6 @@ md_parse_option (int c, const char *arg)
 	;
       else
 	return 0;
-
-      m68k_init_arch();
       break;
 
     default:

@@ -44,6 +44,9 @@ if { [istarget m68*-*-*] || [istarget fido*-*-*] } then {
     run_dump_test save-chip
     run_dump_test save-cpu
     run_dump_test save-cpu-late
+    run_dump_test option-fpu-first
+    run_dump_test option-cpu-last
+    run_dump_test option-chip
 
     if { [istarget m68k-*-amigaos*] && ![istarget m68k-*-amigaoself*] } then {
 	run_dump_test amiga-pcrel
