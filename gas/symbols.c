@@ -420,13 +420,6 @@ symbol_create (const char *name, segT segment, fragS *frag, valueT valu)
   symbolP->x = (struct xsymbol *) (symbolP + 1);
 
   symbol_init (symbolP, preserved_copy_of_name, segment, frag, valu);
-#ifdef TE_AMIGA
-  /* Fold the lookup key, but keep the first spelling of a forward
-     reference for case-sensitive Hunk linkers.  */
-  if (amiga_mot && !symbols_case_sensitive && segment == undefined_section
-      && strcmp (name, preserved_copy_of_name))
-    symbolP->bsym->name = notes_strdup (name);
-#endif
 
   return symbolP;
 }
@@ -517,11 +510,6 @@ colon (/* Just seen "x:" - rattle symbols & frags.  */
   /* Sun local labels go out of scope whenever a non-local symbol is
      defined.  */
   if (LOCAL_LABELS_DOLLAR
-#ifdef TE_AMIGA
-      /* amiga_scope_label knows which definitions start a scope before
-	 rewriting local names.  The BFD prefix test cannot tell.  */
-      && !amiga_mot
-#endif
       && !bfd_is_local_label_name (stdoutput, sym_name))
     dollar_label_clear ();
 
@@ -566,10 +554,6 @@ colon (/* Just seen "x:" - rattle symbols & frags.  */
   obj_frob_colon (sym_name);
 #endif
 
-#ifdef TE_AMIGA
-  if (amiga_mot)
-    amiga_label_register (sym_name);
-#endif
   if ((symbolP = symbol_find (sym_name)) != 0)
     {
       S_CLEAR_WEAKREFR (symbolP);
@@ -712,12 +696,6 @@ colon (/* Just seen "x:" - rattle symbols & frags.  */
       symbolP->flags.mri_common = 1;
     }
 
-#ifdef TE_AMIGA
-  /* OFFSET labels have a fixed value.  A forward reference to one
-     must not follow the layout of the current data fragment.  */
-  if (amiga_mot && S_GET_SEGMENT (symbolP) == absolute_section)
-    symbol_set_frag (symbolP, &zero_address_frag);
-#endif
 #ifdef tc_frob_label
   tc_frob_label (symbolP);
 #endif
@@ -983,9 +961,6 @@ symbol_find_noref (const char *name, int noref)
 {
   symbolS * result;
   char * copy = NULL;
-#ifdef TE_AMIGA
-  const char *original = name;
-#endif
 
 #ifdef tc_canonicalize_symbol_name
   {
@@ -1014,12 +989,6 @@ symbol_find_noref (const char *name, int noref)
     }
 
   result = symbol_find_exact_noref (name, noref);
-#ifdef TE_AMIGA
-  /* OPT NOCASE may follow case-sensitive definitions.  Keep exact
-     references to those symbols usable after the switch.  */
-  if (!result && amiga_mot && !symbols_case_sensitive && strcmp (original, name))
-    result = symbol_find_exact_noref (original, noref);
-#endif
   free (copy);
   return result;
 }
@@ -1302,13 +1271,6 @@ resolve_symbol_value (symbolS *symp)
 
       if (finalize_syms)
 	{
-#ifdef TE_AMIGA
-	  if (amiga_org_stream && locsym->frag->tc_frag_data.origin)
-	    {
-	      final_val -= AMIGA_ORIGIN_BIAS (locsym->frag);
-	      locsym->section = absolute_section;
-	    }
-#endif
 	  locsym->value = final_val;
 	  locsym->flags.resolved = 1;
 	}
@@ -1470,13 +1432,6 @@ resolve_symbol_value (symbolS *symp)
 	    final_val += symp->frag->fr_address;
 	  else
 	    final_val += symp->frag->fr_address / OCTETS_PER_BYTE;
-#ifdef TE_AMIGA
-	  if (amiga_org_stream && finalize_syms && symp->frag->tc_frag_data.origin)
-	    {
-	      final_val -= AMIGA_ORIGIN_BIAS (symp->frag);
-	      final_seg = absolute_section;
-	    }
-#endif
 	  if (final_seg == expr_section)
 	    final_seg = absolute_section;
 	  /* Fall through.  */
@@ -1554,13 +1509,7 @@ resolve_symbol_value (symbolS *symp)
 		  && ((final_seg == expr_section
 		       && seg_left != expr_section
 		       && seg_left != absolute_section)
-		      || (symbol_shadow_p (symp)
-#ifdef TE_AMIGA
-			  /* An earlier value of a SET symbol that is a
-			     constant needs no relocation.  */
-			  && !(amiga_mot && seg_left == absolute_section)
-#endif
-			  ))))
+		      || symbol_shadow_p (symp))))
 	    {
 	      if (finalize_syms)
 		{
@@ -1679,16 +1628,6 @@ resolve_symbol_value (symbolS *symp)
 	    }
 
 	  move_seg_ok = 1;
-#ifdef TE_AMIGA
-	  /* Copper lists split fixed-origin pointers with a mask and
-	     either a shift or a division, and labels can be summed.  Keep
-	     PC references relocatable: a label plus or minus a constant
-	     was handled above.  */
-	  if (amiga_origin_section (seg_left))
-	    seg_left = absolute_section;
-	  if (amiga_origin_section (seg_right))
-	    seg_right = absolute_section;
-#endif
 	  /* Equality and non-equality tests are permitted on anything.
 	     Subtraction, and other comparison operators are permitted if
 	     both operands are in the same section.  Otherwise, both
@@ -1721,13 +1660,6 @@ resolve_symbol_value (symbolS *symp)
 	      && (final_seg == expr_section || final_seg == undefined_section))
 	    final_seg = absolute_section;
 
-#ifdef TE_AMIGA
-	  if (AMIGA_SIGNED_OP (op))
-	    {
-	      left = (int32_t) left;
-	      right = (int32_t) right;
-	    }
-#endif
 	  /* Check for division by zero.  */
 	  if ((op == O_divide || op == O_modulus) && right == 0)
 	    {
@@ -1756,6 +1688,7 @@ resolve_symbol_value (symbolS *symp)
 	      left = right = 0;
 	    }
 
+	  if (!md_fold_operator (op, &left, right))
 	  switch (symp->x->value.X_op)
 	    {
 	    /* See expr() for reasons of the use of valueT casts here.  */
@@ -1784,13 +1717,6 @@ resolve_symbol_value (symbolS *symp)
 	    case O_left_shift:
 	      left = (valueT) left << (valueT) right; break;
 	    case O_right_shift:
-#ifdef TE_AMIGA
-	      if (amiga_mot)
-		{
-		  left = amiga_shift_right (left, right);
-		  break;
-		}
-#endif
 	      left = (valueT) left >> (valueT) right; break;
 	    case O_bit_inclusive_or:	left |= right; break;
 	    case O_bit_or_not:		left |= ~right; break;
@@ -1811,8 +1737,8 @@ resolve_symbol_value (symbolS *symp)
 	    case O_le:	left = left <= right ? ~ (offsetT) 0 : 0; break;
 	    case O_ge:	left = left >= right ? ~ (offsetT) 0 : 0; break;
 	    case O_gt:	left = left >  right ? ~ (offsetT) 0 : 0; break;
-	    case O_logical_and:	left = left && right ? TC_LOGICAL_TRUE : 0; break;
-	    case O_logical_or:	left = left || right ? TC_LOGICAL_TRUE : 0; break;
+	    case O_logical_and:	left = left && right; break;
+	    case O_logical_or:	left = left || right; break;
 
 	    case O_illegal:
 	    case O_absent:

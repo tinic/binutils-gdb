@@ -1,5 +1,7 @@
-	.text
-	move.w	n(%a1),%d0
-	move.w	z(%a1),%d0
-	.set	n, -32768
-	.set	z, 40000
+	move.w	low(%a0),%d0
+	move.w	high(%a0),%d0
+	move.w	high(%a0),x
+	move.w	x,high(%a0)
+	.set	low,-32768
+	.set	high,32768
+x:	nop

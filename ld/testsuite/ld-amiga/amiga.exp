@@ -42,7 +42,8 @@ run_dump_test "pcrel-local-branch"
 run_dump_test "pcrel-byte"
 run_dump_test "pcrel-index"
 run_dump_test "pcrel-hunk"
-run_dump_test "pcrel-hunk-reloc"
+run_dump_test "abs8"
+run_dump_test "abs8-range"
 run_dump_test "debughunk"
 run_dump_test "debug-offset"
 run_dump_test "debug-offset-bss"
@@ -51,6 +52,8 @@ run_dump_test "layout-longjump"
 run_dump_test "layout-elfalign"
 run_dump_test "layout-debug-between"
 run_dump_test "layout-bss-first"
+run_dump_test "pcrel-hunk-reloc"
+run_dump_test "pcrel-hunk-far"
 run_dump_test "elfout"
 run_dump_test "elfin"
 run_dump_test "elfin-first"
@@ -160,6 +163,39 @@ proc amiga_chip_test {} {
 }
 
 amiga_chip_test
+
+# Other assemblers put the memory flags of an object's hunk into the type
+# word instead of the size word.  gas can't write that, so write the object:
+# HUNK_UNIT, a hunk of one longword, HUNK_END.
+
+proc amiga_type_flags_test { mem flag } {
+    global ld
+
+    set test "Amiga $mem flag in the hunk type word"
+    set longs [list 0x3e7 0 [expr 0x3ea | $flag] 1 0x12345678 0x3f2]
+    set f [open tmpdir/type-flags.o wb]
+    puts -nonewline $f [binary format I* $longs]
+    close $f
+
+    if { ![ld_link $ld tmpdir/type-flags-r.o "-r tmpdir/type-flags.o"]
+	 || ![ld_link $ld tmpdir/type-flags "-e 0 tmpdir/type-flags.o"] } {
+	fail $test
+	return
+    }
+
+    set r [amiga_longs tmpdir/type-flags-r.o]
+    set i [lsearch -exact $r [expr 0x3ea]]
+    set h [amiga_longs tmpdir/type-flags]
+    if { $i < 0 || [lindex $r [expr $i + 1]] != [expr $flag | 1]
+	 || [lindex $h [expr 5 + [lindex $h 4]]] != [expr $flag | 1] } {
+	fail $test
+	return
+    }
+    pass $test
+}
+
+amiga_type_flags_test chip 0x40000000
+amiga_type_flags_test fast 0x80000000
 
 # A weak reference does not load an archive member, but still resolves to a
 # member that a strong reference loads.  nm on the load file shows g only if

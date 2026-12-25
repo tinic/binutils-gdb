@@ -111,51 +111,16 @@ extern struct relax_type md_relax_table[];
 #define TC_GENERIC_RELAX_TABLE md_relax_table
 
 #define TC_FIX_TYPE char
-#ifdef TE_AMIGA
-#define md_generic_table_relax_frag amiga_relax_frag
-extern long amiga_relax_frag (asection *, struct frag *, long);
-
-/* Preserve the issuing instruction's OPT P state across relaxation.  */
-#define AMIGA_FIX_NO_RELOC 2
-#define AMIGA_FIX_NUMERIC_BRANCH 4
-#define AMIGA_FIX_PC_OPERAND 8
-/* Give constants used as PC displacements their literal value.  */
-struct fix;
-extern void amiga_validate_fix (struct fix *, segT);
-#define TC_VALIDATE_FIX(FIX, SEG, SKIP) \
-  do { if (0) goto SKIP; amiga_validate_fix (FIX, SEG); } while (0)
-#define TC_INIT_FIX_DATA(p) \
-  do { \
-    /* write.c clears fx_pcrel once a local reference resolves.  */ \
-    if (amiga_org && (p)->fx_pcrel && (p)->fx_size == 2) \
-      (p)->fx_signed = 1; \
-    if ((p)->fx_frag->fr_type == rs_machine_dependent \
-	? (p)->fx_frag->tc_frag_data.no_reloc : amiga_no_reloc) \
-      (p)->tc_fix_data |= AMIGA_FIX_NO_RELOC; \
-  } while (0)
-#else
 #define TC_INIT_FIX_DATA(p)
-#endif
 
 /* We can't do a byte jump to the next instruction, so in that case
    force word mode by faking AIM.  */
-#ifndef M68K_CAN_NOP_BRANCH
-#define M68K_CAN_NOP_BRANCH(F) 0
-#endif
-#ifdef TE_AMIGA
-#define M68K_KEEP_WORD_BRANCH(F, A) \
-  ((A) > 0 && (A) <= 127 && amiga_keep_word_branch (F, A))
-#else
-#define M68K_KEEP_WORD_BRANCH(F, A) 0
-#endif
 #define md_prepare_relax_scan(fragP, address, aim, this_state, this_type) \
-  do                                                                       \
-    {                                                                      \
-      if (this_type->rlx_forward == 127                                   \
-	  && ((aim == 0 && !M68K_CAN_NOP_BRANCH (fragP))                 \
-	      || M68K_KEEP_WORD_BRANCH (fragP, aim)))                                \
-	aim = 128;                                                         \
-    }                                                                      \
+  do									  \
+    {								 	  \
+      if (aim == 0 && this_type->rlx_forward == 127)			  \
+        aim = 128;							  \
+    }									  \
   while (0)
 
 #define DWARF2_LINE_MIN_INSN_LENGTH 2

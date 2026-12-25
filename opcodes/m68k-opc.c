@@ -1839,7 +1839,7 @@ const struct m68k_opcode m68k_opcodes[] =
 
 {"pea", 2,	one(0044100),		one(0177700), "!s", m68000up|mcfisa_a },
 
-{"perm", 4,     two(0x4cc0,0), two(0xfff0,0), ".#KRsR1", m68080 },
+{"perm", 4,	two(0x4cc0, 0), two(0xfff0, 0), ".#KRsR1", m68080 }, /* Apollo 68080 */
 
 {"pflusha", 2,	one(0xf518),		one(0xfff8), "", m68040up },
 {"pflusha", 4,	two(0xf000,0x2400), two(0xffff,0xffff), "", m68030 | m68851 },

@@ -1180,15 +1180,12 @@ amiga_perform_reloc (
   switch (r->howto->type)
     {
     case H_ABS8:
-      /* The brief indexed displacement is a signed byte.  Only
-	 absolute definitions can be fully resolved at link time.  */
-      if (!bfd_is_abs_section (target_section))
-	return bfd_reloc_notsupported;
-      /* Even the largest in-place addend cannot bring a value
-	 outside this range into range.  Check before narrowing.  */
-      if (sym->value + 255 > 510)
-	return bfd_reloc_overflow;
-      relocation = sym->value;
+      /* LoadSeg has no 8-bit relocation, so the address of a hunk can't
+	 be used.  */
+      if (bfd_is_abs_section (target_section))
+	relocation = sym->value;
+      else
+	ret = bfd_reloc_notsupported;
       break;
 
     case H_ABS16:

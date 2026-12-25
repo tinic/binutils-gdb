@@ -338,6 +338,7 @@ fetch_arg (unsigned char *buffer,
 
     case '3':
     case 'j':
+    case 'K':
       if (! FETCH_DATA (info, buffer + 3))
 	return -1;
       val = (buffer[2] << 8) + buffer[3];
@@ -1012,10 +1013,7 @@ print_insn_arg (const char *d,
       else if (place == '3')
 	FETCH_ARG (8, val);
       else if (place == 'K')
-	{
-	  NEXTWORD (p1, val, PRINT_INSN_ARG_MEMORY_ERROR);
-	  val &= 0xfff;
-	}
+	FETCH_ARG (12, val);
       else if (place == 'b')
 	NEXTBYTE (p1, val);
       else if (place == 'w' || place == 'W')

@@ -1,0 +1,9 @@
+	fmove.x	#0r1.5,%fp0
+	fadd.x	#0r-0.1,%fp1
+	fmove.x	#0r0.0,%fp0
+	fmove.x	#0x3fff0000c000000000000001,%fp0
+	fmove.x	%fp0,%fp1
+	.balign	16
+	.extend	1.5
+	.long	0
+	.extend	-0.1

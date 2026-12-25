@@ -35,22 +35,49 @@ if { [istarget m68*-*-*] || [istarget fido*-*-*] } then {
     gas_test "pic1.s" "" "" "PIC generation"
 
     gas_test "disperr.s" "-m68020" "" "Incorrect Displacement too long error"
+    run_dump_test disp-range
 
     gas_test_error "p2410.s" "" "out-of-range 'bras'"
 
     run_dump_test pcrel
+    run_dump_test chip-first
+    run_dump_test option-fpu-first
+    run_dump_test option-cpu-last
+    run_dump_test option-chip
 
     if { [istarget m68k-*-amigaos*] && ![istarget m68k-*-amigaoself*] } then {
 	run_dump_test amiga-pcrel
 	run_dump_test amiga-bra-isac
 	run_dump_test amiga-weak-quoted
+
 	run_dump_test amiga-mot
-	run_dump_test amiga-mot-perm
+	run_dump_test amiga-mot-macro
+	run_dump_test amiga-mot-cond
+	run_dump_test amiga-mot-label
+	run_dump_test amiga-mot-data
+	run_dump_test amiga-mot-equ
+	run_dump_test amiga-mot-text
+	run_dump_test amiga-mot-include
 	run_dump_test amiga-mot-section
-	run_dump_test amiga-mot-late-if
-    }
-    if { [istarget m68k-*-amigaoself*] } then {
-	run_dump_test amiga-mot-elf
+	run_dump_test amiga-mot-reloc
+	run_dump_test amiga-mot-fpu
+	run_dump_test amiga-mot-expr
+	run_dump_test amiga-mot-expr-devpac
+	run_dump_test amiga-mot-expr-devpac "{name {genam}} {as {--amiga-compat=genam}}"
+	run_dump_test amiga-mot-expr-phxass
+	run_dump_test amiga-mot-opt
+	run_dump_test amiga-mot-opt-off
+	run_dump_test amiga-mot-opt-devpac
+	run_dump_test amiga-mot-opt-genam
+	run_dump_test amiga-mot-opt-phxass
+	run_dump_test amiga-mot-err
+	run_dump_test amiga-mot-undef
+	gas_test_error "amiga-mot-expr.s" "--amiga-compat=other" \
+	    "--amiga-compat with an unknown name"
+    } else {
+	# Only the Hunk format has this mode.
+	gas_test_error "amiga-mot-expr.s" "--amiga-compat=vasm" \
+	    "--amiga-compat without Hunk"
     }
 
     # Since fido is basically CPU32, it does not support those
@@ -69,7 +96,7 @@ if { [istarget m68*-*-*] || [istarget fido*-*-*] } then {
     # fido does not have a floating point unit.
     if ![istarget fido-*-*] then {
 	run_dump_test fmoveml
-	run_dump_test fp-round
+	run_dump_test extended-immediate
     }
 
     run_dump_test mcf-mov3q
@@ -77,9 +104,8 @@ if { [istarget m68*-*-*] || [istarget fido*-*-*] } then {
     run_dump_test mode5
     run_dump_test mode5 "{name {cf}} {as {-mcpu=5200}}"
     run_dump_test movem-offset
-    run_dump_test movep-forward
-    run_dump_test disp-range
     run_dump_test movem-offset "{name {cf}} {as {-mcpu=5485}}"
+    run_dump_test movep-forward
     run_dump_test mcf-mac
     run_dump_test mcf-emac
     run_dump_test mcf-coproc
@@ -88,13 +114,23 @@ if { [istarget m68*-*-*] || [istarget fido*-*-*] } then {
     run_dump_test mcf-wdebug
     run_dump_test arch-cpu-1
     run_dump_test cpu32
+    run_dump_test quad-forward
+    run_dump_test quad-external
 
     run_dump_test br-isaa
     run_dump_test br-isab
     run_dump_test br-isac
 
+    run_dump_test fixup-after-relax
+    run_dump_test fixup-byte-relax
+    run_dump_test fixup-byte-range
+
     run_dump_test ctrl-1
+    run_dump_test perm
+    run_dump_test perm-range
     run_dump_test ctrl-2
+    run_dump_test packed-immediate
+    run_dump_test packed-immediate-range
 
     gas_test_error "p11673.s" "-march=isab" "movel immediate with offset unsupported on isab"
 
@@ -125,6 +161,8 @@ if { [istarget m68*-*-*] || [istarget fido*-*-*] } then {
     }
 
     run_dump_test pmove
+    run_dump_test float-exact
+    run_dump_test float-tie
 }
 if [info exists errorInfo] then {
     unset errorInfo

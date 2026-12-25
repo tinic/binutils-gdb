@@ -1,8 +1,9 @@
-| A displacement defined later must not assemble as zero.
-	.text
-	movep.w	%d1, later(%a3)
-	movep.l	later+2(%a3), %d1
-	| Nor may a 64-bit value lose its upper half.
-	.quad	big, big-1
-	.set	later, 8
-	.set	big, 0x180000000
+	movep.w	later(%a0),%d1
+	movep.l	%d1,later+2(%a0)
+	movep.w	b-a(%a0),%d1
+	movep.w	4(%a0),%d1
+	movep.w	ext(%a0),%d1
+	movep.l	%d1,ext(%a0)
+	.set	later,6
+a:	nop
+b:	nop

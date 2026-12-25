@@ -144,43 +144,6 @@ input_file_open (const char *filename,
     }
 
   c = getc (f_in);
-#ifdef TE_AMIGA
-  /* UTF-8 exports may have a byte order mark in each source and
-     include file.  Preserve a nonmatching Latin-1 prefix verbatim.  */
-  if (amiga_mot && c == 0xef)
-    {
-      fpos_t after_first;
-      if (fgetpos (f_in, &after_first) == 0)
-	{
-	  if (getc (f_in) == 0xbb && getc (f_in) == 0xbf)
-	    c = getc (f_in);
-	  else if (fsetpos (f_in, &after_first) != 0)
-	    as_bad (_("cannot restore source position"));
-	}
-    }
-  /* Asm-One sources may carry a four-byte signature followed by ten
-     saved editor positions.  Some text exports keep only the signature.  */
-  if (amiga_mot && c == 0xf9)
-    {
-      fpos_t after_first;
-      if (fgetpos (f_in, &after_first) == 0)
-	{
-	  if (getc (f_in) == 0xfa && getc (f_in) == 0xf9 && getc (f_in) == 0xfa)
-	    {
-	      c = getc (f_in);
-	      /* Saved positions can also be negative.  */
-	      if (c == 0 || c == 0xff)
-		{
-		  if (fread (buf, 1, 39, f_in) != 39)
-		    as_bad (_("truncated Amiga editor header"));
-		  c = getc (f_in);
-		}
-	    }
-	  else if (fsetpos (f_in, &after_first) != 0)
-	    as_bad (_("cannot restore source position"));
-	}
-    }
-#endif
 
   if (ferror (f_in))
     {
@@ -261,24 +224,6 @@ input_file_get (char *buf, size_t buflen)
     return 0;
 
   size = fread (buf, sizeof (char), buflen, f_in);
-#ifdef TE_AMIGA
-  /* Some legacy text files end with SUB, perhaps with white space after
-     it.  If it falls exactly on a buffer boundary, look ahead so an
-     embedded byte is never lost.  */
-  size_t text = size;
-  while (amiga_mot && text
-	 && (buf[text - 1] == '\032' || is_whitespace (buf[text - 1])
-	     || buf[text - 1] == '\n' || buf[text - 1] == '\r'))
-    --text;
-  if (text < size && memchr (buf + text, '\032', size - text))
-    {
-      int next = getc (f_in);
-      if (next != EOF)
-	ungetc (next, f_in);
-      else if (feof (f_in))
-	size = (char *) memchr (buf + text, '\032', size - text) - buf;
-    }
-#endif
   if (ferror (f_in))
     as_bad (_("can't read from %s: %s"), file_name, xstrerror (errno));
   return size;

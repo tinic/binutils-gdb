@@ -1223,10 +1223,10 @@ amiga_handle_cdb_hunk (
       len = HUNK_VALUE (tmp) << 2; /* Length of section */
       if (!is_load)
 	{
-	  /* GNU tools put memory flags in the size word.  Motorola
-	     assemblers also emit them in the record type instead.  */
+	  /* The memory flags are in the size word, or in the type word as
+	     Devpac and PhxAss write them.  */
 	  hunk_attribute = HUNK_ATTRIBUTE (tmp);
-	  if (!hunk_attribute)
+	  if (hunk_attribute == 0)
 	    hunk_attribute = HUNK_ATTRIBUTE (hunk_type);
 	  hunk_attribute=(hunk_attribute==HUNK_ATTR_CHIP)?MEMF_CHIP:
 			 (hunk_attribute==HUNK_ATTR_FAST)?MEMF_FAST:0;
