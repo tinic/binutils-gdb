@@ -95,6 +95,96 @@ amiga_name_end (char *p)
   return p;
 }
 
+/* Find the text of the line at LINE.  Return its start, which is behind the
+   header that some files have, and set *END behind the last character that
+   is not part of a comment.  */
+static char *
+amiga_line_text (char *line, char **end)
+{
+  static const char bom[] = "\xef\xbb\xbf", editor[] = "\xf9\xfa\xf9\xfa";
+
+  if (startswith (line, bom))
+    line += strlen (bom);
+  else if (startswith (line, editor))
+    {
+      /* Asm-One saves ten editor positions behind its signature.  Some text
+	 exports keep only the signature.  */
+      line += strlen (editor);
+      if (*line == 0 || *line == '\xff')
+	line += 40;
+    }
+
+  char *stop = line + strcspn (line, "\n");
+  char *p = line;
+  while (is_whitespace (*p))
+    ++p;
+  if (*p == '*' || *p == '#')
+    stop = line;
+  for (; p < stop; ++p)
+    {
+      char close = 0;
+      if (*p == ';')
+	{
+	  stop = p;
+	  break;
+	}
+      if (*p == '"' || *p == '\'' || *p == '`')
+	close = *p;
+      else if (*p == '<' && p > line
+	       && (p[-1] == ',' || is_whitespace (p[-1]))
+	       && !strchr ("<\"'", p[1]))
+	/* A macro argument.  */
+	close = '>';
+      if (!close)
+	continue;
+      /* A quote without a partner is plain text.  */
+      char *q = p + 1;
+      while (q < stop && *q != close)
+	q += amiga_native_phx && *q == '\\' && q + 1 < stop ? 2 : 1;
+      if (q < stop)
+	p = q;
+    }
+  /* Old text files can end with a SUB character.  */
+  while (stop > line && (is_whitespace (stop[-1]) || stop[-1] == '\032'))
+    --stop;
+  *end = stop;
+  return line;
+}
+
+/* Remove the comment of the next line of the input.  The text moves up to
+   the end of the line, since the characters behind it must stay in
+   place.  */
+static void
+amiga_clean_line (void)
+{
+  char *end;
+  char *line = amiga_line_text (input_line_pointer, &end);
+  char *stop = line + strcspn (line, "\n");
+
+  if (stop != end)
+    memmove (stop - (end - line), line, end - line);
+  line = stop - (end - line);
+  if (line != input_line_pointer)
+    {
+      input_line_pointer = line;
+      line[-1] = '\n';
+    }
+}
+
+/* Append the next line of the input to LINE without its comment.  */
+static size_t
+amiga_get_line (sb *line)
+{
+  size_t start = line->len;
+  size_t more = get_macro_line_sb (line);
+  char *text = sb_terminate (line) + start, *end;
+
+  amiga_line_text (text, &end);
+  line->len = end - line->ptr;
+  sb_terminate (line);
+  return more;
+}
+
 /* Conditional assembly.  */
 
 struct amiga_cond
@@ -216,7 +306,9 @@ amiga_if (int test)
       cond->guard = value;
       cond->test = test;
     }
-  demand_empty_rest_of_line ();
+  if (!is_end_of_stmt (*input_line_pointer))
+    as_warn (_("ignoring text after the condition"));
+  ignore_rest_of_line ();
 }
 
 /* IF1 and IF2.  Like vasm, model a single source pass and warn about the
@@ -285,7 +377,7 @@ amiga_cond_string (int terminator, size_t *len)
 	    }
 	  *out++ = *input_line_pointer++;
 	}
-      SKIP_WHITESPACE ();
+      SKIP_ALL_WHITESPACE ();
     }
   else
     {
@@ -634,8 +726,8 @@ static size_t
 amiga_macro_line (sb *line)
 {
   size_t start = line->len;
-  size_t more = get_macro_line_sb (line);
-  char *s = sb_terminate (line) + start, *p = s;
+  size_t more = amiga_get_line (line);
+  char *s = line->ptr + start, *p = s;
 
   if (is_name_beginner (*p))
     {
@@ -1065,7 +1157,7 @@ amiga_rept (int unused ATTRIBUTE_UNUSED)
   demand_empty_rest_of_line ();
   --input_line_pointer;
   sb_new (&body);
-  if (!buffer_and_nest ("REPT", "ENDR", &body, get_macro_line_sb))
+  if (!buffer_and_nest ("REPT", "ENDR", &body, amiga_get_line))
     {
       as_bad (_("%s without %s"), "REPT", "ENDR");
       sb_kill (&body);
@@ -1177,6 +1269,12 @@ amiga_assign (char *name, bool set)
   amiga_trim_operands ();
   char *start = input_line_pointer;
   size_t len = strcspn (start, "\n");
+  if (!len)
+    {
+      as_bad (_("missing value for `%s'"), name);
+      ignore_rest_of_line ();
+      return;
+    }
   size_t drop = 0;
   if (len > 3 && start[len - 3] == ')' && start[len - 2] == '.'
       && strchr ("wWlL", start[len - 1]))
@@ -1519,6 +1617,36 @@ amiga_optimize_expr (expressionS *left, operatorT op, expressionS *right)
     left->X_unsigned &= right->X_unsigned;
   else if (op != O_right_shift)
     left->X_unsigned = 0;
+  return true;
+}
+
+/* Convert the floating-point number at input_line_pointer for md_atof.
+   Return false to leave it to the generic code.  */
+static bool
+amiga_atof (int type, char *lit, int *size, const char **err)
+{
+  *err = NULL;
+  if (TOLOWER (type) == 'p')
+    {
+      LITTLENUM_TYPE words[6];
+
+      if (atof_generic (&input_line_pointer, ".", EXP_CHARS,
+			&generic_floating_point_number) != 0
+	  || !gen_to_packed (words))
+	*err = _("cannot create floating-point number");
+      else
+	for (int i = 0; i < 6; i++)
+	  md_number_to_chars (lit + 2 * i, words[i], 2);
+    }
+  else if (amiga_native_phx && TOLOWER (type) == 'x')
+    {
+      *err = ieee_md_atof ('d', lit, size, true);
+      if (!*err)
+	amiga_extend_double (bfd_getb64 (lit), lit);
+    }
+  else
+    return false;
+  *size = 12;
   return true;
 }
 
@@ -1976,6 +2104,211 @@ amiga_globl (int unused ATTRIBUTE_UNUSED)
   demand_empty_rest_of_line ();
 }
 
+/* Sections.  */
+
+static void
+amiga_select_section (const char *name, flagword flags, int memory)
+{
+  segT seg;
+
+  /* Code preceding SECTION belongs to CODE.  Split it from an
+     explicit .text before looking up the requested section.  */
+  if ((!strcmp (name, ".text") || !strcmp (name, "CODE"))
+      && !seg_info (text_section)->stab_seen
+      && !bfd_get_section_by_name (stdoutput, "CODE")
+      && seg_not_empty_p (text_section))
+    bfd_rename_section (text_section, "CODE");
+  seg = subseg_new (name, 0);
+  if (seg_info (seg)->stab_seen)
+    {
+      flagword mask = SEC_CODE | SEC_DATA | SEC_LOAD;
+      /* Hunk names need not be unique.  Reopen by name and type so
+	 a DATA hunk and its BSS companion can use the same name.  */
+      for (segT s = stdoutput->sections; s; s = s->next)
+	if (!strcmp (name, segment_name (s)) && seg_info (s)
+	    && seg_info (s)->stab_seen
+	    && (bfd_section_flags (s) & mask) == (flags & mask))
+	  {
+	    /* A later declaration can constrain an unqualified hunk.
+	       The attribute applies to all contributions to this hunk.  */
+	    if (amiga_per_section (s)->attribute == MEMF_ANY)
+	      amiga_per_section (s)->attribute = memory;
+	    else if (memory != MEMF_ANY
+		     && amiga_per_section (s)->attribute != memory)
+	      as_bad (_("conflicting memory attributes for section '%s'"), name);
+	    subseg_set (s, 0);
+	    return;
+	  }
+      seg = subseg_force_new (name, 0);
+    }
+  /* Move a GNU placeholder only if a later section already has
+     material.  Preserve the first hunk for absolute exports.  */
+  if ((seg == text_section || seg == data_section || seg == bss_section)
+      && !seg_not_empty_p (seg))
+    for (segT next = seg->next; next; next = next->next)
+      if (seg_info (next)
+	  && (seg_info (next)->stab_seen || seg_not_empty_p (next)))
+	{
+	  bfd_section_list_remove (stdoutput, seg);
+	  bfd_section_list_append (stdoutput, seg);
+	  break;
+	}
+  /* Sources commonly name a section after a routine.  Create the section
+     symbol here, or section_symbol turns an undefined reference to that
+     routine into one to the section.  */
+  if (!seg_info (seg)->sym)
+    {
+      symbolS *sym = symbol_create (name, seg, &zero_address_frag, 0);
+      S_CLEAR_EXTERNAL (sym);
+      symbol_set_bfdsym (sym, seg->symbol);
+      seg_info (seg)->sym = sym;
+    }
+  if (!bfd_set_section_flags (seg, flags))
+    as_bad (_("cannot set flags for section '%s'"), name);
+  if (memory != MEMF_ANY)
+    amiga_per_section (seg)->attribute = memory;
+  seg_info (seg)->bss = flags == SEC_ALLOC;
+  seg_info (seg)->stab_seen = 1;
+}
+
+/* CODE, DATA_C and so on.  */
+static void
+amiga_short_section (int index)
+{
+  static const char *const names[] =
+    { "CODE", "DATA", "BSS", "CODE_C", "DATA_C", "BSS_C",
+      "CODE_F", "DATA_F", "BSS_F" };
+  static const flagword flags[] =
+    { SEC_ALLOC | SEC_LOAD | SEC_RELOC | SEC_CODE,
+      SEC_ALLOC | SEC_LOAD | SEC_RELOC | SEC_DATA, SEC_ALLOC };
+  static const int memory[] = { MEMF_ANY, MEMF_CHIP, MEMF_FAST };
+
+  /* Manx BSS name,size reserves bytes without changing the section
+     used by the next statement.  Bare BSS remains a section switch.  */
+  if (index == 2 && is_name_beginner (*input_line_pointer))
+    {
+      char *name;
+      char delim = get_symbol_name (&name);
+      if (delim == ',')
+	{
+	  segT saved = now_seg;
+	  subsegT sub = now_subseg;
+	  amiga_select_section (names[index], SEC_ALLOC, MEMF_ANY);
+	  colon (name);
+	  restore_line_pointer (delim);
+	  ++input_line_pointer;
+	  s_space (1);
+	  subseg_set (saved, sub);
+	  return;
+	}
+      restore_line_pointer (delim);
+    }
+  /* TEXT,TEXT repeats the type that the name implies.  */
+  static const char *const types[] = { ",text", ",data", ",bss" };
+  if (index < 3)
+    {
+      size_t len = strlen (types[index]);
+      if (!strncasecmp (input_line_pointer, types[index], len))
+	input_line_pointer += len;
+    }
+  demand_empty_rest_of_line ();
+  amiga_select_section (names[index], flags[index % 3], memory[index / 3]);
+}
+
+/* Read a name that may be in quotes.  */
+static char *
+amiga_module_text (void)
+{
+  char *start = input_line_pointer, *end;
+
+  if (*start == '"' || *start == '\'')
+    {
+      char quote = *start++;
+      end = start + strcspn (start, quote == '"' ? "\"\n" : "'\n");
+      input_line_pointer = end + (*end == quote);
+    }
+  else
+    end = input_line_pointer = start + strcspn (start, ", \t\n");
+  SKIP_ALL_WHITESPACE ();
+  return notes_memdup (start, end - start, end - start + 1);
+}
+
+/* SECTION name[,type[_memory]][,memory].  Text after a blank is a
+   comment.  */
+static void
+amiga_section (int unused ATTRIBUTE_UNUSED)
+{
+  static const char *const memories[] = { "chip", "fast" };
+  char *name = amiga_module_text ();
+  flagword flags = SEC_ALLOC | SEC_LOAD | SEC_RELOC | SEC_CODE;
+  int memory = MEMF_ANY;
+
+  if (!*name)
+    {
+      as_warn (_("missing name"));
+      ignore_rest_of_line ();
+      return;
+    }
+  if (*input_line_pointer == ',')
+    {
+      ++input_line_pointer;
+      SKIP_ALL_WHITESPACE ();
+      char *kind = amiga_module_text ();
+      size_t len = strlen (kind);
+      if (len > 2 && kind[len - 2] == '_')
+	switch (TOLOWER (kind[len - 1]))
+	  {
+	  case 'c': memory = MEMF_CHIP; len -= 2; break;
+	  case 'f': memory = MEMF_FAST; len -= 2; break;
+	  case 'p': len -= 2; break;
+	  }
+      if (len == 4 && !strncasecmp (kind, "data", len))
+	flags ^= SEC_CODE | SEC_DATA;
+      else if (len == 3 && !strncasecmp (kind, "bss", len))
+	flags = SEC_ALLOC;
+      else if (len != 4 || strncasecmp (kind, "code", len))
+	{
+	  as_bad (_("unsupported Amiga section type '%s'"), kind);
+	  ignore_rest_of_line ();
+	  return;
+	}
+    }
+  if (*input_line_pointer == ',')
+    {
+      ++input_line_pointer;
+      SKIP_ALL_WHITESPACE ();
+      char *kind = amiga_module_text ();
+      if (!strcasecmp (kind, memories[0]))
+	memory = MEMF_CHIP;
+      else if (!strcasecmp (kind, memories[1]))
+	memory = MEMF_FAST;
+      else
+	{
+	  as_bad (_("unsupported Amiga memory type '%s'"), kind);
+	  ignore_rest_of_line ();
+	  return;
+	}
+    }
+  ignore_rest_of_line ();
+  amiga_select_section (name, flags, memory);
+}
+
+/* IDNT and OUTPUT.  */
+static void
+amiga_module_name (int output)
+{
+  const char *name = amiga_module_text ();
+
+  if (!*name)
+    as_bad (_("missing %s name"), output ? "OUTPUT" : "IDNT");
+  else if (output)
+    /* The output stream is already open.  */
+    as_warn (_("ignoring OUTPUT name, use -o to choose the object file"));
+  else
+    AMIGA_DATA (stdoutput)->unit_name = name;
+  ignore_rest_of_line ();
+}
+
 /* Files.  */
 
 /* Open NAME in the include directories.  Set PATH to a copy of the name
@@ -2231,6 +2564,46 @@ amiga_incbin (int kind)
 
 /* Statements.  */
 
+/* Move the operands between P and END up to P behind one blank.  A blank
+   outside of brackets ends them, except behind a comma.  */
+static void
+amiga_pack_operands (char *p, char *end)
+{
+  char *out = p, *start;
+  unsigned int depth = 0;
+  char quote = 0;
+
+  while (p < end && is_whitespace (*p))
+    ++p;
+  if (p < end)
+    *out++ = ' ';
+  for (start = out; p < end; ++p)
+    {
+      if (quote)
+	quote = *p == quote ? 0 : quote;
+      else if (*p == '"' || *p == '\'' || *p == '`')
+	quote = *p;
+      else if (*p == '(')
+	++depth;
+      else if (*p == ')' && depth)
+	--depth;
+      else if (is_whitespace (*p))
+	{
+	  if (!depth && out > start && out[-1] != ',')
+	    break;
+	  continue;
+	}
+      /* GenAm accepts a comment behind (An).  Keep multiplication after
+	 other expressions in brackets.  */
+      else if (*p == '*' && !depth && out - start >= 4 && out[-4] == '('
+	       && TOLOWER (out[-3]) == 'a' && out[-2] >= '0'
+	       && out[-2] <= '7' && out[-1] == ')')
+	break;
+      *out++ = *p;
+    }
+  *out = 0;
+}
+
 /* Directives whose operand is not a list of expressions, so that blanks and
    quotes can have another meaning.  */
 static bool
@@ -2358,8 +2731,10 @@ amiga_parse_labels (void)
 
       /* Find the operation behind the name.  */
       char *rest = p;
-      if (is_whitespace (*rest) && rest[1] == ':')
+      while (is_whitespace (*rest))
 	++rest;
+      if (*rest != ':')
+	rest = p;
       bool colon_seen = *rest == ':';
       /* A bare path on the current volume starts with a colon too.  */
       if (colon_seen && rest != p && !column_one && rest[1]
@@ -2538,8 +2913,8 @@ amiga_parse_operation (void)
 	amiga_auto_align ();
       if (!amiga_takes_text (key))
 	amiga_trim_operands ();
-      else if (is_whitespace (*input_line_pointer))
-	++input_line_pointer;
+      else
+	SKIP_ALL_WHITESPACE ();
       (*op->poc_handler) (op->poc_val);
     }
   else
@@ -2547,7 +2922,7 @@ amiga_parse_operation (void)
       memcpy (name, key, end - name);
       input_line_pointer = end + strcspn (end, "\n");
       saved = *input_line_pointer;
-      *input_line_pointer = 0;
+      amiga_pack_operands (end, input_line_pointer);
       generate_lineno_debug ();
       if (amiga_devpac && (frag_now_fix () & 1))
 	amiga_auto_align ();
@@ -2570,6 +2945,15 @@ amiga_parse_statement (void)
   /* IIF continues behind its condition with an operation.  */
   if (is_end_of_stmt (input_line_pointer[-1]))
     {
+      /* A marker of the C preprocessor.  */
+      if (*input_line_pointer == '#' && input_line_pointer[1] == ' '
+	  && ISDIGIT (input_line_pointer[2]))
+	{
+	  ++input_line_pointer;
+	  s_linefile (0);
+	  return true;
+	}
+      amiga_clean_line ();
       if (macro_nest && amiga_expand_line ())
 	return true;
       if (amiga_parse_labels ())

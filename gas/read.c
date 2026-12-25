@@ -6960,6 +6960,11 @@ _find_end_of_line (char *s, int mri_string, int insn ATTRIBUTE_UNUSED,
   char inquote = '\0';
   int inescape = 0;
 
+#ifdef TC_RAW_INPUT
+  if (TC_RAW_INPUT)
+    return s + strcspn (s, "\n");
+#endif
+
   while (!is_end_of_stmt (*s)
 	 || (inquote && !ISCNTRL (*s))
 	 || (inquote == '\'' && flag_mri)

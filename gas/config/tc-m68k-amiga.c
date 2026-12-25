@@ -20,8 +20,6 @@
 
 /* This file is included by tc-m68k.c.  */
 
-
-
 /* PhxAss 4.40 evaluates decimal constants in double precision before
    storing its 96-bit extended format.  Use target bits rather than
    host floating point, keeping the explicit integer bit and pad.  */
@@ -413,7 +411,7 @@ amiga_is_instruction (const char *name)
 
 /* An equals sign after a zero-operand opcode starts its comment.
    Column-one labels and unspaced assignments use the ordinary path.  */
-bool
+static bool
 amiga_no_operand_opcode (const char *name)
 {
   char key[16];
@@ -1799,15 +1797,29 @@ amiga_relax_frag (segT segment, fragS *fragP, long stretch)
 {
   bool indexed = fragP->fr_subtype == TAB (AMIGA_INDEX, SHORT);
   bool outer = fragP->fr_subtype == TAB (AMIGA_OUTER, SHORT);
+  symbolS *sym = fragP->fr_symbol;
+
   if (!indexed && !outer && fragP->fr_subtype != TAB (AMIGA_BASE, SHORT)
       && !(fragP->fr_subtype == TAB (AMIGA_DISP, SHORT)
 	   && fragP->tc_frag_data.displacement.can_grow
 	   && !fragP->tc_frag_data.displacement.subtract
 	   && !fragP->tc_frag_data.displacement.word_immediate
 	   && !fragP->tc_frag_data.displacement.baserel))
-    return relax_frag (segment, fragP, stretch);
+    {
+      /* An alignment can make a forward target look adjacent for one pass.
+	 Do not force that branch to a word displacement yet.  */
+      if (sym && stretch > 0 && S_GET_SEGMENT (sym) == segment)
+	{
+	  fragS *target = symbol_get_frag (sym);
+	  if (target->relax_marker != fragP->relax_marker
+	      && target->region != fragP->region
+	      && (S_GET_VALUE (sym) + fragP->fr_offset
+		  == fragP->fr_address + fragP->fr_fix))
+	    return 0;
+	}
+      return relax_frag (segment, fragP, stretch);
+    }
 
-  symbolS *sym = fragP->fr_symbol;
   /* An external outer displacement may be an address.  */
   if (outer && !S_IS_DEFINED (sym))
     {
@@ -2218,7 +2230,7 @@ amiga_inciff (FILE *fp, long length, bool palette)
 static void
 amiga_printt (int unused ATTRIBUTE_UNUSED)
 {
-  SKIP_WHITESPACE ();
+  SKIP_ALL_WHITESPACE ();
   if (is_it_end_of_statement ())
     {
       puts ("");
@@ -2332,7 +2344,7 @@ amiga_cargs (int unused ATTRIBUTE_UNUSED)
   for (;;)
     {
       char *name;
-      SKIP_WHITESPACE ();
+      SKIP_ALL_WHITESPACE ();
       if (!is_name_beginner (*input_line_pointer))
 	goto bad;
       char delim = get_symbol_name (&name);
@@ -2421,7 +2433,7 @@ amiga_basereg (int enable)
 	}
       ++input_line_pointer;
     }
-  SKIP_WHITESPACE ();
+  SKIP_ALL_WHITESPACE ();
   if (TOLOWER (*input_line_pointer) == 'a'
       && input_line_pointer[1] >= '0' && input_line_pointer[1] <= '7'
       && is_end_of_stmt (input_line_pointer[2]))
@@ -2601,7 +2613,7 @@ amiga_machine (int cpu)
       demand_empty_rest_of_line ();
       return;
     }
-  SKIP_WHITESPACE ();
+  SKIP_ALL_WHITESPACE ();
   bool pmmu = (!strncasecmp (input_line_pointer, "pmmu", 4)
 	       && !is_part_of_name (input_line_pointer[4]));
   if (pmmu)
@@ -2654,11 +2666,11 @@ amiga_assert (int unused ATTRIBUTE_UNUSED)
   char *message = NULL;
 
   expression_and_evaluate (&exp);
-  SKIP_WHITESPACE ();
+  SKIP_ALL_WHITESPACE ();
   if (*input_line_pointer == ',')
     {
       ++input_line_pointer;
-      SKIP_WHITESPACE ();
+      SKIP_ALL_WHITESPACE ();
       message = demand_copy_C_string (&length);
     }
   if (exp.X_op != O_constant)
@@ -2693,11 +2705,11 @@ amiga_echo (int unused ATTRIBUTE_UNUSED)
 	  else
 	    fputs ("<undefined>", stdout);
 	}
-      SKIP_WHITESPACE ();
+      SKIP_ALL_WHITESPACE ();
       if (*input_line_pointer != ',')
 	break;
       ++input_line_pointer;
-      SKIP_WHITESPACE ();
+      SKIP_ALL_WHITESPACE ();
     }
   putchar ('\n');
   demand_empty_rest_of_line ();
@@ -2851,21 +2863,25 @@ amiga_find_directive (const char *name)
       {"incbin", amiga_incbin, 0},
       {"machine", amiga_machine, 0},
       {"fpu", amiga_fpu, 0},
-#ifdef OBJ_AMIGAHUNK
-      {"text", obj_amiga_short_section, 0},
-      {"code", obj_amiga_short_section, 0},
-      {"data", obj_amiga_short_section, 1},
-      {"cseg", obj_amiga_short_section, 0},
-      {"dseg", obj_amiga_short_section, 1},
-      {"code_c", obj_amiga_short_section, 3},
-      {"data_c", obj_amiga_short_section, 4},
-      {"bss_c", obj_amiga_short_section, 5},
-      {"code_f", obj_amiga_short_section, 6},
-      {"data_f", obj_amiga_short_section, 7},
-      {"bss_f", obj_amiga_short_section, 8},
-      {"idnt", obj_amiga_module_name, 0},
-      {"output", obj_amiga_module_name, 1},
-#endif
+      {"text", amiga_short_section, 0},
+      {"code", amiga_short_section, 0},
+      {"data", amiga_short_section, 1},
+      {"cseg", amiga_short_section, 0},
+      {"dseg", amiga_short_section, 1},
+      {"code_c", amiga_short_section, 3},
+      {"data_c", amiga_short_section, 4},
+      {"bss", amiga_short_section, 2},
+      {"bss_c", amiga_short_section, 5},
+      {"section", amiga_section, 0},
+      {"sect", amiga_section, 0},
+      {"opt", amiga_opt, 0},
+      {"save", amiga_save, 1},
+      {"restore", amiga_save, 0},
+      {"code_f", amiga_short_section, 6},
+      {"data_f", amiga_short_section, 7},
+      {"bss_f", amiga_short_section, 8},
+      {"idnt", amiga_module_name, 0},
+      {"output", amiga_module_name, 1},
       {"equr", amiga_reg, 1},
       {"equrl", amiga_reg, 0},
       {"freg", amiga_reg, 0},
@@ -3013,10 +3029,6 @@ amiga_equr_alias (symbolS *label, bool create)
 static void
 amiga_select_profile (const char *name)
 {
-#ifndef OBJ_AMIGAHUNK
-  /* Its sections and relocations are those of Hunk objects.  */
-  as_fatal (_("--amiga-compat is not supported for ELF objects"));
-#endif
   amiga_genam = !strcmp (name, "genam");
   amiga_devpac = amiga_genam || !strcmp (name, "devpac");
   amiga_native_phx = !strcmp (name, "phxass");
@@ -3778,8 +3790,13 @@ amiga_apply_basereg (struct m68k_op *opP)
 
 /* Whether the source can use the register name E for a label.  */
 static bool
-amiga_free_register_name (const struct init_entry *e)
+amiga_skip_register (const struct init_entry *e)
 {
+  if (!strcmp (e->name, "fp"))
+    {
+      insert_reg ("fp", ADDR6);
+      return true;
+    }
   /* Keep the CCR spelling, leaving CC available as a label.
      MASK belongs to ColdFire.  Parse TC in control operands.  */
   return (amiga_context_only (e->number)
@@ -3806,34 +3823,6 @@ amiga_free_register_name (const struct init_entry *e)
 	      && !arch_coldfire_p (current_architecture))
 	  || (e->number >= DATA8
 	      && e->number <= ADDR15));
-}
-
-/* Track the quote and the parenthesis depth at S in the operands STR.
-   Return true if a comment starts there.  */
-static bool
-amiga_scan_operand (const char *str, char *s, int *inquotep, unsigned int *depthp)
-{
-  int inquote = *inquotep;
-  unsigned int depth = *depthp;
-
-  /* GenAm accepts a comment adjacent to (An).  Keep
-     multiplication after parenthesized expressions.  */
-  if (!inquote && !depth && *s == '*' && s - str >= 4
-      && s[-4] == '(' && TOLOWER (s[-3]) == 'a'
-      && s[-2] >= '0' && s[-2] <= '7' && s[-1] == ')')
-    return true;
-  if (!inquote && *s == '(')
-    ++depth;
-  else if (!inquote && *s == ')' && depth)
-    --depth;
-  if (*s == inquote)
-    inquote = 0;
-  else if (!inquote && (*s == '\'' || *s == '"' || *s == '`'))
-    inquote = *s;
-
-  *inquotep = inquote;
-  *depthp = depth;
-  return false;
 }
 
 /* Emit the fixup for a quick count that is not known yet.  */
@@ -3951,7 +3940,7 @@ amiga_begin (void)
     }
   if (amiga_mot)
     {
-      /* A semicolon only starts comments, which the scrubber removes.  */
+      /* A semicolon only starts comments.  */
       lex_type[';'] = 0;
       /* Allow @Open without swallowing the @ in GNU a0@ addressing.  */
       lex_type['@'] |= LEX_BEGIN_NAME;
@@ -4740,6 +4729,20 @@ amiga_option (const char *s, char c, bool on)
       restore_line_pointer (c);
       return true;
     }
+  /* OPT P=68030,P=68882 lists the coprocessor separately.  */
+  if (c == '=' && !strcasecmp (s, "p"))
+    {
+      const char *chip = s + 2;
+      int fpu = (amiga_word (chip, "68881") || amiga_word (chip, "68882")
+		 || startswith (chip, "68881,") || startswith (chip, "68882,"));
+      if (!fpu && !amiga_word (chip, "68851")
+	  && !startswith (chip, "68851,"))
+	return false;
+      current_architecture |= fpu ? m68881 : m68851;
+      restore_line_pointer (c);
+      input_line_pointer += 6;
+      return true;
+    }
   if (!strcasecmp (s, "l1"))
     {
       /* Accept the PhxAss listing option for object-only builds.  */
@@ -4938,23 +4941,93 @@ amiga_estimate_branch (fragS *fragP)
   return true;
 }
 
-/* Handle OPT 0, which turns every optimization off.  */
-static bool
-amiga_option_zero (void)
+/* Handle OPT.  */
+static void
+amiga_opt (int unused ATTRIBUTE_UNUSED)
 {
-  SKIP_WHITESPACE ();
+  /* These control the listing, checks or debug data of other assemblers.  */
+  static const char *const ignored[] =
+    { "alink", "chkbit", "chkimm", "debug", "hcln", "line" };
+
   if (*input_line_pointer == '0')
     {
-      ++input_line_pointer;
-      SKIP_WHITESPACE ();
       amiga_no_opt = false;
       amiga_opt_zero = true;
       amiga_no_pc = amiga_no_abs_short = true;
       amiga_optimize = amiga_relax_branches = false;
       amiga_no_zero_disp = amiga_no_addq = amiga_no_lea_quick = true;
       m68k_quick = 0;
+      ++input_line_pointer;
+      SKIP_ALL_WHITESPACE ();
       demand_empty_rest_of_line ();
-      return true;
+      return;
     }
-  return false;
+
+  for (;; ++input_line_pointer)
+    {
+      bool on = true;
+      char *name;
+
+      SKIP_ALL_WHITESPACE ();
+      if (*input_line_pointer == '-')
+	{
+	  ++input_line_pointer;
+	  on = false;
+	}
+      else if (!strncasecmp (input_line_pointer, "no", 2))
+	{
+	  input_line_pointer += 2;
+	  on = false;
+	}
+      char c = get_symbol_name (&name);
+      if (!amiga_option (name, c, on) && !set_option (name, c, on))
+	{
+	  bool known = false;
+	  for (size_t i = 0; i < ARRAY_SIZE (ignored); ++i)
+	    known |= !strcasecmp (name, ignored[i]);
+	  if (known)
+	    as_warn (_("Amiga OPT %s%s has no effect yet"),
+		     on ? "" : "NO", name);
+	  else
+	    as_bad (_("option `%s' not recognized"), name);
+	  restore_line_pointer (c);
+	}
+      if (*input_line_pointer != ',')
+	break;
+    }
+  if (is_whitespace (*input_line_pointer))
+    ignore_rest_of_line ();
+  else
+    demand_empty_rest_of_line ();
+}
+
+/* SAVE and RESTORE.  */
+static void
+amiga_save (int save)
+{
+  static struct amiga_saved
+  {
+    bool no_reloc, nocase;
+    struct amiga_saved *next;
+  } *top;
+  struct amiga_saved *entry = top;
+
+  if (save)
+    {
+      entry = XNEW (struct amiga_saved);
+      entry->no_reloc = amiga_no_reloc;
+      entry->nocase = amiga_nocase;
+      entry->next = top;
+      top = entry;
+      s_save (0);
+      return;
+    }
+  if (entry)
+    {
+      amiga_no_reloc = entry->no_reloc;
+      amiga_nocase = entry->nocase;
+      top = entry->next;
+      free (entry);
+    }
+  s_restore (0);
 }

@@ -114,9 +114,7 @@ static bool amiga_defer_absolute (struct m68k_op *opP);
 static int amiga_crack_operand
   (char *beg_str, char *str, struct m68k_op *opP);
 static void amiga_apply_basereg (struct m68k_op *opP);
-static bool amiga_free_register_name (const struct init_entry *e);
-static bool amiga_scan_operand
-  (const char *str, char *s, int *inquotep, unsigned int *depthp);
+static bool amiga_skip_register (const struct init_entry *e);
 static void amiga_emit_quick_count (void);
 static void amiga_emit_later_list (void);
 static void amiga_init_frag (int n);
@@ -130,10 +128,13 @@ static bool amiga_estimate_absolute (fragS *fragP, int *sizep);
 static bool amiga_option (const char *s, char c, bool on);
 static bool amiga_jump_to_branch (fragS *fragP);
 static bool amiga_estimate_branch (fragS *fragP);
-static bool amiga_option_zero (void);
+static void amiga_opt (int);
+static void amiga_save (int);
+static bool amiga_atof (int, char *, int *, const char **);
 static char *amiga_label_prefix (const char *name);
 static void amiga_label_register (const char *name);
 static bool amiga_is_instruction (const char *name);
+static bool amiga_no_operand_opcode (const char *name);
 static bool amiga_old_precedence (void);
 static bool amiga_expression_range (expressionS *, int64_t *, int64_t *);
 static const char *amiga_float_literal (const char *name);

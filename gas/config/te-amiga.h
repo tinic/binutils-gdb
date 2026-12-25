@@ -3,6 +3,21 @@
  */
 
 #define TE_AMIGA 1
+
+#define LOCAL_LABELS_DOLLAR 1
+#define LOCAL_LABELS_FB 1
+
+#ifdef OBJ_HEADER
+#include OBJ_HEADER
+#else
+#include "obj-format.h"
+#endif
+
+#ifdef OBJ_AMIGAHUNK
+/* The hooks of the Motorola syntax, which --amiga-compat selects.  Its
+   sections and relocations are those of Hunk objects.  */
+#define AMIGA_MOT 1
+
 /* Preserve the small data register across forward references and FAR.  */
 struct symbol;
 struct amiga_frag_data
@@ -52,18 +67,16 @@ extern void amiga_mot_handle_align (struct frag *);
 #define tc_frob_file_after_relocs() amiga_mot_finish_sections ()
 extern void amiga_mot_finish_sections (void);
 
-/* Only the opt-in Amiga Motorola dialect accepts quoted MRI filenames.  */
 extern int amiga_mot;
 extern bool amiga_devpac, amiga_native_phx, amiga_genam;
 extern bool amiga_apollo_registers (void);
-extern bool amiga_no_operand_opcode (const char *);
-#define TC_EQUAL_IN_INSN(C, S) \
-  (amiga_mot && is_whitespace (C) && amiga_no_operand_opcode (S))
 extern bool amiga_devpac_fp_operand (void);
 extern int amiga_context_register (const char *);
 extern int amiga_hidden_register (const char *);
 extern bool amiga_parse_statement (void);
 #define md_parse_statement() amiga_parse_statement ()
+/* The statement parser removes the comments itself.  */
+#define TC_RAW_INPUT amiga_mot
 extern bool amiga_expr_operand (expressionS *, enum expr_mode);
 #define md_parse_operand(EXP, MODE) amiga_expr_operand (EXP, MODE)
 extern operatorT amiga_expr_operator (int *);
@@ -79,20 +92,43 @@ extern void amiga_mot_finish (void);
 #define md_finish amiga_mot_finish
 extern void amiga_macro_end (void);
 #define md_macro_end amiga_macro_end
+#define md_generic_table_relax_frag amiga_relax_frag
+extern long amiga_relax_frag (asection *, struct frag *, long);
+
+/* Preserve the issuing instruction's OPT P state across relaxation.  */
+#define AMIGA_FIX_NO_RELOC 2
+#define AMIGA_FIX_NUMERIC_BRANCH 4
+#define AMIGA_FIX_PC_OPERAND 8
+#undef TC_INIT_FIX_DATA
+#define TC_INIT_FIX_DATA(p) \
+  do { \
+    if ((p)->fx_frag->fr_type == rs_machine_dependent \
+	? (p)->fx_frag->tc_frag_data.no_reloc : amiga_no_reloc) \
+      (p)->tc_fix_data |= AMIGA_FIX_NO_RELOC; \
+  } while (0)
+/* Give constants used as PC displacements their literal value.  */
+struct fix;
+extern void amiga_validate_fix (struct fix *, asection *);
+#define TC_VALIDATE_FIX(FIX, SEG, SKIP) \
+  do { if (0) goto SKIP; amiga_validate_fix (FIX, SEG); } while (0)
+/* Some branches also have to keep a word displacement that is not zero.  */
+#undef md_prepare_relax_scan
+#define md_prepare_relax_scan(fragP, address, aim, this_state, this_type) \
+  do									  \
+    {									  \
+      if (this_type->rlx_forward == 127					  \
+	  && (aim == 0							  \
+	      || (aim > 0 && aim <= 127					  \
+		  && amiga_keep_word_branch (fragP, aim))))		  \
+	aim = 128;							  \
+    }									  \
+  while (0)
 extern bool amiga_keep_word_branch (struct frag *, offsetT);
 #define M68K_CAN_REMOVE_BRANCH(F) \
   ((F)->fr_opcode && ((F)->fr_opcode[0] & 0xf0) == 0x60 \
    && (F)->fr_opcode[0] != 0x61 && (F)->tc_frag_data.absolute.relax_branches)
 extern char *amiga_scope_label (char *, int);
 extern symbolS *amiga_equr_alias (symbolS *, bool);
-
-#define LOCAL_LABELS_DOLLAR 1
-#define LOCAL_LABELS_FB 1
-
-#ifdef OBJ_HEADER
-#include OBJ_HEADER
-#else
-#include "obj-format.h"
 #endif
 
 #define TC_IMPLICIT_LCOMM_ALIGNMENT(SIZE, P2VAR)	\

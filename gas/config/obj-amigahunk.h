@@ -40,8 +40,6 @@ extern void obj_amiga_frob_symbol (symbolS *, int *);
 
 #define obj_frob_file_before_fix() obj_amiga_frob_file_before_fix ()
 extern void obj_amiga_frob_file_before_fix (void);
-extern void obj_amiga_module_name (int);
-extern void obj_amiga_short_section (int);
 
 #define obj_sec_sym_ok_for_reloc(SEC)	(1)
 

@@ -291,7 +291,7 @@ motorola_operand:
 		{
 		  /* Some Amiga assemblers also place the displacement
 		     between a data index and its base register.  */
-#ifdef TE_AMIGA
+#ifdef AMIGA_MOT
 		  if (!amiga_mot)
 #endif
 		    yyerror (_("syntax error"));
@@ -661,7 +661,7 @@ reglistpair:
 	| reglistpair '-' reglistreg
 		{
 		  /* Devpac syntax d0-a0-a1 extends the range.  */
-#ifdef TE_AMIGA
+#ifdef AMIGA_MOT
 		  if (!amiga_mot || (1UL << $3) < (unsigned long) $1)
 #endif
 		    {
@@ -740,7 +740,7 @@ m68k_reg_parse (char **ccp)
   c = *p;
   *p = 0;
   symbolp = symbol_find (start);
-#ifdef TE_AMIGA
+#ifdef AMIGA_MOT
   /* A dotted identifier like PC.MSG is a symbol.  Keep the single
      letter width suffix in register operands such as d0.w*2.  */
   if (amiga_mot && c == '.' && is_part_of_name (p[1])
@@ -858,7 +858,7 @@ m68k_reg_parse (char **ccp)
   return 0;
 }
 
-#ifdef TE_AMIGA
+#ifdef AMIGA_MOT
 /* D0-7/A0-6 inherits the register bank at each shortened endpoint.
    Match whole components only, leaving unary minus to the expression parser.  */
 static bool
@@ -888,7 +888,7 @@ yylex (void)
   if (*str == '\0')
     return 0;
 
-#ifdef TE_AMIGA
+#ifdef AMIGA_MOT
   if (amiga_mot && str > strorig && amiga_range_end (str - 1))
     {
       bool addr = TOLOWER (str[-3]) == 'a';
@@ -900,7 +900,7 @@ yylex (void)
   switch (*str)
     {
     case '@':
-#ifdef TE_AMIGA
+#ifdef AMIGA_MOT
       if (amiga_mot && is_name_beginner (str[1]))
 	break;
 #endif
@@ -914,7 +914,7 @@ yylex (void)
 	}
       /* Fall through.  */
     case '[':
-#ifdef TE_AMIGA
+#ifdef AMIGA_MOT
       /* Asm-One groups immediate arithmetic with square brackets.
 	 Keep the memory-indirect grammar for ([...],...).  */
       if (amiga_mot && *strorig == '#')
@@ -943,7 +943,7 @@ yylex (void)
          expression, unless it it trailed by a '&'(see mac load insn).  */
       if (str[1] == '\0' || (str[1] == '&' && str[2] == '\0'))
 	return *str++;
-#ifdef TE_AMIGA
+#ifdef AMIGA_MOT
       if (amiga_mot && amiga_range_end (str))
 	return *str++;
 #endif
@@ -1156,13 +1156,11 @@ yylex (void)
 	default:
 	  break;
 	}
-#ifdef TE_AMIGA
+#ifdef AMIGA_MOT
       /* Motorola dot sizes are case insensitive.  GNU colon sizes
 	 retain the AmigaPorts base-relative convention.  */
       if (amiga_mot && s[-2] == '.')
 	yylval.exp.baserel = 0;
-#endif
-#ifdef TE_AMIGA
       /* In global\.w the end is a local label, not a size.  */
       if (amiga_mot && s > str + 3 && s[-2] == '.' && s[-3] == '\\')
 	{
