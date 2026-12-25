@@ -35,6 +35,7 @@ if { [istarget m68*-*-*] || [istarget fido*-*-*] } then {
     gas_test "pic1.s" "" "" "PIC generation"
 
     gas_test "disperr.s" "-m68020" "" "Incorrect Displacement too long error"
+    run_dump_test disp-range
 
     gas_test_error "p2410.s" "" "out-of-range 'bras'"
 

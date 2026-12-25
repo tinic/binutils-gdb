@@ -381,6 +381,8 @@ struct m68k_it
       enum pic_relocation pic_reloc;
 #endif
       char baserel;
+      /* Whether the CPU sign-extends this word.  */
+      bool signed_word;
     }
   reloc[5];			/* Five is enough???  */
 };
@@ -445,7 +447,17 @@ add_fix (int width, struct m68k_exp *exp, int pc_rel, int pc_fix, int base_rel)
   the_ins.reloc[the_ins.nrel].pic_reloc = exp->pic_reloc;
 #endif  
   the_ins.reloc[the_ins.nrel].pcrel = pc_rel;
+  the_ins.reloc[the_ins.nrel].signed_word = false;
   the_ins.reloc[the_ins.nrel++].baserel = base_rel;
+}
+
+/* Add a fix for a 16-bit displacement from an address register.  A base
+   relative one isn't final until the linker subtracts the base.  */
+static void
+add_disp_fix (struct m68k_exp *exp)
+{
+  add_fix ('w', exp, 0, 0, exp->baserel);
+  the_ins.reloc[the_ins.nrel - 1].signed_word = !exp->baserel;
 }
 
 /* Cause an extra frag to be generated here, inserting up to 10 bytes
@@ -2877,7 +2889,7 @@ m68k_ip (char *instring)
 			  add_fix ('w', &opP->disp, 1, 0, opP->disp.baserel);
 			}
 		      else
-			add_fix ('w', &opP->disp, 0, 0, opP->disp.baserel);
+			add_disp_fix (&opP->disp);
 		    }
 		}
 	      addword (nextword);
@@ -3450,7 +3462,7 @@ m68k_ip (char *instring)
 	      tmpreg = 0;
 	    }
 	  if (isvar (&opP->disp))
-	    add_fix ('w', &opP->disp, 0, 0, opP->disp.baserel);
+	    add_disp_fix (&opP->disp);
 	  addword (tmpreg);
 	  break;
 
@@ -4681,7 +4693,7 @@ md_assemble (char *str)
 					      the_ins.reloc[m].pic_reloc),
 			      the_ins.reloc[m].baserel);
 	  fixP->fx_pcrel_adjust = the_ins.reloc[m].pcrel_fix;
-	  if (the_ins.reloc[m].wid == 'B')
+	  if (the_ins.reloc[m].wid == 'B' || the_ins.reloc[m].signed_word)
 	    fixP->fx_signed = 1;
 	}
       return;
@@ -4761,7 +4773,7 @@ md_assemble (char *str)
 					      the_ins.reloc[m].pic_reloc),
 			      the_ins.reloc[m].baserel);
 	  fixP->fx_pcrel_adjust = the_ins.reloc[m].pcrel_fix;
-	  if (wid == 'B')
+	  if (wid == 'B' || the_ins.reloc[m].signed_word)
 	    fixP->fx_signed = 1;
 	}
       (void) frag_var (rs_machine_dependent, FRAG_VAR_SIZE, 0,
@@ -4802,7 +4814,7 @@ md_assemble (char *str)
 					  the_ins.reloc[m].pic_reloc),
 			  the_ins.reloc[m].baserel);
       fixP->fx_pcrel_adjust = the_ins.reloc[m].pcrel_fix;
-      if (wid == 'B')
+      if (wid == 'B' || the_ins.reloc[m].signed_word)
 	fixP->fx_signed = 1;
     }
 }
