@@ -1403,6 +1403,10 @@ relax_typeS md_relax_table[] =
   { 0, 0, 2, 0 },		/* AMIGA_OUTER word.  */
   { 0, 0, 4, 0 },		/* Long.  */
   { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },		/* AMIGA_REGS decided during estimation.  */
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
 #endif
 };
 
@@ -10434,7 +10438,7 @@ s_data2 (int ignore ATTRIBUTE_UNUSED)
 static void
 s_bss (int ignore ATTRIBUTE_UNUSED)
 {
-#ifdef TE_AMIGA
+#if defined (TE_AMIGA) && defined (OBJ_AMIGAHUNK)
   if (amiga_mot)
     {
       obj_amiga_short_section (2);
@@ -11443,6 +11447,7 @@ amiga_m68k_pop_insert (void)
       {"ifmacrond", s_ifdef, 3},
       {"machine", amiga_machine, 0},
       {"fpu", amiga_fpu, 0},
+#ifdef OBJ_AMIGAHUNK
       {"text", obj_amiga_short_section, 0},
       {"code", obj_amiga_short_section, 0},
       {"data", obj_amiga_short_section, 1},
@@ -11455,12 +11460,13 @@ amiga_m68k_pop_insert (void)
       {"data_f", obj_amiga_short_section, 7},
       {"bss_f", obj_amiga_short_section, 8},
       {"idnt", obj_amiga_module_name, 0},
+      {"output", obj_amiga_module_name, 1},
+#endif
       {"equr", s_reg, 1},
       {"equrl", s_reg, 0},
       {"freg", s_reg, 0},
       {"fequrl", s_reg, 0},
       {"xref", s_globl, 0},
-      {"output", obj_amiga_module_name, 1},
       {"mc68000", amiga_machine, 68000},
       {"mc68010", amiga_machine, 68010},
       {"mc68020", amiga_machine, 68020},
@@ -13606,6 +13612,10 @@ md_parse_option (int c, const char *arg)
     {
 #ifdef TE_AMIGA
     case OPTION_AMIGA_MOT:
+#ifndef OBJ_AMIGAHUNK
+      /* Its sections and relocations are those of Hunk objects.  */
+      as_fatal (_("--amiga-mot is not supported for ELF objects"));
+#endif
       amiga_mot = flag_mri = flag_m68k_mri = 1;
       m68k_comment_chars = "";
       break;

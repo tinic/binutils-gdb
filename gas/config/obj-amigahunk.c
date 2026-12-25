@@ -460,6 +460,7 @@ static void obj_amiga_section(int push) {
 		    return;
 		  }
 		restore_line_pointer (delim);
+		SKIP_WHITESPACE ();
 	      }
 	    /* Text after a blank is a comment.  */
 	    if (is_whitespace (input_line_pointer[-1]))

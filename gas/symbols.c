@@ -1558,7 +1558,7 @@ resolve_symbol_value (symbolS *symp)
 #ifdef TE_AMIGA
 			  /* An earlier value of a SET symbol that is a
 			     constant needs no relocation.  */
-			  && seg_left != absolute_section
+			  && !(amiga_mot && seg_left == absolute_section)
 #endif
 			  ))))
 	    {

@@ -46,6 +46,11 @@ if { [istarget m68*-*-*] || [istarget fido*-*-*] } then {
 	run_dump_test amiga-weak-quoted
 	run_dump_test amiga-mot
 	run_dump_test amiga-mot-perm
+	run_dump_test amiga-mot-section
+	run_dump_test amiga-mot-late-if
+    }
+    if { [istarget m68k-*-amigaoself*] } then {
+	run_dump_test amiga-mot-elf
     }
 
     # Since fido is basically CPU32, it does not support those

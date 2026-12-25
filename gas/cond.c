@@ -635,9 +635,16 @@ ignore_input (void)
 		       && strchr ("bBwWlL", s[3]) && is_whitespace (s[4])));
       if (!allowed)
 	{
-	  as_bad_where (current_cframe->if_file_line.file,
-			current_cframe->if_file_line.line,
-			_("non-constant expression in \".if\" statement"));
+	  /* An ELSE or another ending with nothing usable before it is a
+	     fault of the condition, a directive is one of the arm.  */
+	  if (!strncasecmp (s, "else", 4) || !strncasecmp (s, "elif", 4)
+	      || !strncasecmp (s, "end", 3) || !ISALPHA (*s))
+	    as_bad_where (current_cframe->if_file_line.file,
+			  current_cframe->if_file_line.line,
+			  _("non-constant expression in \".if\" statement"));
+	  else
+	    as_bad (_("`%.*s' cannot depend on an \".if\" condition that is"
+		      " not known yet"), (int) strcspn (s, " \t\r\n;"), s);
 	  current_cframe->guard.X_op = O_illegal;
 	  current_cframe->width = 0;
 	}
