@@ -1302,13 +1302,6 @@ resolve_symbol_value (symbolS *symp)
 
       if (finalize_syms)
 	{
-#ifdef TE_AMIGA
-	  if (amiga_org_stream && locsym->frag->tc_frag_data.origin)
-	    {
-	      final_val -= AMIGA_ORIGIN_BIAS (locsym->frag);
-	      locsym->section = absolute_section;
-	    }
-#endif
 	  locsym->value = final_val;
 	  locsym->flags.resolved = 1;
 	}
@@ -1470,13 +1463,6 @@ resolve_symbol_value (symbolS *symp)
 	    final_val += symp->frag->fr_address;
 	  else
 	    final_val += symp->frag->fr_address / OCTETS_PER_BYTE;
-#ifdef TE_AMIGA
-	  if (amiga_org_stream && finalize_syms && symp->frag->tc_frag_data.origin)
-	    {
-	      final_val -= AMIGA_ORIGIN_BIAS (symp->frag);
-	      final_seg = absolute_section;
-	    }
-#endif
 	  if (final_seg == expr_section)
 	    final_seg = absolute_section;
 	  /* Fall through.  */
@@ -1679,16 +1665,6 @@ resolve_symbol_value (symbolS *symp)
 	    }
 
 	  move_seg_ok = 1;
-#ifdef TE_AMIGA
-	  /* Copper lists split fixed-origin pointers with a mask and
-	     either a shift or a division, and labels can be summed.  Keep
-	     PC references relocatable: a label plus or minus a constant
-	     was handled above.  */
-	  if (amiga_origin_section (seg_left))
-	    seg_left = absolute_section;
-	  if (amiga_origin_section (seg_right))
-	    seg_right = absolute_section;
-#endif
 	  /* Equality and non-equality tests are permitted on anything.
 	     Subtraction, and other comparison operators are permitted if
 	     both operands are in the same section.  Otherwise, both

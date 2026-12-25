@@ -711,9 +711,8 @@ macro_entry *
 amiga_find_macro (const char *name, bool exact)
 {
   char *key = xstrdup (name);
-  if (!amiga_case_macros)
-    for (char *p = key; *p; ++p)
-      *p = TOLOWER (*p);
+  for (char *p = key; *p; ++p)
+    *p = TOLOWER (*p);
   macro_entry *head = str_hash_find (macro_hash, key);
   macro_entry *found = head;
   while (found && found->original_name && strcmp (found->original_name, name))
@@ -833,11 +832,8 @@ define_macro (sb *in, sb *label, size_t (*get_line) (sb *))
   macro->original_name = amiga_mot ? xstrdup (macro->name) : NULL;
   macro->other = NULL;
 #endif
-#ifdef TE_AMIGA
-  if (!amiga_case_macros)
-#endif
-    for (idx = 0; idx < name.len; idx++)
-      name.ptr[idx] = TOLOWER (name.ptr[idx]);
+  for (idx = 0; idx < name.len; idx++)
+    name.ptr[idx] = TOLOWER (name.ptr[idx]);
   if (!error)
     {
 #ifdef TE_AMIGA
@@ -1634,11 +1630,7 @@ delete_macro (const char *name)
   len = strlen (name);
   copy = XNEWVEC (char, len + 1);
   for (i = 0; i < len; ++i)
-#ifdef TE_AMIGA
-    copy[i] = amiga_case_macros ? name[i] : TOLOWER (name[i]);
-#else
     copy[i] = TOLOWER (name[i]);
-#endif
   copy[i] = '\0';
 
   macro = str_hash_find (macro_hash, copy);

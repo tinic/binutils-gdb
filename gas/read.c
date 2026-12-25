@@ -318,9 +318,6 @@ read_begin (void)
 #endif
 }
 
-#ifdef TE_AMIGA
-static htab_t amiga_includes;
-#endif
 
 void
 read_end (void)
@@ -330,8 +327,6 @@ read_end (void)
 #ifdef TE_AMIGA
   if (amiga_floats)
     htab_delete (amiga_floats);
-  if (amiga_includes)
-    htab_delete (amiga_includes);
 #endif
   stabs_end ();
   poend ();
@@ -1483,7 +1478,7 @@ read_a_source_file (const char *name)
 			 a period.  */
 #ifdef TE_AMIGA
 		      pop = str_hash_find (po_hash, amiga_key ? amiga_key : s);
-		      const char *macro_key = amiga_key && !amiga_case_macros ? amiga_key : s;
+		      const char *macro_key = amiga_key ? amiga_key : s;
 #else
 		      pop = str_hash_find (po_hash, s);
 # ifdef TC_MRI_POSITIONAL_MACROS
@@ -1527,7 +1522,7 @@ read_a_source_file (const char *name)
 			 this is.  */
 #ifdef TE_AMIGA
 		      /* Even a zero-length DS.W aligns the attached label.  */
-		      if (amiga_auto_align && pop && pop->poc_val > 1
+		      if (amiga_devpac && pop && pop->poc_val > 1
 			  && (pop->poc_handler == cons || pop->poc_handler == s_space
 			      || pop->poc_handler == s_reserve
 			      || pop->poc_handler == s_float_space
@@ -1618,7 +1613,7 @@ read_a_source_file (const char *name)
 #endif
 
 #ifdef TE_AMIGA
-		      if (amiga_auto_align && (frag_now_fix () & 1))
+		      if (amiga_devpac && (frag_now_fix () & 1))
 			mri_pending_align = 1;
 #endif
 		      if (mri_pending_align)
@@ -1814,34 +1809,6 @@ convert_to_bignum (expressionS *exp)
   return sign;
 }
 
-#ifdef TE_AMIGA
-/* PhxAss always starts a comment at a spaced star, even in "7 * k".
-   Other spaced sources multiply there, but some NDK equates end with
-   "* Open existing file" or "* 4 bit mask".  Two consecutive words
-   without an operator cannot be a multiplication operand.  A lone name
-   can be a forward reference.  DEPTH counts the open parentheses before S.  */
-static bool
-amiga_star_comment (const char *s, unsigned int depth)
-{
-  if (depth || s[1] != '*' || !is_whitespace (s[2]))
-    return false;
-  if (amiga_native_phx || amiga_phx_opt)
-    return true;
-  s += 2;
-  while (is_whitespace (*s))
-    ++s;
-  if (!is_part_of_name (*s))
-    return false;
-  while (is_part_of_name (*s))
-    ++s;
-  if (!is_whitespace (*s))
-    return false;
-  while (is_whitespace (*s))
-    ++s;
-  return is_part_of_name (*s);
-}
-#endif
-
 /* For most MRI pseudo-ops, the line actually ends at the first
    nonquoted space.  This function looks for that point, stuffs a null
    in, and sets *STOPCP to the character that used to be there, and
@@ -1871,10 +1838,6 @@ mri_comment_field (char *stopcp)
 #ifdef TE_AMIGA
 	|| (amiga_mot && is_whitespace (*s) && s > input_line_pointer
 	    && (s[-1] == '\'' || s[-1] == '"') && s[1] == ',')
-	/* With -spaces the expression parser owns the multiplication
-	   operator even outside parentheses.  */
-	|| (amiga_spaces && is_whitespace (*s)
-	    && !amiga_star_comment (s, depth))
 #endif
 	|| inquote);
        s++)
@@ -1888,7 +1851,7 @@ mri_comment_field (char *stopcp)
 	    ++depth;
 	  else if (!inquote && *s == ')' && depth)
 	    --depth;
-	  if (amiga_esc && inquote && *s == '\\' && s[1] && s[1] != '\n')
+	  if (amiga_native_phx && inquote && *s == '\\' && s[1] && s[1] != '\n')
 	    ++s;
 	  else if (*s == inquote)
 	    inquote = 0;
@@ -2738,20 +2701,6 @@ evaluate_deferred_diags (void)
 
   while ((diag = deferred_diag_head) != NULL)
     {
-#ifdef TE_AMIGA
-      /* Layout is done, so a label in a fixed image is a number.  */
-      if (amiga_org && diag->message && diag->exp.X_op != O_constant)
-	{
-	  symbolS *sym = make_expr_symbol (&diag->exp);
-	  valueT value = resolve_symbol_value (sym);
-	  if (S_GET_SEGMENT (sym) == absolute_section
-	      || amiga_origin_section (S_GET_SEGMENT (sym)))
-	    {
-	      diag->exp.X_op = O_constant;
-	      diag->exp.X_add_number = (int32_t) value;
-	    }
-	}
-#endif
       if (!resolve_expression (&diag->exp) || diag->exp.X_op != O_constant)
 	{
 	  if (diag->message)
@@ -3493,82 +3442,6 @@ do_org (segT segment, expressionS *exp, int fill)
 #ifdef TE_AMIGA
 static symbolS *amiga_equ_regs[32];
 
-/* A single zero-based code hunk can represent disjoint fixed addresses.
-   Subsections sort the blocks before relaxation, including data declared
-   ahead of lower-addressed code.  Keep Hunk tail padding out of the span.  */
-static segT amiga_org_code;
-symbolS *amiga_zero_origin;
-struct amiga_origin *amiga_low_origins;
-static fragS *amiga_stream_first, *amiga_stream_current;
-static subsegT amiga_org_min, amiga_org_max;
-
-/* RORG pads up to an offset from the current block.  Leave the gap to
-   rs_org so it follows changes in instruction sizes during relaxation.  */
-void
-amiga_rorg (int unused ATTRIBUTE_UNUSED)
-{
-  char stopc, *stop = mri_comment_field (&stopc);
-  offsetT offset = get_absolute_expression ();
-  int fill = 0;
-  if (*input_line_pointer == ',')
-    {
-      ++input_line_pointer;
-      fill = get_absolute_expression ();
-    }
-  demand_empty_rest_of_line ();
-  mri_comment_end (stop, stopc);
-  if (now_seg == absolute_section || offset < 0
-      || (valueT) offset > UINT32_MAX)
-    {
-      as_bad (_("expected a nonnegative RORG offset in a section"));
-      return;
-    }
-  symbolS *base = NULL;
-  if (amiga_org_stream && now_seg == amiga_org_code && amiga_stream_current)
-    base = symbol_temp_new (now_seg, amiga_stream_current, 0);
-  else if (amiga_org && now_seg == amiga_org_code)
-    offset += now_subseg;
-  if (fill && in_bss ())
-    as_warn (_("ignoring fill value in section `%s'"), segment_name (now_seg));
-  /* Subtype one marks a minimum offset, unlike an exact .org.  */
-  *frag_var (rs_org, 1, 1, 1, base, offset, NULL) = fill;
-}
-
-/* Asm-One sources may start with JMP address immediately before
-   ORG address. Keep this entry stub at offset zero, separate from
-   the fixed-origin payload and the alignment gap.  */
-static bool
-amiga_org_entry (offsetT addr)
-{
-  offsetT prefix;
-  return (amiga_org && addr >= 6 && now_subseg == 0
-	  && frag_now_fix () == 6
-	  && frag_offset_fixed_p (frchain_now->frch_root, frag_now, &prefix)
-	  && prefix == 0
-	  && bfd_getb16 (frag_now->fr_literal) == 0x4ef9
-	  && bfd_getb32 (frag_now->fr_literal + 2) == (valueT) addr);
-}
-
-/* Code before the first ORG, without a SECTION, starts at zero.  */
-static bool
-amiga_org_prefix (offsetT addr)
-{
-  return (amiga_org && addr > 0 && now_seg == text_section && now_subseg == 0
-	  && seg_not_empty_p (now_seg) && !amiga_org_entry (addr));
-}
-
-bool
-amiga_origin_section (segT section)
-{
-  return amiga_org && amiga_org_code && section == amiga_org_code;
-}
-
-bool
-amiga_fixed_origin (void)
-{
-  return amiga_org_code && now_seg == amiga_org_code;
-}
-
 /* QREPT evaluates the body once and copies the resulting fixed bytes.
    A fixup or a variable fragment would require re-evaluating each copy.  */
 struct amiga_qblock
@@ -3675,42 +3548,6 @@ amiga_mot_finish (void)
 	  S_SET_VALUE (s, 0);
 	}
     }
-  if (amiga_org_code)
-    {
-      if (amiga_org_stream)
-	{
-	  fragS *base = amiga_stream_first;
-	  for (fragS *f = base; f; f = f->fr_next)
-	    {
-	      if (f->tc_frag_data.origin)
-		base = f;
-	      f->tc_frag_data.origin = base;
-	    }
-	  /* Keep the physical byte count independent of final Hunk padding.  */
-	  subseg_set (amiga_org_code, 0);
-	  frag_wane (frag_now);
-	  frag_new (0);
-	  /* A Devpac stream can be embedded in a relocatable loader.
-	     Do not export a synthetic binary extraction marker there.  */
-	  if (amiga_devpac || amiga_opt_speed)
-	    return;
-	  symbolS *limit = colon ("__amiga_org_end");
-	  S_SET_EXTERNAL (limit);
-	  return;
-	}
-      symbolS *start = symbol_find_or_make ("__amiga_org_start");
-      if (S_IS_DEFINED (start))
-	as_bad (_("reserved origin symbol already defined"));
-      else
-	{
-	  S_SET_SEGMENT (start, absolute_section);
-	  S_SET_VALUE (start, amiga_org_min);
-	  S_SET_EXTERNAL (start);
-	}
-      subseg_set (amiga_org_code, amiga_org_max);
-      symbolS *end = colon ("__amiga_org_end");
-      S_SET_EXTERNAL (end);
-    }
 }
 #endif
 
@@ -3736,90 +3573,6 @@ s_org (int ignore ATTRIBUTE_UNUSED)
       segT bss = now_seg;
       s_struct (0);
       amiga_org_bss = bss;
-      return;
-    }
-  if ((amiga_org || amiga_org_stream) && (bfd_section_flags (now_seg) & SEC_CODE))
-    {
-      char stopc;
-      char *stop = mri_comment_field (&stopc);
-      offsetT addr = get_absolute_expression ();
-      demand_empty_rest_of_line ();
-      mri_comment_end (stop, stopc);
-      /* Stream origins are logical addresses only.  A ROM mapped
-	 above 16 MiB must not allocate a hole up to its load address.  */
-      bool wide = amiga_org_stream && amiga_opt_speed;
-      if (wide && (valueT) addr > UINT32_MAX)
-	as_bad (_("expected a 32-bit origin"));
-      else if (!wide && (addr < 0 || addr > 0xffffff))
-	as_bad (_("expected a 24-bit origin"));
-      else if ((amiga_org_code && amiga_org_code != now_seg)
-	       || (!amiga_org_code && !(amiga_org_stream && (amiga_devpac || amiga_opt_speed))
-		   && seg_not_empty_p (now_seg) && !amiga_org_entry (addr)
-		   && !amiga_org_prefix (addr)))
-	as_bad (_("fixed origins require one code section starting with ORG"));
-      else
-	{
-	  if (amiga_org_stream)
-	    {
-	      if (addr && !amiga_devpac && !amiga_opt_speed)
-		as_bad (_("stream blocks require ORG 0"));
-	      amiga_org_code = now_seg;
-	      /* A zero-width alignment prevents folding a difference
-		 across independent origins as a physical byte count.  */
-	      frag_align (0, 0, 0);
-	      amiga_stream_current = frag_now;
-	      frag_now->tc_frag_data.origin = frag_now;
-	      frag_now->tc_frag_data.origin_address = addr;
-	      if (amiga_opt_speed && (valueT) addr < 32768)
-		{
-		  struct amiga_origin *start = notes_alloc (sizeof (*start));
-		  start->base = symbol_temp_new_now ();
-		  start->address = addr;
-		  start->next = amiga_low_origins;
-		  amiga_low_origins = start;
-		}
-	      if (!amiga_stream_first)
-		amiga_stream_first = frag_now;
-	      return;
-	    }
-	  if (!amiga_org_code && amiga_org_prefix (addr))
-	    {
-	      /* The image starts at zero with what came before ORG.  */
-	      struct amiga_origin *start = notes_alloc (sizeof (*start));
-	      start->base = symbol_temp_new (now_seg, frchain_now->frch_root, 0);
-	      start->address = 0;
-	      start->next = amiga_low_origins;
-	      amiga_low_origins = start;
-	      amiga_zero_origin = start->base;
-	      amiga_org_code = now_seg;
-	      amiga_org_min = 0;
-	    }
-	  else if (!amiga_org_code && seg_not_empty_p (now_seg))
-	    {
-	      symbolS *entry = colon ("__amiga_org_prefix_end");
-	      S_SET_EXTERNAL (entry);
-	    }
-	  if (!amiga_org_code || addr < amiga_org_min)
-	    amiga_org_min = addr;
-	  if (addr > amiga_org_max)
-	    amiga_org_max = addr;
-	  amiga_org_code = now_seg;
-	  subseg_set (now_seg, addr);
-	  memset (&exp, 0, sizeof exp);
-	  exp.X_op = O_constant;
-	  exp.X_add_number = addr;
-	  do_org (absolute_section, &exp, 0);
-	  if (addr < 32768)
-	    {
-	      struct amiga_origin *start = notes_alloc (sizeof (*start));
-	      start->base = symbol_temp_new_now ();
-	      start->address = addr;
-	      start->next = amiga_low_origins;
-	      amiga_low_origins = start;
-	      if (!addr && !amiga_zero_origin)
-		amiga_zero_origin = start->base;
-	    }
-	}
       return;
     }
 #endif
@@ -4383,16 +4136,6 @@ space_worker (int mult, bool reserve ATTRIBUTE_UNUSED)
 
   expression (&exp);
 #ifdef TE_AMIGA
-  /* DCB.B limit-* at origin zero is a difference between two
-     positions, so GAS can defer the padding until branch relaxation.  */
-  if (amiga_zero_origin && amiga_fixed_origin () && exp.X_op == O_subtract
-      && S_GET_SEGMENT (exp.X_op_symbol) == now_seg
-      && S_GET_SEGMENT (exp.X_add_symbol) == absolute_section
-      && symbol_constant_p (exp.X_add_symbol))
-    {
-      exp.X_add_number += S_GET_VALUE (exp.X_add_symbol);
-      exp.X_add_symbol = amiga_zero_origin;
-    }
   int64_t least, most;
   if (amiga_mot && exp.X_op != O_constant && exp.X_op != O_absent
       && exp.X_op != O_illegal && exp.X_op != O_big
@@ -4454,8 +4197,7 @@ space_worker (int mult, bool reserve ATTRIBUTE_UNUSED)
       && exp.X_op != O_illegal && exp.X_op != O_big
       && now_seg != absolute_section && !mri_common_symbol && !in_bss ()
       && (val.X_op == O_constant ? val.X_add_number != 0
-	  : amiga_fixed_origin () && val.X_op != O_absent
-	    && val.X_op != O_illegal && val.X_op != O_big))
+	  : false))
     {
       expressionS scale = { .X_op = O_multiply,
 			    .X_add_symbol = make_expr_symbol (&exp),
@@ -5464,7 +5206,7 @@ amiga_dc_bytes (void)
 	    return;
 	  ++input_line_pointer;
 	}
-      else if (amiga_esc && ch == '\\')
+      else if (amiga_native_phx && ch == '\\')
 	{
 	  int decoded = amiga_escape_char (previous);
 	  if (decoded < 0)
@@ -7818,20 +7560,6 @@ amiga_expand_volume (char *name, int *length)
       --*length;
       return name + 1;
     }
-  if (colon)
-    {
-      const char *dir = amiga_volume (name, colon - name);
-      if (dir)
-	{
-	  size_t n = strlen (dir) + 1 + strlen (colon + 1);
-	  if (n >= INT_MAX)
-	    as_fatal (_("Amiga filename too long"));
-	  *length = n;
-	  char *path = notes_alloc (n + 1);
-	  sprintf (path, "%s/%s", dir, colon + 1);
-	  return path;
-	}
-    }
   return name;
 }
 
@@ -7946,7 +7674,7 @@ s_incbin (int x ATTRIBUTE_UNUSED)
       as_warn (_("ignoring a second closing quote"));
       ++input_line_pointer;
     }
-  if (amiga_mot && !amiga_spaces && is_whitespace (*input_line_pointer)
+  if (amiga_mot && is_whitespace (*input_line_pointer)
       && input_line_pointer[1] != ',')
     while (!is_end_of_stmt (*input_line_pointer))
       ++input_line_pointer;
@@ -8145,29 +7873,9 @@ s_include (int arg ATTRIBUTE_UNUSED)
   path = notes_alloc (i + include_dir_maxlen + 2);
   try_file = search_and_open (filename, path);
 #endif
-#ifdef TE_AMIGA
-  bool opened = try_file != NULL;
-#endif
   if (try_file)
     fclose (try_file);
 
-#ifdef TE_AMIGA
-  /* Deduplicate resolved source files only.  Repeated INCBIN data
-     and missing INCLUDE diagnostics retain their normal semantics.  */
-  if (amiga_include_once && opened)
-    {
-      if (!amiga_includes)
-	amiga_includes = htab_create (31, filename_hash, filename_eq, free);
-      char *key = lrealpath (path);
-      void **slot = htab_find_slot (amiga_includes, key, INSERT);
-      if (*slot)
-	{
-	  free (key);
-	  return;
-	}
-      *slot = key;
-    }
-#endif
   register_dependency (path);
   input_scrub_insert_file (path);
 }
@@ -8470,7 +8178,7 @@ _find_end_of_line (char *s, int mri_string, int insn ATTRIBUTE_UNUSED,
 	  if (insn && !inquote && s > start && is_whitespace (*s)
 	      && s[-1] != ','
 	      && ((s[1] == '*' && is_whitespace (s[2]))
-		  || (!amiga_spaces && (s[1] == '"' || s[1] == '\'')
+		  || ((s[1] == '"' || s[1] == '\'')
 		      && (s[2] == '\n' || !s[2]))))
 	    {
 	      while (*s && *s != '\n')

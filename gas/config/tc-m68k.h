@@ -126,9 +126,6 @@ extern void amiga_validate_fix (struct fix *, segT);
   do { if (0) goto SKIP; amiga_validate_fix (FIX, SEG); } while (0)
 #define TC_INIT_FIX_DATA(p) \
   do { \
-    /* write.c clears fx_pcrel once a local reference resolves.  */ \
-    if (amiga_org && (p)->fx_pcrel && (p)->fx_size == 2) \
-      (p)->fx_signed = 1; \
     if ((p)->fx_frag->fr_type == rs_machine_dependent \
 	? (p)->fx_frag->tc_frag_data.no_reloc : amiga_no_reloc) \
       (p)->tc_fix_data |= AMIGA_FIX_NO_RELOC; \

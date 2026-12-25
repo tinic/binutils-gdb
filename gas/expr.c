@@ -1120,7 +1120,7 @@ operand (expressionS *expressionP, enum expr_mode mode)
 		    }
 		  ++input_line_pointer;
 		}
-	      else if (amiga_esc && ch == '\\')
+	      else if (amiga_native_phx && ch == '\\')
 		{
 		  int decoded = amiga_escape_char (length ? (int) (value & 255) : -1);
 		  if (decoded < 0)
