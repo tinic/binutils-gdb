@@ -749,7 +749,7 @@ m68k_reg_parse (char **ccp)
       *p = c;
       return 0;
     }
-  if (amiga_mot && (*start == '.' || p[-1] == '$'))
+  if (amiga_mot)
     symbolp = symbol_find (amiga_scope_label (start, 0));
   /* A structure offset may share a register's spelling.  In an
      immediate expression use its numeric value, not the alias.  */

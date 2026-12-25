@@ -108,10 +108,6 @@ obj_amiga_frob_symbol (
   if (amiga_mot && sec == bfd_abs_section_ptr && !S_IS_EXTERNAL (sym)
       && !symbol_used_in_reloc_p (sym))
     {
-#ifndef NO_LISTING
-      if (listing & LISTING_SYMBOLS)
-	listing_amiga_equate (sym);
-#endif
       *punt = 1;
       return;
     }

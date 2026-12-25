@@ -55,20 +55,6 @@ extern void amiga_mot_finish_sections (void);
 /* Only the opt-in Amiga Motorola dialect accepts quoted MRI filenames.  */
 extern int amiga_mot;
 extern bool amiga_devpac, amiga_native_phx, amiga_genam;
-#define TC_LOGICAL_TRUE (amiga_mot ? -1 : 1)
-/* Motorola expressions use signed target words for division and ordered
-   comparisons, even when the assembler's offsetT is wider.  */
-#define AMIGA_SIGNED_OP(op) (amiga_mot && ((op) == O_divide || (op) == O_modulus \
-					   || (op) == O_lt || (op) == O_le \
-					   || (op) == O_gt || (op) == O_ge))
-
-static inline int32_t
-amiga_shift_right (uint32_t value, unsigned int count)
-{
-  if (count > 31)
-    count = 31;
-  return value & 0x80000000u ? ~(~value >> count) : value >> count;
-}
 extern bool amiga_apollo_registers (void);
 extern bool amiga_no_operand_opcode (const char *);
 #define TC_EQUAL_IN_INSN(C, S) \
@@ -76,33 +62,29 @@ extern bool amiga_no_operand_opcode (const char *);
 extern bool amiga_devpac_fp_operand (void);
 extern int amiga_context_register (const char *);
 extern int amiga_hidden_register (const char *);
-extern bool amiga_old_precedence (void);
-extern bool amiga_expression_range (expressionS *, int64_t *, int64_t *);
+extern bool amiga_parse_statement (void);
+#define md_parse_statement() amiga_parse_statement ()
+extern bool amiga_expr_operand (expressionS *, enum expr_mode);
+#define md_parse_operand(EXP, MODE) amiga_expr_operand (EXP, MODE)
+extern operatorT amiga_expr_operator (int *);
+#define md_parse_operator(LEN) amiga_expr_operator (LEN)
+extern bool amiga_optimize_expr (expressionS *, operatorT, expressionS *);
+#define md_optimize_expr(LEFT, OP, RIGHT) amiga_optimize_expr (LEFT, OP, RIGHT)
+extern bool amiga_fold_operator (operatorT, valueT *, valueT);
+#define md_fold_operator(OP, LEFT, RIGHT) \
+  amiga_fold_operator (OP, (valueT *) (LEFT), RIGHT)
+extern void amiga_resolve_late (void);
+#define tc_frob_file_before_fix() amiga_resolve_late ()
 extern void amiga_mot_finish (void);
 #define md_finish amiga_mot_finish
 extern void amiga_macro_end (void);
-extern const char *amiga_current_argument (char);
 #define md_macro_end amiga_macro_end
-extern int amiga_escape_char (int);
-extern void amiga_label_register (const char *);
-extern bool amiga_is_instruction (const char *);
 extern bool amiga_keep_word_branch (struct frag *, offsetT);
 #define M68K_CAN_REMOVE_BRANCH(F) \
   ((F)->fr_opcode && ((F)->fr_opcode[0] & 0xf0) == 0x60 \
    && (F)->fr_opcode[0] != 0x61 && (F)->tc_frag_data.absolute.relax_branches)
-extern char *amiga_label_prefix (const char *);
 extern char *amiga_scope_label (char *, int);
-extern char *amiga_padded_label (int);
 extern symbolS *amiga_equr_alias (symbolS *, bool);
-extern void amiga_incdir (int);
-extern bool amiga_inciff (FILE *, long, bool);
-extern void amiga_qrept (int);
-#define TC_MRI_QUOTED_INCLUDES amiga_mot
-#define TC_MRI_COMMA_SPACE amiga_mot
-#define TC_MRI_AUTO_ALIGN (!amiga_mot)
-#define TC_MRI_POSITIONAL_MACROS amiga_mot
-extern void amiga_m68k_pop_insert (void);
-#define md_pop_insert() amiga_m68k_pop_insert ()
 
 #define LOCAL_LABELS_DOLLAR 1
 #define LOCAL_LABELS_FB 1

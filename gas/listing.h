@@ -50,9 +50,6 @@ void listing_newline (char *ps);
 struct list_info_struct *listing_override_tail (struct list_info_struct *);
 void listing_prev_line (void);
 void listing_print (char *, char **);
-#ifdef TE_AMIGA
-void listing_amiga_equate (symbolS *);
-#endif
 void listing_psize (int);
 void listing_nopage (int);
 void listing_source_file (const char *);

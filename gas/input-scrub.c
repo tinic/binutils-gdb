@@ -119,9 +119,6 @@ struct input_save {
   unsigned int        physical_input_line;
   unsigned int        logical_input_line;
   bool                is_linefile;
-#ifdef TE_AMIGA
-  valueT              reptn;
-#endif
   size_t              sb_index;
   sb                  from_sb;
   enum expansion      from_sb_expansion; /* Should we do a conditional check?  */
@@ -189,10 +186,6 @@ input_scrub_push (char *saved_position)
   saved->physical_input_line = physical_input_line;
   saved->logical_input_line = logical_input_line;
   saved->is_linefile = is_linefile;
-#ifdef TE_AMIGA
-  if (amiga_mot)
-    saved->reptn = S_GET_VALUE (symbol_find ("REPTN"));
-#endif
   saved->sb_index = sb_index;
   saved->from_sb = from_sb;
   saved->from_sb_expansion = from_sb_expansion;
@@ -234,10 +227,6 @@ input_scrub_pop (struct input_save *saved)
   logical_input_line = saved->logical_input_line;
 
   is_linefile = saved->is_linefile;
-#ifdef TE_AMIGA
-  if (amiga_mot && from_sb_expansion == expanding_repeat)
-    S_SET_VALUE (symbol_find ("REPTN"), saved->reptn);
-#endif
   sb_index = saved->sb_index;
   from_sb = saved->from_sb;
   from_sb_expansion = saved->from_sb_expansion;

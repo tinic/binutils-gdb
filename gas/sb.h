@@ -72,5 +72,10 @@ enum expansion {
   expanding_app,
 };
 extern void input_scrub_include_sb (sb *, char *, enum expansion);
+extern void input_scrub_insert_sb (sb *, enum expansion);
+
+/* Append the next line of the input.  Return its end-of-line character, or
+   zero at the end of the input.  */
+extern size_t get_macro_line_sb (sb *);
 
 #endif /* SB_H */

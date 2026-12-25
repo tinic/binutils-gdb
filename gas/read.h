@@ -157,6 +157,7 @@ extern void stabs_generate_asm_func (const char *, const char *);
 extern void stabs_generate_asm_endfunc (const char *, const char *);
 extern void stabs_begin (void);
 extern void stabs_end (void);
+extern const pseudo_typeS *find_pseudo_op (const char *);
 extern void do_repeat (size_t, const char *, const char *, const char *);
 extern void end_repeat (int);
 extern TC_PARSE_CONS_RETURN_TYPE do_parse_cons_expression (expressionS *, int);
@@ -189,14 +190,6 @@ extern void s_endif (int);
 extern void s_err (int);
 extern void s_errwarn (int);
 extern void s_fail (int);
-extern bool conditional_test (operatorT, offsetT);
-#ifdef TE_AMIGA
-extern bool amiga_ignoring_input (void);
-extern expressionS *amiga_fail_guard (operatorT *);
-extern bool amiga_conditional_data (int);
-extern void amiga_resolve_data (void);
-extern char *amiga_float_literal (const char *);
-#endif
 extern void s_file (int);
 extern void s_fill (int);
 extern void s_float_space (int);

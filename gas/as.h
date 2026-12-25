@@ -608,10 +608,10 @@ void sframe_convert_frag (fragS *);
 /* This one starts the chain of target dependent headers.  */
 #include "targ-env.h"
 
-/* Value of a true binary logical expression.  Comparisons and unary
-   negation have their own conventions.  */
-#ifndef TC_LOGICAL_TRUE
-# define TC_LOGICAL_TRUE 1
+/* A target can define this to compute "*LEFT OP RIGHT" for constants in its
+   own way.  It returns true if it has replaced *LEFT.  */
+#ifndef md_fold_operator
+#define md_fold_operator(OP, LEFT, RIGHT) false
 #endif
 
 #ifdef OBJ_MAYBE_ELF

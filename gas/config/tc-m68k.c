@@ -6428,14 +6428,6 @@ s_even (int ignore ATTRIBUTE_UNUSED)
   temp_fill = get_absolute_expression ();
   if (!need_pass_2)		/* Never make frag if expect extra pass.  */
     frag_align (temp, (int) temp_fill, 0);
-#ifdef TE_AMIGA
-  /* Like CNOP, a same-line label denotes the aligned location.  */
-  if (amiga_mot && line_label && !amiga_native_phx && !need_pass_2)
-    {
-      symbol_set_frag (line_label, frag_now);
-      S_SET_VALUE (line_label, frag_now_fix ());
-    }
-#endif
   demand_empty_rest_of_line ();
   record_alignment (now_seg, temp);
 }
@@ -6684,7 +6676,7 @@ s_opt (int ignore ATTRIBUTE_UNUSED)
       c = get_symbol_name (&s);
 
 #ifdef TE_AMIGA
-      if (amiga_mot && amiga_option (s, c))
+      if (amiga_mot && amiga_option (s, c, t))
 	continue;
 #endif
       for (i = 0, o = opt_table; i < OPTCOUNT; i++, o++)
@@ -6804,7 +6796,7 @@ opt_list_symbols (int arg ATTRIBUTE_UNUSED, int on)
 /* Handle the MRI REG pseudo-op.  */
 
 static void
-s_reg (int single)
+s_reg (int ignore ATTRIBUTE_UNUSED)
 {
   char *s;
   int c;
@@ -6825,28 +6817,8 @@ s_reg (int single)
 
   SKIP_WHITESPACE ();
 
-#ifdef TE_AMIGA
-  /* vbcc writes an empty list for a function that saves nothing.  */
-  if (amiga_mot && !single && is_end_of_stmt (*input_line_pointer))
-    {
-      S_SET_SEGMENT (line_label, reg_section);
-      S_SET_VALUE (line_label, ~0);
-      symbol_set_frag (line_label, &zero_address_frag);
-      if (flag_mri)
-	mri_comment_end (stop, stopc);
-      demand_empty_rest_of_line ();
-      return;
-    }
-#endif
-
   s = input_line_pointer;
   while (ISALNUM (*input_line_pointer)
-	 || (single && *input_line_pointer == '_')
-#ifdef TE_AMIGA
-	 || (amiga_mot && (*input_line_pointer == '$'
-			  || *input_line_pointer == '.'
-			  || *input_line_pointer == '_'))
-#endif
 #ifdef REGISTER_PREFIX
 	 || *input_line_pointer == REGISTER_PREFIX
 #endif
@@ -6869,21 +6841,7 @@ s_reg (int single)
 
   *input_line_pointer = c;
 
-  /* EQUR aliases one register, including in addressing modes.  MRI
-     REG instead uses a complemented mask for MOVEM register lists.  */
-  if (single)
-    {
-      if (rop.mode != DREG && rop.mode != AREG && rop.mode != FPREG)
-	{
-	  as_bad (_("expected one register for EQUR"));
-	  if (flag_mri)
-	    mri_comment_end (stop, stopc);
-	  ignore_rest_of_line ();
-	  return;
-	}
-      mask = 0;
-    }
-  else if (rop.mode == REGLST)
+  if (rop.mode == REGLST)
     mask = rop.mask;
   else if (rop.mode == DREG)
     mask = 1 << (rop.reg - DATA0);
@@ -6908,7 +6866,7 @@ s_reg (int single)
     }
 
   S_SET_SEGMENT (line_label, reg_section);
-  S_SET_VALUE (line_label, single ? (int) rop.reg : ~mask);
+  S_SET_VALUE (line_label, ~mask);
   symbol_set_frag (line_label, &zero_address_frag);
 
   if (flag_mri)
@@ -9100,5 +9058,6 @@ tc_m68k_check_adjusted_broken_word (offsetT new_offset, struct broken_word *brok
 }
 
 #ifdef TE_AMIGA
+#include "tc-m68k-amiga-read.c"
 #include "tc-m68k-amiga.c"
 #endif

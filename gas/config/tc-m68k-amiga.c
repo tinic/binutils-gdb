@@ -149,6 +149,11 @@ amiga_external_locals (void)
       const char *local = scope + n;
       if (*local != '.' && local[strlen (local) - 1] != '$')
 	continue;
+      if (ISDIGIT (*local))
+	{
+	  as_bad (_("local label `%s' is not defined"), local);
+	  continue;
+	}
       if (n)
 	{
 	  char *external = notes_alloc (strlen (scope) + 2);
@@ -284,7 +289,7 @@ amiga_mot_handle_align (fragS *frag)
 
 /* Use the same prefix for qualified forward references and for local
    definitions.  Include the length so a.b + .c differs from a + .b.c.  */
-char *
+static char *
 amiga_label_prefix (const char *name)
 {
   char id[32];
@@ -326,48 +331,48 @@ amiga_inline (int end)
   ignore_rest_of_line ();
 }
 
-/* Called just after the first zero.  Motorola 01$ and 1$ are distinct,
-   so keep the spelling of padded labels instead of converting to int.  */
-char *
-amiga_padded_label (int definition)
+/* Find the name to use for NAME, which has the spelling of the source.
+   After OPT C- all spellings of a name mean the first one.  Names from
+   before that option stay usable.  */
+static char *
+amiga_spelling (char *name)
 {
-  char *p = input_line_pointer;
-  if (!ISDIGIT (*p))
-    return NULL;
-  while (ISDIGIT (*p))
-    ++p;
-  if (*p != '$' || (definition && p[1] != ':' && !is_whitespace (p[1])
-		     && !is_end_of_stmt (p[1])))
-    return NULL;
+  static htab_t spellings;
 
-  char *start = input_line_pointer - 1;
-  input_line_pointer = p + 1;
-  char saved = p[1];
-  p[1] = 0;
-  char *label = notes_concat (amiga_scope, start, NULL);
-  p[1] = saved;
-  return label;
+  if (!amiga_nocase || symbol_find (name))
+    return name;
+  if (!spellings)
+    spellings = str_htab_create ();
+  char *key = notes_strdup (name);
+  for (char *p = key; *p; ++p)
+    *p = TOLOWER (*p);
+  char *first = str_hash_find (spellings, key);
+  if (!first)
+    {
+      first = notes_strdup (name);
+      str_hash_insert (spellings, key, first, 0);
+    }
+  return first;
 }
 
-/* Leading dots and trailing dollars share the current global scope.  */
+/* Return the symbol name for NAME in the source.  Names with a leading dot
+   or a trailing dollar are local to the last global label.  Others start a
+   new scope if this is a DEFINITION.  */
 char *
 amiga_scope_label (char *name, int definition)
 {
   size_t len = strlen (name);
+
   if (*name != '.' && !(len > 1 && name[len - 1] == '$'))
     {
+      name = amiga_spelling (name);
       if (definition)
-	{
-	  /* BFD regards L-prefixed names as local, but a Motorola
-	     label such as Loop starts a new scope for 1$ as well.  */
-	  dollar_label_clear ();
-	  amiga_scope = amiga_label_prefix (name);
-	}
+	amiga_scope = amiga_label_prefix (name);
       return name;
     }
   if (!name[1])
     return name;
-  return notes_concat (amiga_scope, name, NULL);
+  return amiga_spelling (notes_concat (amiga_scope, name, NULL));
 }
 
 /* Whether an expression with operator OP can still become a constant.  */
@@ -387,7 +392,7 @@ amiga_pending_count (operatorT op)
 /* Whether the current CPU has an instruction NAME, in lower case.  A
    GNU name with a size letter such as moveb does not count.  */
 
-bool
+static bool
 amiga_is_instruction (const char *name)
 {
   const struct m68k_incant *op = str_hash_find (op_hash, name);
@@ -1159,7 +1164,7 @@ amiga_context_register (const char *name)
 
 /* NAME is about to become a label.  If it is a register, keep the
    register for operands and free the symbol for the label.  */
-void
+static void
 amiga_label_register (const char *name)
 {
   symbolS *sym = symbol_find (name);
@@ -1570,7 +1575,7 @@ amiga_eval_fixed (symbolS *sym, valueT *result, int *budget)
 }
 
 /* Devpac and PhxAss rank operators differently from vasm.  */
-bool
+static bool
 amiga_old_precedence (void)
 {
   return amiga_devpac || amiga_genam || amiga_native_phx;
@@ -1742,7 +1747,7 @@ amiga_symbol_range (symbolS *sym, int64_t *lo, int64_t *hi, int *budget)
 }
 
 /* Bounds on EXP while the source is still being read.  */
-bool
+static bool
 amiga_expression_range (expressionS *exp, int64_t *lo, int64_t *hi)
 {
   int budget = 32;
@@ -1968,9 +1973,6 @@ amiga_offset (int width, bool frame)
   symbolS *pending = frame ? NULL : amiga_rs_pending;
   valueT offset = amiga_counters[frame];
   symbolS *counter = frame ? amiga_fo_symbol : amiga_rs_symbol;
-  char stopc, *stop = NULL;
-  if (width)
-    stop = mri_comment_field (&stopc);
 
   if (width == 0)
     offset = 0;
@@ -2049,10 +2051,7 @@ amiga_offset (int width, bool frame)
       amiga_set_offset (amiga_so_symbol, pending, offset);
     }
   if (width)
-    {
-      demand_empty_rest_of_line ();
-      mri_comment_end (stop, stopc);
-    }
+    demand_empty_rest_of_line ();
   else
     ignore_rest_of_line ();
 }
@@ -2076,7 +2075,6 @@ amiga_rseven (int unused ATTRIBUTE_UNUSED)
 static void
 amiga_dr (int width)
 {
-  char stopc, *stop = mri_comment_field (&stopc);
   for (;;)
     {
       expressionS value;
@@ -2099,7 +2097,6 @@ amiga_dr (int width)
       ++input_line_pointer;
     }
   demand_empty_rest_of_line ();
-  mri_comment_end (stop, stopc);
 }
 
 /* NOP has no operands.  The remainder is a Motorola comment, not a
@@ -2151,7 +2148,7 @@ amiga_iff_row (FILE *fp, size_t *left, unsigned width, bool compressed)
 
 /* INCIFF emits the interleaved bitmap.  INCIFFP emits one big-endian
    RGB4 word per CMAP entry.  Other IFF forms require different layouts.  */
-bool
+static bool
 amiga_inciff (FILE *fp, long length, bool palette)
 {
   unsigned char head[12], bmhd[20];
@@ -2323,7 +2320,6 @@ amiga_fo (int width)
 static void
 amiga_cargs (int unused ATTRIBUTE_UNUSED)
 {
-  char stopc, *stop = mri_comment_field (&stopc);
   valueT offset = 4;
   if (*input_line_pointer == '#')
     {
@@ -2371,12 +2367,10 @@ amiga_cargs (int unused ATTRIBUTE_UNUSED)
       ++input_line_pointer;
     }
   demand_empty_rest_of_line ();
-  mri_comment_end (stop, stopc);
   return;
 
  bad:
   as_bad (_("expected CARGS [#offset,]name[.b|.w|.l],..."));
-  mri_comment_end (stop, stopc);
 }
 
 /* Restore the actual hunk, including duplicate names and memory flags.  */
@@ -2415,7 +2409,6 @@ amiga_section_stack (int push)
 static void
 amiga_basereg (int enable)
 {
-  char stopc, *stop = mri_comment_field (&stopc);
   expressionS base = { 0 };
   if (enable)
     {
@@ -2423,7 +2416,7 @@ amiga_basereg (int enable)
       if (*input_line_pointer != ',' || base.X_op != O_symbol)
 	{
 	  as_bad (_("expected BASEREG label,An"));
-	  mri_comment_end (stop, stopc);
+	  ignore_rest_of_line ();
 	  return;
 	}
       ++input_line_pointer;
@@ -2431,11 +2424,11 @@ amiga_basereg (int enable)
   SKIP_WHITESPACE ();
   if (TOLOWER (*input_line_pointer) == 'a'
       && input_line_pointer[1] >= '0' && input_line_pointer[1] <= '7'
-      && !input_line_pointer[2])
+      && is_end_of_stmt (input_line_pointer[2]))
     amiga_bases[input_line_pointer[1] - '0'] = base;
   else
     as_bad (_("expected address register"));
-  mri_comment_end (stop, stopc);
+  ignore_rest_of_line ();
 }
 
 static void
@@ -2471,7 +2464,6 @@ amiga_near (int enable)
 static void
 amiga_cnop (int unused ATTRIBUTE_UNUSED)
 {
-  char stopc, *stop = mri_comment_field (&stopc);
   offsetT offset = get_absolute_expression ();
   offsetT boundary;
   unsigned int power = 0;
@@ -2481,13 +2473,11 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
     {
       as_bad (_("expected CNOP offset,boundary"));
       ignore_rest_of_line ();
-      mri_comment_end (stop, stopc);
       return;
     }
   ++input_line_pointer;
   boundary = get_absolute_expression ();
   demand_empty_rest_of_line ();
-  mri_comment_end (stop, stopc);
   /* CNOP n,0 only adds zeros.  */
   if (boundary == 0 && offset >= 0 && offset <= INT_MAX)
     {
@@ -2635,7 +2625,6 @@ amiga_machine (int cpu)
 static void
 amiga_printv (int unused ATTRIBUTE_UNUSED)
 {
-  char stopc, *stop = mri_comment_field (&stopc);
   expressionS exp;
   expression_and_evaluate (&exp);
   if (exp.X_op == O_constant)
@@ -2654,7 +2643,6 @@ amiga_printv (int unused ATTRIBUTE_UNUSED)
     }
   else
     as_warn (_("PRINTV value is not yet absolute"));
-  mri_comment_end (stop, stopc);
 }
 
 /* ASSERT expression[,"message"].  */
@@ -2720,11 +2708,9 @@ amiga_fpu (int unused ATTRIBUTE_UNUSED)
 {
   /* The optional operand is the coprocessor ID.  Zero disables it.  */
   offsetT id = 1;
-  char stopc, *stop = mri_comment_field (&stopc);
   if (!is_end_of_stmt (*input_line_pointer))
     id = get_absolute_expression ();
   demand_empty_rest_of_line ();
-  mri_comment_end (stop, stopc);
   m68k_finish_arch ();
   if (id == 0)
     {
@@ -2741,26 +2727,128 @@ amiga_fpu (int unused ATTRIBUTE_UNUSED)
   current_architecture |= m68881;
 }
 
-void
-amiga_m68k_pop_insert (void)
+/* REG gives a name to a register list, as a complemented mask.  EQUR gives
+   one to a single register, which can also be used in addressing modes.  */
+static void
+amiga_reg (int single)
 {
-  static const pseudo_typeS extra[] =
+  struct m68k_op op;
+  int value = 0;
+  bool ok = true;
+
+  if (line_label == NULL)
+    {
+      as_bad (_("missing label"));
+      ignore_rest_of_line ();
+      return;
+    }
+
+  char *start = input_line_pointer;
+  char *end = start + strcspn (start, "\n");
+  /* vbcc writes an empty list for a function that saves nothing.  */
+  if (start != end || single)
+    {
+      char saved = *end;
+      *end = 0;
+      if (m68k_ip_op (start, &op) != 0)
+	{
+	  if (op.error == NULL)
+	    as_bad (_("bad register list"));
+	  else
+	    as_bad (_("bad register list: %s"), op.error);
+	  ok = false;
+	}
+      else if (single && op.mode != DREG && op.mode != AREG
+	       && op.mode != FPREG)
+	{
+	  as_bad (_("expected one register for EQUR"));
+	  ok = false;
+	}
+      else if (single)
+	value = op.reg;
+      else if (op.mode == REGLST)
+	value = op.mask;
+      else if (op.mode == DREG)
+	value = 1 << (op.reg - DATA0);
+      else if (op.mode == AREG)
+	value = 1 << (op.reg - ADDR0 + 8);
+      else if (op.mode == FPREG)
+	value = 1 << (op.reg - FP0 + 16);
+      else if (op.mode == CONTROL && op.reg == FPI)
+	value = 1 << 24;
+      else if (op.mode == CONTROL && op.reg == FPS)
+	value = 1 << 25;
+      else if (op.mode == CONTROL && op.reg == FPC)
+	value = 1 << 26;
+      else
+	{
+	  as_bad (_("bad register list"));
+	  ok = false;
+	}
+      *end = saved;
+      if (!ok)
+	{
+	  ignore_rest_of_line ();
+	  return;
+	}
+    }
+
+  S_SET_SEGMENT (line_label, reg_section);
+  S_SET_VALUE (line_label, single ? value : ~value);
+  symbol_set_frag (line_label, &zero_address_frag);
+  ignore_rest_of_line ();
+}
+
+/* Find the directive NAME, in lower case.  Return NULL if there is none.  */
+static const pseudo_typeS *
+amiga_find_directive (const char *name)
+{
+  static const pseudo_typeS table[] =
     {
       {"echo", amiga_echo, 0},
       {"printv", amiga_printv, 0},
-      {"public", s_globl, 0},
-      {"export", s_globl, 0},
-      {"import", s_globl, 0},
-      {"ifd", s_ifdef, 0},
+      {"public", amiga_globl, 0},
+      {"export", amiga_globl, 0},
+      {"import", amiga_globl, 0},
+      {"if", amiga_if, O_ne},
+      {"ifne", amiga_if, O_ne},
+      {"ifeq", amiga_if, O_eq},
+      {"iflt", amiga_if, O_lt},
+      {"ifle", amiga_if, O_le},
+      {"ifge", amiga_if, O_ge},
+      {"ifgt", amiga_if, O_gt},
+      {"if1", amiga_if_pass, 1},
+      {"if2", amiga_if_pass, 2},
+      {"ifd", amiga_ifd, 0},
+      {"ifdef", amiga_ifd, 0},
+      {"ifnd", amiga_ifd, 1},
+      {"ifndef", amiga_ifd, 1},
+      {"ifb", amiga_ifb, 0},
+      {"ifnb", amiga_ifb, 1},
+      {"ifc", amiga_ifc, 0},
+      {"ifnc", amiga_ifc, 1},
+      {"ifmacrod", amiga_ifmacro, 0},
+      {"ifmacrond", amiga_ifmacro, 1},
+      {"else", amiga_else, 0},
+      {"elseif", amiga_elseif, 0},
+      {"elif", amiga_elseif, 0},
+      {"endc", amiga_endc, 0},
+      {"endif", amiga_endc, 0},
+      {"macro", amiga_macro, 0},
+      {"mexit", amiga_mexit, 0},
+      {"exitm", amiga_mexit, 0},
+      {"purgem", amiga_purgem, 0},
+      {"rept", amiga_rept, 0},
+      {"fail", amiga_fail, 0},
       {"iif", amiga_iif, 0},
-      {"elif", s_elseif, (int) O_ne},
       {"assert", amiga_assert, 0},
-      {"if1", s_if, -1},
-      {"if2", s_if, -2},
-      {"ifnd", s_ifdef, 1},
-      {"align", s_align_ptwo, 0},
-      {"ifmacrod", s_ifdef, 2},
-      {"ifmacrond", s_ifdef, 3},
+      {"align", amiga_align, 0},
+      {"even", amiga_even, 0},
+      {"org", amiga_org, 0},
+      {"offset", amiga_offset_section, 0},
+      {"struct", amiga_offset_section, 0},
+      {"include", amiga_include, 0},
+      {"incbin", amiga_incbin, 0},
       {"machine", amiga_machine, 0},
       {"fpu", amiga_fpu, 0},
 #ifdef OBJ_AMIGAHUNK
@@ -2778,11 +2866,15 @@ amiga_m68k_pop_insert (void)
       {"idnt", obj_amiga_module_name, 0},
       {"output", obj_amiga_module_name, 1},
 #endif
-      {"equr", s_reg, 1},
-      {"equrl", s_reg, 0},
-      {"freg", s_reg, 0},
-      {"fequrl", s_reg, 0},
-      {"xref", s_globl, 0},
+      {"equr", amiga_reg, 1},
+      {"equrl", amiga_reg, 0},
+      {"freg", amiga_reg, 0},
+      {"fequrl", amiga_reg, 0},
+      {"reg", amiga_reg, 0},
+      {"xref", amiga_globl, 0},
+      {"xdef", amiga_globl, 0},
+      {"globl", amiga_globl, 0},
+      {"global", amiga_globl, 0},
       {"mc68000", amiga_machine, 68000},
       {"mc68010", amiga_machine, 68010},
       {"mc68020", amiga_machine, 68020},
@@ -2793,16 +2885,29 @@ amiga_m68k_pop_insert (void)
       {"mc68851", amiga_machine, 68851},
       {"mc68881", amiga_machine, 68881},
       {"mc68882", amiga_machine, 68882},
-      {"blk.b", s_space, 1},
-      {"blk.w", s_space, 2},
-      {"blk.l", s_space, 4},
+      {"blk.b", amiga_dcb, 1},
+      {"blk.w", amiga_dcb, 2},
+      {"blk.l", amiga_dcb, 4},
+      {"dcb", amiga_dcb, 2},
+      {"dcb.b", amiga_dcb, 1},
+      {"dcb.w", amiga_dcb, 2},
+      {"dcb.l", amiga_dcb, 4},
+      {"ds", amiga_ds, 2},
+      {"ds.b", amiga_ds, 1},
+      {"ds.w", amiga_ds, 2},
+      {"ds.l", amiga_ds, 4},
+      {"ds.s", amiga_ds, 4},
+      {"ds.d", amiga_ds, 8},
+      {"ds.q", amiga_ds, 8},
+      {"ds.x", amiga_ds, 12},
+      {"ds.p", amiga_ds, 12},
       {"near", amiga_near, 1},
       {"far", amiga_near, 0},
       {"cnop", amiga_cnop, 0},
       {"nop", amiga_nop, 0},
       {"incdir", amiga_incdir, 0},
-      {"inciff", s_incbin, 1},
-      {"inciffp", s_incbin, 2},
+      {"inciff", amiga_incbin, 1},
+      {"inciffp", amiga_incbin, 2},
       {"clrfo", amiga_fo, 0},
       {"setfo", amiga_fo, -1},
       {"fo.b", amiga_fo, 1},
@@ -2820,16 +2925,23 @@ amiga_m68k_pop_insert (void)
       {"inline", amiga_inline, 0},
       {"einline", amiga_inline, 1},
       {"rem", amiga_rem, 0},
-      {"db", cons, 1},
-      {"dw", cons, 2},
-      {"dl", cons, 4},
-      {"dc.p", float_cons, 'p'},
-      {"dc.q", cons, 8},
+      {"db", amiga_dc, 1},
+      {"dw", amiga_dc, 2},
+      {"dl", amiga_dc, 4},
+      {"dc", amiga_dc, 2},
+      {"dc.b", amiga_dc, 1},
+      {"dc.w", amiga_dc, 2},
+      {"dc.l", amiga_dc, 4},
+      {"dc.q", amiga_dc, 8},
+      {"dc.s", amiga_dc_float, 'f'},
+      {"dc.d", amiga_dc_float, 'd'},
+      {"dc.x", amiga_dc_float, 'x'},
+      {"dc.p", amiga_dc_float, 'p'},
       {"dcb.p", s_float_space, 'p'},
-      {"dcb.q", s_space, 8},
-      {"dx.b", s_space, 1},
-      {"dx.w", s_space, 2},
-      {"dx.l", s_space, 4},
+      {"dcb.q", amiga_dcb, 8},
+      {"dx.b", amiga_dcb, 1},
+      {"dx.w", amiga_dcb, 2},
+      {"dx.l", amiga_dcb, 4},
       {"dr", amiga_dr, 2},
       {"dr.b", amiga_dr, 1},
       {"dr.w", amiga_dr, 2},
@@ -2858,9 +2970,15 @@ amiga_m68k_pop_insert (void)
       {NULL, NULL, 0}
     };
 
-  pop_insert (md_pseudo_table);
-  if (amiga_mot)
-    pop_insert (extra);
+  static htab_t directives;
+  if (!directives)
+    {
+      directives = str_htab_create ();
+      for (const pseudo_typeS *op = table; op->poc_name; ++op)
+	str_hash_insert (directives, op->poc_name, op, 0);
+    }
+  const pseudo_typeS *op = str_hash_find (directives, name);
+  return op ? op : find_pseudo_op (name);
 }
 
 /* EQUR can reuse a data label.  Keep the register out of the symbol
@@ -3833,11 +3951,18 @@ amiga_begin (void)
     }
   if (amiga_mot)
     {
+      /* A semicolon only starts comments, which the scrubber removes.  */
+      lex_type[';'] = 0;
+      /* Allow @Open without swallowing the @ in GNU a0@ addressing.  */
+      lex_type['@'] |= LEX_BEGIN_NAME;
+
       /* The source can test __CPU at once.  */
       m68k_finish_arch ();
       if (!amiga_index_explicit)
 	m68k_index_width_default = SIZE_WORD;
     }
+  if (amiga_mot)
+    amiga_set_precedence ();
   amiga_tune_060 = cpu_of_arch (current_architecture) == m68060;
   if (amiga_mot && !symbol_find ("__FO"))
     {
@@ -4607,8 +4732,14 @@ amiga_estimate_absolute (fragS *fragP, int *sizep)
 /* Handle the option S of OPT, followed by the character C.  Return false
    if it is not one of the options of the Amiga assemblers.  */
 static bool
-amiga_option (const char *s, char c)
+amiga_option (const char *s, char c, bool on)
 {
+  if (!strcasecmp (s, "case"))
+    {
+      amiga_nocase = !on;
+      restore_line_pointer (c);
+      return true;
+    }
   if (!strcasecmp (s, "l1"))
     {
       /* Accept the PhxAss listing option for object-only builds.  */
@@ -4639,7 +4770,7 @@ amiga_option (const char *s, char c)
       if (TOLOWER (*s) == 'p')
 	amiga_no_reloc = c == '+';
       else if (TOLOWER (*s) == 'c')
-	symbols_case_sensitive = c == '+';
+	amiga_nocase = c == '-';
       else
 	flag_keep_locals = c == '+';
       restore_line_pointer (c);

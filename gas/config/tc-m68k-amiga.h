@@ -37,6 +37,7 @@ static expressionS amiga_bases[8];
 static bool amiga_relax_branches;
 static bool amiga_optimize = true;
 static bool amiga_opt_zero;
+static bool amiga_nocase;	/* OPT C-.  */
 static bool amiga_no_opt;
 static bool amiga_no_moveq;
 static bool amiga_no_zero_disp, amiga_no_addq, amiga_no_lea_quick;
@@ -126,7 +127,13 @@ static bool amiga_apply_fix
 static bool amiga_convert_frag (fragS *fragP);
 static bool amiga_estimate_size (fragS *fragP, int *sizep);
 static bool amiga_estimate_absolute (fragS *fragP, int *sizep);
-static bool amiga_option (const char *s, char c);
+static bool amiga_option (const char *s, char c, bool on);
 static bool amiga_jump_to_branch (fragS *fragP);
 static bool amiga_estimate_branch (fragS *fragP);
 static bool amiga_option_zero (void);
+static char *amiga_label_prefix (const char *name);
+static void amiga_label_register (const char *name);
+static bool amiga_is_instruction (const char *name);
+static bool amiga_old_precedence (void);
+static bool amiga_expression_range (expressionS *, int64_t *, int64_t *);
+static const char *amiga_float_literal (const char *name);
