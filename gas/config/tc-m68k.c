@@ -2151,6 +2151,8 @@ amiga_fold_immediate (unsigned int op, offsetT imm)
 	    | (group == 0x0400 ? 0x100 : 0));
   if (amiga_native_phx || (op & 0x3f) == 0x3c)
     return 0;
+  if (group == 0x0a00 && (imm == -1 || (valueT) imm == ones))
+    return 0x4600 | (op & 0xff);
   /* TST and CLR drop a memory cycle, which device registers notice.  */
   if (memory)
     return 0;
@@ -2159,9 +2161,8 @@ amiga_fold_immediate (unsigned int op, offsetT imm)
   if (!imm && group == 0x0200
       && (current_architecture & (m68010 | m68020up)))
     return 0x4200 | (op & 0xff);
-  if ((imm == -1 || (valueT) imm == ones)
-      && (group == 0x0a00 || group == 0x0200))
-    return (group == 0x0a00 ? 0x4600 : 0x4a00) | (op & 0xff);
+  if (group == 0x0200 && (imm == -1 || (valueT) imm == ones))
+    return 0x4a00 | (op & 0xff);
   return 0;
 }
 
@@ -4267,7 +4268,7 @@ m68k_ip (char *instring)
 		  input_line_pointer = number;
 		  const char *error = md_atof (baseo == 2 ? 'f'
 					       : baseo == 4 ? 'd'
-					       : baseo == 6 ? 'p' : 'x',
+					       : outro == 15 ? 'x' : 'p',
 					       bytes, &length);
 		  input_line_pointer = saved;
 		  if (error)
@@ -6954,7 +6955,7 @@ md_assemble (char *str)
 					      the_ins.reloc[m].pic_reloc),
 			      the_ins.reloc[m].baserel);
 	  fixP->fx_pcrel_adjust = the_ins.reloc[m].pcrel_fix;
-	  if (the_ins.reloc[m].wid == 'B' || the_ins.reloc[m].signed_word)
+	  if (the_ins.reloc[m].signed_word)
 	    fixP->fx_signed = 1;
 #ifdef TE_AMIGA
 	  if (the_ins.pc_operand && the_ins.reloc[m].pcrel)
@@ -7219,8 +7220,13 @@ md_begin (void)
       amiga_no_moveq = true;
       m68k_quick = 0;
     }
-  if (amiga_mot && !amiga_index_explicit)
-    m68k_index_width_default = SIZE_WORD;
+  if (amiga_mot)
+    {
+      /* The source can test __CPU at once.  */
+      m68k_finish_arch ();
+      if (!amiga_index_explicit)
+	m68k_index_width_default = SIZE_WORD;
+    }
   amiga_tune_060 = cpu_of_arch (current_architecture) == m68060;
   if (amiga_mot && !symbol_find ("__FO"))
     {
