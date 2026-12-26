@@ -337,6 +337,9 @@ struct m68k_opcode_alias
    g  variable branch offset for bra and similar instructions.
       The place to store depends on the magnitude of offset.
    t  store in both place 7 and place 8; for floating point operations
+   e  first word, low byte, for the 68080's branches with an odd
+      displacement
+   ~  word displacement, made odd, for the 68080's dbcc.l
    c  branch offset for cpBcc operations.
       The place to store is word two if bit six of word one is zero,
       and words two and three if bit six of word one is one.

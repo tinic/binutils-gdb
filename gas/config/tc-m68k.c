@@ -3498,6 +3498,11 @@ m68k_ip (char *instring)
 	    case 'B':
 	      add_fix ('B', &opP->disp, 1, -1, opP->disp.baserel);
 	      break;
+	    case 'e':
+	      the_ins.opcode[0] &= 0xff00;
+	      add_fix ('B', &opP->disp, 1, -1, opP->disp.baserel);
+	      the_ins.reloc[the_ins.nrel - 1].wid = 'e';
+	      break;
 	    case 'W':
 	      add_fix ('w', &opP->disp, 1, 0, opP->disp.baserel);
 	      addword (0);
@@ -4757,6 +4762,7 @@ m68k_fix_size (int wid)
     {
     case 'B':
     case 'b':
+    case 'e':
     case '3':
       return 1;
     case 'w':
@@ -4898,6 +4904,12 @@ md_assemble (char *str)
 	  fixP->fx_pcrel_adjust = the_ins.reloc[m].pcrel_fix;
 	  if (the_ins.reloc[m].wid == 'B')
 	    fixP->fx_signed = 1;
+	  /* See md_apply_fix.  */
+	  if (the_ins.reloc[m].wid == 'e')
+	    {
+	      fixP->fx_tcbit2 = 1;
+	      fixP->fx_no_overflow = 1;
+	    }
 	}
       return;
     }
@@ -5373,6 +5385,26 @@ md_apply_fix (fixS *fixP, valueT *valP, segT seg ATTRIBUTE_UNUSED)
     }
 
   val = SEXT (val);
+
+  /* The 68080's bcc.s2.  An odd byte stands for a displacement from 128 to
+     254 or from -256 to -132; -130 would be the mark of a long branch.
+     There is no relocation for it.  */
+  if (fixP->fx_tcbit2)
+    {
+      if (fixP->fx_addsy != NULL || fixP->fx_subsy != NULL)
+	as_bad_where (fixP->fx_file, fixP->fx_line,
+		      _("the target of this branch must be known"));
+      else if (val >= -0x80 && val < 0x80 && val != 0 && val % 2 == 0)
+	*buf = val;
+      else if (val >= -0x100 && val <= 0xfe && val != -0x82
+	       && val != 0 && val % 2 == 0)
+	*buf = (val & 0x7e) | 1 | (val < 0 ? 0x80 : 0);
+      else
+	as_bad_where (fixP->fx_file, fixP->fx_line,
+		      _("invalid byte branch offset"));
+      fixP->fx_done = 1;
+      return;
+    }
 
   if (fixP->fx_addsy == NULL && fixP->fx_pcrel == 0)
     fixP->fx_done = 1;

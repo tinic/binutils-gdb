@@ -482,7 +482,7 @@ m68k_valid_ea (char code, int val)
       mask = M (1,0,1,0,0,1,1,1,1,1,1,0);
       break;
     case '|':
-      mask = M (0,0,1,0,0,1,1,1,1,1,1,0);
+      mask = M (0,0,1,1,1,1,1,1,1,1,1,0);
       break;
     case '>':
       mask = M (0,0,1,0,1,1,1,1,1,0,0,0);
@@ -1028,6 +1028,20 @@ print_insn_arg (const char *d,
 	NEXTBYTE (p, disp);
       else if (place == 'B')
 	disp = COERCE_SIGNED_CHAR (buffer[1]);
+      else if (place == 'e')
+	{
+	  disp = COERCE_SIGNED_CHAR (buffer[1]);
+	  if ((disp & 1) == 0 || disp == -1)
+	    return PRINT_INSN_ARG_INVALID_OPERAND;
+	  disp = (disp & 0x7e) + (disp < 0 ? -0x100 : 0x80);
+	}
+      else if (place == '~')
+	{
+	  NEXTWORD (p, disp, PRINT_INSN_ARG_MEMORY_ERROR);
+	  if ((disp & 1) == 0)
+	    return PRINT_INSN_ARG_INVALID_OPERAND;
+	  disp--;
+	}
       else if (place == 'w' || place == 'W')
 	NEXTWORD (p, disp, PRINT_INSN_ARG_MEMORY_ERROR);
       else if (place == 'l' || place == 'L' || place == 'C')
@@ -1624,6 +1638,10 @@ match_insn_m68k (bfd_vma memaddr,
 
       if ((d[0] == 'L' || d[0] == 'l') && d[1] == 'w' && p - buffer < 4)
 	p = buffer + 4;
+
+      /* This place is only the scale factor for MAC instructions.  */
+      if (d[0] == 'P' && d[1] == 'i')
+	continue;
 
       switch (d[1])
 	{
