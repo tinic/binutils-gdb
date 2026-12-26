@@ -85,6 +85,8 @@
 static enum m68k_register m68k_reg_parse (char **);
 static int yylex (void);
 static void yyerror (const char *);
+static unsigned long reglist_mask (int);
+static unsigned long reglist_or (unsigned long, unsigned long);
 
 /* The parser sets fields pointed to by this global variable.  */
 static struct m68k_op *op;
@@ -608,11 +610,11 @@ reglist:
 	  reglistpair
 	| reglistpair '/' ireglist
 		{
-		  $$ = $1 | $3;
+		  $$ = reglist_or ($1, $3);
 		}
 	| reglistreg '/' ireglist
 		{
-		  $$ = (1 << $1) | $3;
+		  $$ = reglist_or (reglist_mask ($1), $3);
 		}
 	;
 
@@ -624,23 +626,30 @@ reglist:
 ireglist:
 	  reglistreg
 		{
-		  $$ = 1 << $1;
+		  $$ = reglist_mask ($1);
 		}
 	| reglistpair
 	| reglistpair '/' ireglist
 		{
-		  $$ = $1 | $3;
+		  $$ = reglist_or ($1, $3);
 		}
 	| reglistreg '/' ireglist
 		{
-		  $$ = (1 << $1) | $3;
+		  $$ = reglist_or (reglist_mask ($1), $3);
 		}
 	;
 
 reglistpair:
 	  reglistreg '-' reglistreg
 		{
-		  if ($1 <= $3)
+		  if ($1 >= 256 && $1 <= $3)
+		    $$ = M68080_REGLST | ($1 - 256) | ($3 - 256) << 8;
+		  else if ($1 >= 32 || $3 >= 32)
+		    {
+		      yyerror (_("invalid register list"));
+		      $$ = 0;
+		    }
+		  else if ($1 <= $3)
 		    $$ = (1 << ($3 + 1)) - 1 - ((1 << $1) - 1);
 		  else
 		    $$ = (1 << ($1 + 1)) - 1 - ((1 << $3) - 1);
@@ -1139,6 +1148,30 @@ m68k_ip_op (char *s, struct m68k_op *oparg)
       oparg->index.reg += ADDR0 - ADDR8;
     }
   return r;
+}
+
+/* The mask for register REG of a register list, as numbered by
+   reglistreg.  The additional registers of the 68080 have none.  */
+
+static unsigned long
+reglist_mask (int reg)
+{
+  if (reg >= 32)
+    {
+      yyerror (_("invalid register list"));
+      return 0;
+    }
+  return 1UL << reg;
+}
+
+/* Join two parts of a register list.  */
+
+static unsigned long
+reglist_or (unsigned long a, unsigned long b)
+{
+  if (((a | b) & M68080_REGLST) != 0)
+    yyerror (_("invalid register list"));
+  return a | b;
 }
 
 /* The error handler.  */

@@ -32,6 +32,19 @@
    the type of the operand and the second describes the encoding.
    include/opcodes/m68k.h describes them in detail.  */
 
+/* AMMX of the Apollo 68080.  The size, quadword by default, is that of
+   immediate data.  */
+#define AMMX(name, opcode, mask, args) \
+  {name, 4, opcode, mask, "Nq" args, m68080 }, \
+  {name "q", 4, opcode, mask, "Nq" args, m68080 }, \
+  {name "w", 4, opcode, mask, "Nw" args, m68080 }
+/* With a source, a second source and a destination.  */
+#define AMMX3(name, code) \
+  AMMX (name, two(0xfe00, code), two(0xfe00, 0x00ff), "5X5Y")
+/* With a source and a destination.  */
+#define AMMX2(name, code) \
+  AMMX (name, two(0xfe00, code), two(0xfe80, 0xf0ff), "5Y")
+
 const struct m68k_opcode m68k_opcodes[] =
 {
 {"abcd", 2,	one(0140400),	one(0170770), "DsDd", m68000up },
@@ -1838,6 +1851,70 @@ const struct m68k_opcode m68k_opcodes[] =
 {"pdbws", 4,	two(0xf048, 0x0008),	two(0xfff8, 0xffff), "DsBw", m68851 },
 
 {"pea", 2,	one(0044100),		one(0177700), "!s", m68000up|mcfisa_a },
+
+AMMX ("bflyb", two(0xfe00, 0x1c), two(0xfe00, 0x01ff), "5X5Y6Y"),
+AMMX ("bflyw", two(0xfe00, 0x1d), two(0xfe00, 0x01ff), "5X5Y6Y"),
+AMMX3 ("bsel", 0x29),
+AMMX2 ("c2p", 0x28),
+AMMX2 ("load", 0x01),
+AMMX ("loadi", two(0xfe00, 0x1001), two(0xfe80, 0xf0ff), "5Y"),
+{"lslq", 4,	two(0xfe00, 0x38), two(0xfe00, 0x00ff), "Nq5X5Y", m68080 },
+{"lslq", 4,	two(0xfe00, 0x38), two(0xfe00, 0x00ff), "Nw5X5Y", m68080 },
+{"lslqq", 4,	two(0xfe00, 0x38), two(0xfe00, 0x00ff), "Nq5X5Y", m68080 },
+{"lslqw", 4,	two(0xfe00, 0x38), two(0xfe00, 0x00ff), "Nw5X5Y", m68080 },
+{"lsrq", 4,	two(0xfe00, 0x39), two(0xfe00, 0x00ff), "Nq5X5Y", m68080 },
+{"lsrq", 4,	two(0xfe00, 0x39), two(0xfe00, 0x00ff), "Nw5X5Y", m68080 },
+{"lsrqq", 4,	two(0xfe00, 0x39), two(0xfe00, 0x00ff), "Nq5X5Y", m68080 },
+{"lsrqw", 4,	two(0xfe00, 0x39), two(0xfe00, 0x00ff), "Nw5X5Y", m68080 },
+{"minterm", 4,	two(0xfe00, 0x2a), two(0xfeb3, 0xf0ff), "7u5Y", m68080 },
+{"pack3216", 4,	two(0xfe00, 0x07), two(0xfe00, 0x00ff), "5X5YPs", m68080 },
+{"packuswb", 4,	two(0xfe00, 0x06), two(0xfe00, 0x00ff), "5X5YPs", m68080 },
+AMMX3 ("paddb", 0x10),
+AMMX3 ("paddusb", 0x14),
+AMMX3 ("paddusw", 0x15),
+AMMX3 ("paddw", 0x11),
+AMMX3 ("pand", 0x08),
+AMMX3 ("pandn", 0x0b),
+AMMX3 ("pavgb", 0x0c),
+AMMX3 ("pcmpeqb", 0x20),
+AMMX3 ("pcmpeqw", 0x21),
+AMMX3 ("pcmpgeb", 0x2c),
+AMMX3 ("pcmpgew", 0x2d),
+AMMX3 ("pcmpgtb", 0x2e),
+AMMX3 ("pcmpgtw", 0x2f),
+AMMX3 ("pcmphib", 0x22),
+AMMX3 ("pcmphiw", 0x23),
+AMMX3 ("peor", 0x0a),
+AMMX3 ("pmaxsb", 0x34),
+AMMX3 ("pmaxsw", 0x35),
+AMMX3 ("pmaxub", 0x36),
+AMMX3 ("pmaxuw", 0x37),
+AMMX3 ("pminsb", 0x30),
+AMMX3 ("pminsw", 0x31),
+AMMX3 ("pminub", 0x32),
+AMMX3 ("pminuw", 0x33),
+AMMX3 ("pmul88", 0x18),
+AMMX3 ("pmula", 0x19),
+AMMX3 ("pmulh", 0x1a),
+AMMX3 ("pmull", 0x1b),
+AMMX3 ("por", 0x09),
+AMMX3 ("psubb", 0x12),
+AMMX3 ("psubusb", 0x16),
+AMMX3 ("psubusw", 0x17),
+AMMX3 ("psubw", 0x13),
+{"store", 4,	two(0xfe00, 0x04), two(0xfe40, 0x0fff), "5XPs", m68080 },
+{"storeq", 4,	two(0xfe00, 0x04), two(0xfe40, 0x0fff), "5XPs", m68080 },
+{"storec", 4,	two(0xfe00, 0x24), two(0xfe00, 0x00ff), "5X5YPs", m68080 },
+{"storei", 4,	two(0xfe00, 0x104), two(0xfe40, 0x0fff), "5XPs", m68080 },
+{"storeiq", 4,	two(0xfe00, 0x104), two(0xfe40, 0x0fff), "5XPs", m68080 },
+{"storeilm", 4,	two(0xfe00, 0x25), two(0xfe00, 0x00ff), "5X5YPs", m68080 },
+{"storem", 4,	two(0xfe00, 0x05), two(0xfe00, 0x00ff), "5X5YPs", m68080 },
+{"storem3", 4,	two(0xfe00, 0x26), two(0xfe40, 0x0cff), "5X#YPs", m68080 },
+{"storem3", 4,	two(0xfe00, 0x26), two(0xfe00, 0x00ff), "5X5YPs", m68080 },
+{"transhi", 4,	two(0xfe00, 0x02), two(0xfeb3, 0xf1ff), "7u5Y6Y", m68080 },
+{"translo", 4,	two(0xfe00, 0x03), two(0xfeb3, 0xf1ff), "7u5Y6Y", m68080 },
+AMMX ("unpack1632", two(0xfe00, 0x1e), two(0xfe80, 0xf1ff), "5Y6Y"),
+{"vperm", 4,	two(0xfe3f, 0), two(0xfe3f, 0x00f0), ".#V5U5X5Y", m68080 },
 
 {"perm", 4,	two(0x4cc0, 0), two(0xfff0, 0), ".#KRsR1", m68080 }, /* Apollo 68080 */
 

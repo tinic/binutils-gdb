@@ -38,7 +38,9 @@ static char *const reg_names[] =
 {
   "%d0", "%d1", "%d2", "%d3", "%d4", "%d5", "%d6", "%d7",
   "%a0", "%a1", "%a2", "%a3", "%a4", "%a5", "%a6", "%sp",
-  "%ps", "%pc"
+  "%ps", "%pc",
+  /* The 68080's additional address registers, FIRST_B_REG.  */
+  "%b0", "%b1", "%b2", "%b3", "%b4", "%b5", "%b6", "%b7"
 };
 
 /* Name of register halves for MAC/EMAC.
@@ -172,6 +174,9 @@ enum print_insn_arg_error
   while (0)
 
 
+/* The number of b0 in reg_names.  */
+#define FIRST_B_REG 18
+
 /* Maximum length of an instruction.  */
 #define MAXLEN 22
 
@@ -396,6 +401,29 @@ fetch_arg (unsigned char *buffer,
       val = buffer[2] >> 2;
       break;
 
+    /* AMMX vector registers.  */
+    case 'X':
+      if (! FETCH_DATA (info, buffer + 3))
+	return -1;
+      val = (buffer[1] & 0x80 ? 0x10 : 0) | (buffer[2] >> 4);
+      break;
+
+    case 'Y':
+      if (! FETCH_DATA (info, buffer + 3))
+	return -1;
+      val = (buffer[1] & 0x40 ? 0x10 : 0) | (buffer[2] & 0xf);
+      break;
+
+    case 'U':
+      if (! FETCH_DATA (info, buffer + 3))
+	return -1;
+      val = (buffer[0] & 1 ? 0x10 : 0) | (buffer[3] & 0xf);
+      break;
+
+    case 'u':
+      val = (buffer[0] & 1 ? 0x10 : 0) | (buffer[1] & 0xf);
+      break;
+
     default:
       abort ();
     }
@@ -431,9 +459,11 @@ m68k_valid_ea (char code, int val)
       mask = M (1,1,1,1,1,1,1,1,1,0,0,0);
       break;
     case ';':
+    case 'N':
       mask = M (1,0,1,1,1,1,1,1,1,1,1,1);
       break;
     case '@':
+    case 'P':
       mask = M (1,0,1,1,1,1,1,1,1,1,1,0);
       break;
     case '!':
@@ -648,6 +678,19 @@ print_indexed (int basereg,
   (*info->fprintf_styled_func) (info->stream, dis_style_text, ")");
 
   return p;
+}
+
+/* Print the AMMX vector register REGNO, from 0 to 31.  */
+
+static void
+print_vector_reg (int regno, disassemble_info *info)
+{
+  if (regno < 8)
+    (*info->fprintf_styled_func) (info->stream, dis_style_register,
+				  "%s", reg_names[regno]);
+  else
+    (*info->fprintf_styled_func) (info->stream, dis_style_register,
+				  "%%e%d", regno - 8);
 }
 
 #define FETCH_ARG(size, val)				\
@@ -954,6 +997,19 @@ print_insn_arg (const char *d,
 	FETCH_ARG (8, val);
       else if (place == 'K')
 	FETCH_ARG (12, val);
+      else if (place == 'Y')
+	{
+	  FETCH_ARG (5, val);
+	  if (val > 3)
+	    return PRINT_INSN_ARG_INVALID_OPERAND;
+	}
+      else if (place == 'V')
+	{
+	  NEXTULONG (p, uval);
+	  (*info->fprintf_styled_func) (info->stream, dis_style_immediate,
+					"#0x%08x", uval);
+	  break;
+	}
       else if (place == 'b')
 	NEXTBYTE (p1, val);
       else if (place == 'w' || place == 'W')
@@ -1054,6 +1110,28 @@ print_insn_arg (const char *d,
 				      "(cpid=%d) ", val);
       break;
 
+    case '5':
+      FETCH_ARG (5, val);
+      print_vector_reg (val, info);
+      break;
+
+    case '6':
+      place = 'Y';
+      FETCH_ARG (5, val);
+      if (val % 2 != 0)
+	return PRINT_INSN_ARG_INVALID_OPERAND;
+      print_vector_reg (val + 1, info);
+      break;
+
+    case '7':
+      FETCH_ARG (5, val);
+      print_vector_reg (val, info);
+      (*info->fprintf_styled_func) (info->stream, dis_style_text, "-");
+      print_vector_reg (val + 3, info);
+      break;
+
+    case 'N':
+    case 'P':
     case '4':
     case '*':
     case '~':
@@ -1092,12 +1170,33 @@ print_insn_arg (const char *d,
 	    return PRINT_INSN_ARG_MEMORY_ERROR;
 	}
 
+      if (*d == 'N' || *d == 'P')
+	{
+	  bool high = (buffer[0] & 1) != 0;
+
+	  if (val < 0x10)
+	    {
+	      if (place == 'w')
+		return PRINT_INSN_ARG_INVALID_OPERAND;
+	      print_vector_reg (val + (high ? 16 : 0), info);
+	      break;
+	    }
+	  if (val == 0x3c
+	      ? *d == 'P' || high != (place == 'w')
+	      : place == 'w' || (high && val >= 0x38))
+	    return PRINT_INSN_ARG_INVALID_OPERAND;
+	  if (place == 'i')
+	    high = false;
+	  regno = (val & 7) + (high ? FIRST_B_REG : 8);
+	}
+      else
+	/* Get register number assuming address register.  */
+	regno = (val & 7) + 8;
+
       /* If the <ea> is invalid for *d, then reject this match.  */
       if (!m68k_valid_ea (*d, val))
 	return PRINT_INSN_ARG_INVALID_OPERAND;
 
-      /* Get register number assuming address register.  */
-      regno = (val & 7) + 8;
       regname = reg_names[regno];
       switch (val >> 3)
 	{
@@ -1177,6 +1276,18 @@ print_insn_arg (const char *d,
 	      flt_p = 1;	/* Assume it's a float... */
 	      switch (place)
 	      {
+		case 'q':
+		  {
+		    unsigned int low;
+
+		    NEXTULONG (p, uval);
+		    NEXTULONG (p, low);
+		    (*info->fprintf_styled_func) (info->stream,
+						  dis_style_immediate,
+						  "#0x%08x%08x", uval, low);
+		  }
+		  return p - p0;
+
 		case 'b':
 		  NEXTBYTE (p, val);
 		  flt_p = 0;
@@ -1522,6 +1633,9 @@ match_insn_m68k (bfd_vma memaddr,
 	case '7':
 	case '8':
 	case '9':
+	case 'X':
+	case 'Y':
+	case 'U':
 	case 'i':
 	  if (p - buffer < 4)
 	    p = buffer + 4;
