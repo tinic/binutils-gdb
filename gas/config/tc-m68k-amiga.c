@@ -2943,7 +2943,10 @@ amiga_find_directive (const char *name)
       {"dc.d", amiga_dc_float, 'd'},
       {"dc.x", amiga_dc_float, 'x'},
       {"dc.p", amiga_dc_float, 'p'},
-      {"dcb.p", s_float_space, 'p'},
+      {"dcb.s", amiga_dcb_float, 'f'},
+      {"dcb.d", amiga_dcb_float, 'd'},
+      {"dcb.x", amiga_dcb_float, 'x'},
+      {"dcb.p", amiga_dcb_float, 'p'},
       {"dcb.q", amiga_dcb, 8},
       {"dx.b", amiga_dcb, 1},
       {"dx.w", amiga_dcb, 2},
@@ -3162,6 +3165,10 @@ amiga_begin_operands (const char *instring, char *p)
   the_ins.fp_operand = TOLOWER (*instring) == 'f';
   if (amiga_mot && *p == '#' && p[1] && strchr ("$%@", p[1]))
     the_ins.raw_fp_immediate = true;
+  const char *suffix = instring + strcspn (instring, ". \t\n");
+  the_ins.fp_immediate = (the_ins.fp_operand && amiga_mot
+			  && !(*suffix == '.' && suffix[1]
+			       && strchr ("bwlBWL", suffix[1])));
   the_ins.storm_fp_immediate = (amiga_mot && TOLOWER (*instring) == 'f'
 			       && !strncmp (p, "#$.", 3));
 }
@@ -3703,6 +3710,22 @@ amiga_crack_operand (char *beg_str, char *str, struct m68k_op *opP)
 	memcpy (storm + 10, beg_str + 12, 8);
       storm[str - beg_str == 11 ? 10 : 18] = 0;
       beg_str = storm;
+    }
+  char number[65];
+  if (the_ins.fp_immediate && *beg_str == '#')
+    {
+      int known = amiga_float_expression (beg_str + 1,
+					  AMIGA_FLOAT_IMMEDIATE, number + 1);
+      if (known < 0)
+	{
+	  opP->error = _("floating-point immediate must be constant");
+	  return 1;
+	}
+      if (known)
+	{
+	  number[0] = '#';
+	  beg_str = number;
+	}
     }
   if (the_ins.movem_operand && amiga_movem_regs
       && !strcmp (beg_str, "_MOVEMREGS"))

@@ -25,6 +25,7 @@
    assemblers are parsed here.  Other directives keep their generic
    handlers.  */
 
+#include <float.h>
 #include "sb.h"
 #include "macro.h"
 #include "filenames.h"
@@ -1199,9 +1200,11 @@ amiga_rept (int unused ATTRIBUTE_UNUSED)
   sb_kill (&text);
 }
 
+#define HEX_DIGITS "0123456789abcdefABCDEF"
+
 /* Equates.  */
 
-/* Decimal literals of EQU.X, for conversion at the precision of each use.
+/* Decimal literals of equates, for conversion at the precision of each use.
    Integer symbol values cannot hold an extended precision operand.  */
 static htab_t amiga_floats;
 
@@ -1211,25 +1214,228 @@ amiga_float_literal (const char *name)
   return amiga_floats ? str_hash_find (amiga_floats, name) : NULL;
 }
 
-static void
-amiga_float_equ (const char *name)
+/* Floating-point expressions.  The other expressions of gas are integers.
+   Like the Amiga assemblers, calculate in double precision.  */
+struct amiga_float_parser
 {
-  char bytes[16];
+  const char *p;
+  int depth;
+  /* Whether there was an operator, a parenthesis or a symbol, whether there
+     was a floating-point number, whether a quotient isn't an integer, and
+     whether something has no value yet.  */
+  bool compound, floating, inexact, unknown;
+};
+
+/* Where a floating-point expression is.  */
+enum amiga_float_use
+{
+  /* In data.  All but plain numbers need amiga_float_expression.  */
+  AMIGA_FLOAT_DATA,
+  /* In an instruction, where gas can deal with integers itself.  */
+  AMIGA_FLOAT_IMMEDIATE,
+  /* In an equate, where 7/2 is an integer.  */
+  AMIGA_FLOAT_EQU
+};
+
+static bool amiga_float_sum (struct amiga_float_parser *, double *);
+
+static void
+amiga_float_blanks (struct amiga_float_parser *f)
+{
+  while (is_whitespace (*f->p))
+    ++f->p;
+}
+
+/* A number, a symbol, or an expression in parentheses.  */
+static bool
+amiga_float_operand (struct amiga_float_parser *f, double *value)
+{
+  char c = *f->p;
+  int base = c == '$' ? 16 : c == '%' ? 2 : c == '@' ? 8 : 0;
+  char *end;
+
+  if (c == '(')
+    {
+      f->compound = true;
+      ++f->p;
+      if (!amiga_float_sum (f, value) || *f->p != ')')
+	return false;
+      ++f->p;
+    }
+  else if (base)
+    {
+      if (hex_value (f->p[1]) >= (unsigned) base)
+	return false;
+      *value = strtoull (f->p + 1, &end, base);
+      f->p = end;
+    }
+  else if (ISDIGIT (c) || c == '.')
+    {
+      const char *digits = f->p + strspn (f->p, "0123456789");
+      if (c == '0' && TOLOWER (f->p[1]) == 'x')
+	return false;
+      *value = strtod (f->p, &end);
+      if (end == f->p)
+	return false;
+      if (end != digits)
+	f->floating = true;
+      f->p = end;
+    }
+  else if (is_name_beginner (c))
+    {
+      const char *start = f->p;
+      while (is_part_of_name (*f->p))
+	++f->p;
+      f->compound = true;
+      char *name = xmemdup0 (start, f->p - start);
+      const char *scoped = amiga_scope_label (name, 0);
+      const char *literal = amiga_float_literal (scoped);
+      symbolS *sym = literal ? NULL : symbol_find (scoped);
+      free (name);
+      if (literal)
+	{
+	  *value = strtod (literal, NULL);
+	  f->floating = true;
+	}
+      else if (sym && S_GET_SEGMENT (sym) == absolute_section
+	       && symbol_constant_p (sym))
+	*value = (offsetT) S_GET_VALUE (sym);
+      else
+	{
+	  *value = 1;
+	  f->unknown = true;
+	}
+    }
+  else
+    return false;
+  amiga_float_blanks (f);
+  return !is_part_of_name (*f->p);
+}
+
+static bool
+amiga_float_unary (struct amiga_float_parser *f, double *value)
+{
+  bool negative = false;
+
+  /* Each parenthesis is a recursion.  */
+  if (++f->depth > 100)
+    return false;
+  for (amiga_float_blanks (f); *f->p == '-' || *f->p == '+';
+       amiga_float_blanks (f))
+    negative ^= *f->p++ == '-';
+  if (!amiga_float_operand (f, value))
+    return false;
+  if (negative)
+    *value = -*value;
+  --f->depth;
+  return true;
+}
+
+static bool
+amiga_float_product (struct amiga_float_parser *f, double *value)
+{
+  double right;
+
+  if (!amiga_float_unary (f, value))
+    return false;
+  while (*f->p == '*' || *f->p == '/')
+    {
+      char operator = *f->p++;
+      f->compound = true;
+      if (!amiga_float_unary (f, &right))
+	return false;
+      if (operator == '*')
+	*value *= right;
+      else if (right == 0)
+	f->unknown = true;
+      else
+	{
+	  *value /= right;
+	  /* Larger values have no fraction.  */
+	  if (*value > -0x1p53 && *value < 0x1p53
+	      && *value != (int64_t) *value)
+	    f->inexact = true;
+	}
+    }
+  return true;
+}
+
+static bool
+amiga_float_sum (struct amiga_float_parser *f, double *value)
+{
+  double right;
+
+  if (!amiga_float_product (f, value))
+    return false;
+  while (*f->p == '+' || *f->p == '-')
+    {
+      char operator = *f->p++;
+      f->compound = true;
+      if (!amiga_float_product (f, &right))
+	return false;
+      *value += operator == '-' ? -right : right;
+    }
+  return true;
+}
+
+/* If TEXT is a floating-point expression, write its value to LITERAL as a
+   decimal number with more digits than an extended number has.  Return -1
+   if the value isn't known.  */
+static int
+amiga_float_expression (const char *text, enum amiga_float_use use,
+			char literal[64])
+{
+  struct amiga_float_parser f = { .p = text };
+  double value;
+
+  if (!amiga_float_sum (&f, &value) || *f.p || f.unknown)
+    return f.compound && f.floating ? -1 : 0;
+  if (use == AMIGA_FLOAT_EQU
+      ? !f.floating
+      : (!f.compound
+	 || (use == AMIGA_FLOAT_IMMEDIATE && !f.floating && !f.inexact)))
+    return 0;
+  /* Too large, or not a number.  */
+  if (!(value >= -DBL_MAX && value <= DBL_MAX))
+    return -1;
+  snprintf (literal, 64, "%.30e", value);
+  return 1;
+}
+
+/* Define NAME as the number that follows.  SET allows another value
+   later.  */
+static void
+amiga_float_equ (const char *name, bool set)
+{
+  char bytes[16], literal[64];
   char *start = input_line_pointer;
   int len;
 
+  /* The operand ends the line.  */
+  char *stop = start + strcspn (start, "\n");
+  char saved = *stop;
+  *stop = 0;
+  bool compound = (amiga_float_expression (start, AMIGA_FLOAT_DATA, literal)
+		   > 0);
+  *stop = saved;
+  if (compound)
+    start = input_line_pointer = literal;
   if (md_atof ('x', bytes, &len) || input_line_pointer == start
-      || !is_end_of_stmt (*input_line_pointer))
-    as_bad (_("expected a floating literal for EQU.X"));
+      || !(*input_line_pointer == 0
+	   || is_end_of_stmt (*input_line_pointer)))
+    as_bad (_("expected a floating-point constant"));
   else
     {
       if (!amiga_floats)
 	amiga_floats = str_htab_create ();
       char *text = notes_memdup0 (start, input_line_pointer - start);
       if (symbol_find (name)
-	  || str_hash_insert (amiga_floats, notes_strdup (name), text, 0))
+	  || (str_hash_insert (amiga_floats, notes_strdup (name), text, set)
+	      && !set))
 	as_bad (_("symbol '%s' already defined"), name);
     }
+  if (compound)
+    input_line_pointer = stop;
   ignore_rest_of_line ();
 }
 
@@ -1348,6 +1554,22 @@ amiga_assign (char *name, bool set)
     }
 
   name = amiga_scope_label (name, 0);
+  char literal[64], saved = start[len];
+  start[len] = 0;
+  int floating = amiga_float_expression (start, AMIGA_FLOAT_EQU, literal);
+  start[len] = saved;
+  if (floating)
+    {
+      amiga_float_equ (name, set);
+      return;
+    }
+  if (amiga_float_literal (name))
+    {
+      as_bad (_("symbol '%s' already defined"), name);
+      ignore_rest_of_line ();
+      return;
+    }
+
   symbolS *sym = symbol_find_or_make (name);
   if (!S_IS_DEFINED (sym) && !symbol_equated_p (sym))
     {
@@ -1823,19 +2045,15 @@ amiga_dc (int width)
   ignore_rest_of_line ();
 }
 
-/* DC.S, DC.D, DC.X and DC.P.  Replace the names of EQU.X literals and leave
-   the rest to the generic directive.  */
+/* Replace names and expressions in the operands with literals of the
+   floating-point format TYPE and leave the rest to the generic DIRECTIVE.
+   The first operand is an integer if COUNTED.  */
 static void
-amiga_dc_float (int type)
+amiga_float_operands (int type, void (*directive) (int), bool counted)
 {
   const char *p = input_line_pointer;
   sb text;
 
-  if (!amiga_floats)
-    {
-      float_cons (type);
-      return;
-    }
   sb_new (&text);
   while (*p && *p != '\n')
     {
@@ -1846,17 +2064,52 @@ amiga_dc_float (int type)
       const char *literal
 	= (is_name_beginner (*item)
 	   ? amiga_float_literal (amiga_scope_label (item, 0)) : NULL);
-      sb_add_string (&text, literal ? literal : item);
+      char number[64];
+      size_t digits = *item == '$' ? strspn (item + 1, HEX_DIGITS) : 0;
+      if (counted && start == input_line_pointer)
+	sb_add_string (&text, item);
+      else if (literal)
+	sb_add_string (&text, literal);
+      else if (digits && !item[digits + 1])
+	{
+	  /* The bits of the number.  */
+	  size_t size = type == 'f' ? 8 : type == 'd' ? 16 : 24;
+	  sb_add_char (&text, ':');
+	  for (size_t i = digits; i < size; ++i)
+	    sb_add_char (&text, '0');
+	  sb_add_string (&text, item + 1);
+	}
+      else
+	{
+	  int known = amiga_float_expression (item, AMIGA_FLOAT_DATA, number);
+	  if (known < 0)
+	    as_bad (_("expected a floating-point constant"));
+	  sb_add_string (&text, known < 0 ? "0" : known ? number : item);
+	}
       free (item);
       if (*p == ',')
 	sb_add_char (&text, *p++);
     }
   sb_add_char (&text, '\n');
   temp_ilp (sb_terminate (&text));
-  float_cons (type);
+  directive (type);
   restore_ilp ();
   sb_kill (&text);
   ignore_rest_of_line ();
+}
+
+/* DC.S, DC.D, DC.X and DC.P.  */
+static void
+amiga_dc_float (int type)
+{
+  amiga_float_operands (type, float_cons, false);
+}
+
+/* DCB.S, DCB.D, DCB.X and DCB.P.  */
+static void
+amiga_dcb_float (int type)
+{
+  amiga_float_operands (type, s_float_space, true);
 }
 
 /* The BSS section that ORG was used in.  */
@@ -2692,6 +2945,21 @@ amiga_word (const char *p, const char *name)
 	  && (is_whitespace (p[len]) || is_end_of_stmt (p[len])));
 }
 
+/* The length of the directive at P if it is one for a floating-point
+   constant.  */
+static size_t
+amiga_float_equate (const char *p)
+{
+  static const char *const names[] =
+    { "fequ", "fequ.s", "fequ.d", "fequ.x", "fequ.p",
+      "equ.s", "equ.d", "equ.x", "equ.p" };
+
+  for (size_t i = 0; i < ARRAY_SIZE (names); ++i)
+    if (amiga_word (p, names[i]))
+      return strlen (names[i]);
+  return 0;
+}
+
 /* Whether P starts a structure offset such as RS.W.  */
 static bool
 amiga_offset_field (const char *p)
@@ -2830,11 +3098,12 @@ amiga_parse_labels (void)
 	  free (name);
 	  return true;
 	}
-      if (amiga_word (rest, "equ.x"))
+      size_t float_equ = amiga_float_equate (rest);
+      if (float_equ)
 	{
-	  input_line_pointer = rest + 5;
+	  input_line_pointer = rest + float_equ;
 	  amiga_trim_operands ();
-	  amiga_float_equ (amiga_scope_label (name, 0));
+	  amiga_float_equ (amiga_scope_label (name, 0), false);
 	  free (name);
 	  return true;
 	}
@@ -2968,7 +3237,7 @@ amiga_parse_operation (void)
 	  && (op->poc_handler == amiga_dc || op->poc_handler == amiga_ds
 	      || op->poc_handler == amiga_dcb
 	      || op->poc_handler == amiga_dc_float
-	      || op->poc_handler == s_float_space))
+	      || op->poc_handler == amiga_dcb_float))
 	amiga_auto_align ();
       if (!amiga_takes_text (key))
 	amiga_trim_operands ();

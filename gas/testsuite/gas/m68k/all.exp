@@ -61,6 +61,8 @@ if { [istarget m68*-*-*] || [istarget fido*-*-*] } then {
 	run_dump_test amiga-mot-section
 	run_dump_test amiga-mot-reloc
 	run_dump_test amiga-mot-fpu
+	run_dump_test amiga-mot-float
+	run_dump_test amiga-mot-float-err
 	run_dump_test amiga-mot-expr
 	run_dump_test amiga-mot-expr-devpac
 	run_dump_test amiga-mot-expr-devpac "{name {genam}} {as {--amiga-compat=genam}}"

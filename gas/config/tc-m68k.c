@@ -353,6 +353,7 @@ struct m68k_it
   bool source_disp;
   bool raw_fp_immediate;
   bool storm_fp_immediate;
+  bool fp_immediate;
   bool control_operand;
   bool function_code_operand;
   bool fp_control_operand;

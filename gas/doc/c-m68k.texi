@@ -98,6 +98,10 @@ PhxAss 4.40 and @samp{vasm} for the Motorola syntax of vasm.  The option also
 enables @option{-l} and makes word the default size of an index register.
 It is only available for the Amiga Hunk format.
 
+Floating-point data, immediates and equates can be expressions with the
+operators @samp{+}, @samp{-}, @samp{*} and @samp{/}, which are calculated in
+double precision.  Their symbols must have a value already.
+
 @cindex @samp{--amiga-no-opt} option, M680x0
 @item --amiga-no-opt
 With @option{--amiga-compat}, encode each instruction as written until the
