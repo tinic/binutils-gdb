@@ -72,6 +72,8 @@ if { [istarget m68*-*-*] || [istarget fido*-*-*] } then {
 	run_dump_test amiga-mot-opt-devpac
 	run_dump_test amiga-mot-opt-genam
 	run_dump_test amiga-mot-opt-phxass
+	run_dump_test amiga-mot-asmone
+	run_dump_test amiga-mot-asmone-err
 	run_dump_test amiga-mot-err
 	run_dump_test amiga-mot-undef
 	gas_test_error "amiga-mot-expr.s" "--amiga-compat=other" \

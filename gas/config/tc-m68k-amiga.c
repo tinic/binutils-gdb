@@ -20,8 +20,8 @@
 
 /* This file is included by tc-m68k.c.  */
 
-/* PhxAss 4.40 evaluates decimal constants in double precision before
-   storing its 96-bit extended format.  Use target bits rather than
+/* PhxAss 4.40 and ASM-One evaluate decimal constants in double precision
+   before storing the 96-bit extended format.  Use target bits rather than
    host floating point, keeping the explicit integer bit and pad.  */
 static void
 amiga_extend_double (uint64_t bits, char *dest)
@@ -643,6 +643,13 @@ amiga_select_encoding (const char *mnemonic)
       || arch_coldfire_p (current_architecture))
     return;
 
+  /* ASM-One always does this one.  */
+  if (amiga_asmone && (op & 0xfff8) == 0x4280)
+    {
+      the_ins.opcode[0] = 0x7000 | ((op & 7) << 9);
+      return;
+    }
+
   /* An empty register list moves nothing.  */
   if (amiga_optimize && the_ins.movem_operand && the_ins.numo >= 2
       && (op & 0xfb80) == 0x4880 && (op & 0x38) && !the_ins.opcode[1]
@@ -757,7 +764,7 @@ amiga_select_encoding (const char *mnemonic)
 	  the_ins.numo = 1;
 	  return;
 	}
-      if ((!amiga_genam || base == 0xb000)
+      if ((!amiga_genam || base == 0xb000) && !amiga_asmone
 	  && !(amiga_native_phx && base == 0xb000)
 	  && TOLOWER (mnemonic[base == 0x8000 ? 2 : 3]) != 'i')
 	the_ins.opcode[0] = base | ((op & 7) << 9) | (op & 0xc0) | 0x3c;
@@ -2279,7 +2286,8 @@ amiga_iif (int unused ATTRIBUTE_UNUSED)
 static void
 amiga_editor_address (int jump)
 {
-  as_warn (_("ignoring editor directive %s"), jump ? "JUMPPTR" : "LOAD");
+  static const char *const names[] = { "LOAD", "JUMPPTR", "JUMPERR" };
+  as_warn (_("ignoring editor directive %s"), names[jump]);
   ignore_rest_of_line ();
 }
 
@@ -2581,11 +2589,29 @@ amiga_cnop (int unused ATTRIBUTE_UNUSED)
 
 /* MACHINE and MC68xxx change the instruction set from this line on.
    Keep a caller-supplied __CPU untouched.  */
+/* Assemble for the processor CPU, with its MMU if PMMU.  */
 static void
-amiga_machine (int cpu)
+amiga_set_processor (int cpu, bool pmmu)
 {
   const struct m68k_cpu *arch;
 
+  for (arch = m68k_archs; arch->name; ++arch)
+    if (cpu && atoi (arch->name) == cpu)
+      {
+	current_architecture = (arch->arch | (pmmu ? m68851 : 0)
+				| (amiga_explicit_fpu ? m68881 : 0));
+	control_regs = arch->control_regs;
+	amiga_tune_060 = cpu == 68060;
+	if (amiga_cpu_symbol)
+	  S_SET_VALUE (amiga_cpu_symbol, cpu);
+	return;
+      }
+  as_bad (_("unsupported Amiga processor"));
+}
+
+static void
+amiga_machine (int cpu)
+{
   m68k_finish_arch ();
   if (!cpu)
     {
@@ -2609,18 +2635,7 @@ amiga_machine (int cpu)
   if (pmmu)
     input_line_pointer += 4;
   demand_empty_rest_of_line ();
-  for (arch = m68k_archs; arch->name; ++arch)
-    if (cpu && atoi (arch->name) == cpu)
-      {
-	current_architecture = (arch->arch | (pmmu ? m68851 : 0)
-				| (amiga_explicit_fpu ? m68881 : 0));
-	control_regs = arch->control_regs;
-	amiga_tune_060 = cpu == 68060;
-	if (amiga_cpu_symbol)
-	  S_SET_VALUE (amiga_cpu_symbol, cpu);
-	return;
-      }
-  as_bad (_("unsupported Amiga processor"));
+  amiga_set_processor (cpu, pmmu);
 }
 
 /* ECHO concatenates strings and decimal constants without separators.  */
@@ -2752,7 +2767,11 @@ amiga_reg (int single)
     {
       char saved = *end;
       *end = 0;
-      if (m68k_ip_op (start, &op) != 0)
+      /* A list can have the FPU's control registers, too.  */
+      the_ins.fp_control_operand = !single;
+      int failed = m68k_ip_op (start, &op);
+      the_ins.fp_control_operand = false;
+      if (failed)
 	{
 	  if (op.error == NULL)
 	    as_bad (_("bad register list"));
@@ -2802,9 +2821,225 @@ amiga_reg (int single)
 }
 
 /* Find the directive NAME, in lower case.  Return NULL if there is none.  */
+/* ODD: the next odd address.  */
+static void
+amiga_odd (int unused ATTRIBUTE_UNUSED)
+{
+  valueT parity = now_seg == absolute_section ? abs_section_offset : 0;
+
+  demand_empty_rest_of_line ();
+  if (now_seg != absolute_section)
+    for (fragS *f = frchain_now->frch_root; f; f = f->fr_next)
+      {
+	if (f == frag_now)
+	  {
+	    parity += frag_now_fix_octets ();
+	    break;
+	  }
+	parity += f->fr_fix;
+	/* Instructions have an even size, whatever becomes of them.  */
+	if (f->fr_type == rs_fill)
+	  parity += f->fr_offset * f->fr_var;
+	else if (f->fr_type == rs_align || f->fr_type == rs_align_code)
+	  parity = f->fr_offset ? 0 : parity;
+	else if (f->fr_type != rs_machine_dependent)
+	  {
+	    as_bad (_("ODD requires a known section offset"));
+	    return;
+	  }
+      }
+  if (parity & 1)
+    return;
+  if (now_seg == absolute_section)
+    ++abs_section_offset;
+  else
+    FRAG_APPEND_1_CHAR (0);
+}
+
+/* LINE_A #N and LINE_F #N: an opcode of the line whose first word is
+   LINE.  */
+static void
+amiga_line_word (int line)
+{
+  if (*input_line_pointer != '#')
+    {
+      as_bad (_("expected an immediate operand"));
+      ignore_rest_of_line ();
+      return;
+    }
+  ++input_line_pointer;
+  offsetT value = get_absolute_expression ();
+  demand_empty_rest_of_line ();
+  md_number_to_chars (frag_more (2), line | (value & 0xfff), 2);
+}
+
+/* Whether the operand of a directive is the word NAME.  Skip it.  */
+static bool
+amiga_word_operand (const char *name)
+{
+  size_t len = strlen (name);
+
+  if (strncasecmp (input_line_pointer, name, len)
+      || is_part_of_name (input_line_pointer[len]))
+    return false;
+  input_line_pointer += len;
+  demand_empty_rest_of_line ();
+  return true;
+}
+
+/* SETCPU 000 to 060, SETFPU ON or OFF and SETMMU ON or OFF.  UNIT is 0
+   for the CPU, 1 for the FPU and 2 for the MMU.  Each has a stack of its
+   own for PUSH and PULL.  */
+static void
+amiga_set_unit (int unit)
+{
+  struct amiga_unit
+  {
+    int value;
+    struct amiga_unit *next;
+  };
+  static struct amiga_unit *stacks[3];
+  static const uint64_t bits[] = { 0, m68881, m68851 };
+  struct amiga_unit *top = stacks[unit];
+  int value;
+
+  m68k_finish_arch ();
+  if (amiga_word_operand ("push"))
+    {
+      top = XNEW (struct amiga_unit);
+      if (unit)
+	top->value = (current_architecture & bits[unit]) != 0;
+      else
+	top->value = S_GET_VALUE (amiga_cpu_symbol);
+      top->next = stacks[unit];
+      stacks[unit] = top;
+      return;
+    }
+  if (amiga_word_operand ("pull"))
+    {
+      if (!top)
+	{
+	  as_bad (_("PULL without PUSH"));
+	  return;
+	}
+      value = top->value;
+      stacks[unit] = top->next;
+      free (top);
+    }
+  else if (unit)
+    {
+      if (amiga_word_operand ("on"))
+	value = 1;
+      else if (amiga_word_operand ("off"))
+	value = 0;
+      else
+	{
+	  as_bad (_("expected ON, OFF, PUSH or PULL"));
+	  ignore_rest_of_line ();
+	  return;
+	}
+    }
+  else
+    {
+      const char *p = input_line_pointer;
+      if (p[0] != '0' || !ISDIGIT (p[1]) || p[2] != '0' || ISALNUM (p[3]))
+	{
+	  as_bad (_("expected 000 to 060, PUSH or PULL"));
+	  ignore_rest_of_line ();
+	  return;
+	}
+      value = 68000 + (p[1] - '0') * 10;
+      input_line_pointer += 3;
+      demand_empty_rest_of_line ();
+    }
+
+  if (unit)
+    {
+      if (unit == 1)
+	amiga_explicit_fpu = value;
+      if (value)
+	current_architecture |= bits[unit];
+      else
+	current_architecture &= ~bits[unit];
+      return;
+    }
+  uint64_t units = current_architecture & (m68881 | m68851);
+  amiga_set_processor (value, false);
+  current_architecture |= units;
+}
+
+/* OFFSET ends with ENDOFF, which goes back to the section before it.  */
+static segT amiga_offset_segment;
+static subsegT amiga_offset_subsegment;
+
+static void
+amiga_asmone_offset (int end)
+{
+  if (!end)
+    {
+      if (now_seg != absolute_section)
+	{
+	  amiga_offset_segment = now_seg;
+	  amiga_offset_subsegment = now_subseg;
+	}
+      amiga_offset_section (0);
+      return;
+    }
+  if (now_seg != absolute_section || !amiga_offset_segment)
+    as_bad (_("ENDOFF without OFFSET"));
+  else
+    subseg_set (amiga_offset_segment, amiga_offset_subsegment);
+  demand_empty_rest_of_line ();
+}
+
+/* The directives of ASM-One that the others don't have, or that they
+   use for something else.  */
+static const pseudo_typeS *
+amiga_find_asmone_directive (const char *name)
+{
+  static const pseudo_typeS table[] =
+    {
+      {"align", amiga_cnop, 0},
+      {"blk", amiga_dcb, 2},
+      {"blk.d", amiga_dcb_float, 'd'},
+      {"blk.p", amiga_dcb_float, 'p'},
+      {"blk.s", amiga_dcb_float, 'f'},
+      {"blk.x", amiga_dcb_float, 'x'},
+      {"cmexit", amiga_cmexit, 0},
+      {"endoff", amiga_asmone_offset, 1},
+      {"entry", amiga_globl, 0},
+      {"extrn", amiga_globl, 0},
+      {"jumperr", amiga_editor_address, 2},
+      {"line_a", amiga_line_word, 0xa000},
+      {"line_f", amiga_line_word, 0xf000},
+      {"linea", amiga_line_word, 0xa000},
+      {"linef", amiga_line_word, 0xf000},
+      {"odd", amiga_odd, 0},
+      {"offset", amiga_asmone_offset, 0},
+      {"regf", amiga_reg, 0},
+      {"setcpu", amiga_set_unit, 0},
+      {"setfpu", amiga_set_unit, 1},
+      {"setmmu", amiga_set_unit, 2},
+      {"text", amiga_text_block, 0},
+      {NULL, NULL, 0}
+    };
+
+  for (const pseudo_typeS *op = table; op->poc_name; ++op)
+    if (!strcmp (op->poc_name, name))
+      return op;
+  return NULL;
+}
+
 static const pseudo_typeS *
 amiga_find_directive (const char *name)
 {
+  if (amiga_asmone)
+    {
+      const pseudo_typeS *op = amiga_find_asmone_directive (name);
+      if (op)
+	return op;
+    }
+
   static const pseudo_typeS table[] =
     {
       {"echo", amiga_echo, 0},
@@ -3025,8 +3260,11 @@ amiga_select_profile (const char *name)
   amiga_genam = !strcmp (name, "genam");
   amiga_devpac = amiga_genam || !strcmp (name, "devpac");
   amiga_native_phx = !strcmp (name, "phxass");
-  if (!amiga_devpac && !amiga_native_phx && strcmp (name, "vasm"))
-    as_fatal (_("expected --amiga-compat=devpac, genam, phxass or vasm"));
+  amiga_asmone = !strcmp (name, "asmone");
+  if (!amiga_devpac && !amiga_native_phx && !amiga_asmone
+      && strcmp (name, "vasm"))
+    as_fatal (_("expected --amiga-compat="
+		"asmone, devpac, genam, phxass or vasm"));
   amiga_mot = flag_mri = flag_m68k_mri = 1;
   /* d(An) has a 16-bit displacement on all processors.  */
   flag_short_refs = 1;
@@ -3208,7 +3446,8 @@ amiga_adjust_operands (const struct m68k_incant *opcode, const char *instring,
     opcode = str_hash_find (op_hash, "fmovemx");
   /* A formatless FPU operation with an integer immediate defaults to
      word format.  Register arithmetic still uses extended precision.  */
-  if (amiga_mot && !amiga_native_phx && !pdot && opsfound == 2
+  if (amiga_mot && !amiga_native_phx && !amiga_asmone
+      && !pdot && opsfound == 2
       && TOLOWER (*instring) == 'f' && the_ins.operands[0].mode == IMMED
       && op (&the_ins.operands[0].disp) == O_constant
       && the_ins.operands[1].mode == FPREG)
@@ -3572,11 +3811,43 @@ amiga_defer_displacement (struct m68k_op *opP, bool destination, int *mode)
   return false;
 }
 
+/* ASM-One counts the constant in 4(PC) from the instruction, like *+4(PC),
+   but takes (4,PC) as the displacement itself.  S is the text of OPP.  */
+static void
+amiga_asmone_pc_operand (const char *s, struct m68k_op *opP)
+{
+  const char *p = s + strlen (s);
+  int depth = 0;
+
+  if (!amiga_asmone || opP->reg != PC
+      || (opP->mode != DISP && opP->mode != BASE)
+      || (op (&opP->disp) != O_constant && op (&opP->disp) != O_subtract))
+    return;
+  /* Find the parenthesis that the last one closes.  */
+  while (p > s)
+    if (*--p == ')')
+      ++depth;
+    else if (*p == '(' && --depth == 0)
+      break;
+  while (*s == ' ' || *s == '\t')
+    ++s;
+  if (p > s)
+    offs (&opP->disp) -= 2;
+}
+
 /* Without optimization an explicit zero in a memory indirect operand
-   has a word field.  An omitted displacement has none.  */
+   has a word field.  An omitted displacement has none.  ASM-One uses
+   longwords for all of them.  */
 static void
 amiga_keep_zero_fields (struct m68k_op *opP)
 {
+  if (amiga_asmone && (opP->mode == PRE || opP->mode == POST))
+    {
+      if (opP->disp.size == SIZE_UNSPEC && op (&opP->disp) != O_absent)
+	opP->disp.size = SIZE_LONG;
+      if (opP->odisp.size == SIZE_UNSPEC && op (&opP->odisp) != O_absent)
+	opP->odisp.size = SIZE_LONG;
+    }
   if (amiga_mot && amiga_no_opt
       && (opP->mode == PRE || opP->mode == POST))
     {
@@ -3778,7 +4049,12 @@ amiga_crack_operand (char *beg_str, char *str, struct m68k_op *opP)
       opP->reg = FPC;
     }
   else
-    return amiga_parse_operand (beg_str, opP);
+    {
+      int failed = amiga_parse_operand (beg_str, opP);
+      if (!failed)
+	amiga_asmone_pc_operand (beg_str, opP);
+      return failed;
+    }
   return 0;
 }
 
@@ -3947,7 +4223,7 @@ amiga_begin (void)
 {
   if (amiga_no_opt && !amiga_mot)
     as_fatal (_("--amiga-no-opt requires --amiga-compat"));
-  if (amiga_no_opt || amiga_devpac)
+  if (amiga_no_opt || amiga_devpac || amiga_asmone)
     {
       amiga_no_opt = true;
       amiga_opt_zero = true;

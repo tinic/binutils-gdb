@@ -93,8 +93,9 @@ you know that the relevant symbols are always less than 17 bits away.
 Read the Motorola syntax of the native Amiga assemblers instead of the
 syntax described in this chapter.  @var{assembler} selects the rules for
 operator precedence, padding and the choice between equivalent encodings:
-@samp{devpac} for Devpac 3, @samp{genam} for GenAm 2.14, @samp{phxass} for
-PhxAss 4.40 and @samp{vasm} for the Motorola syntax of vasm.  The option also
+@samp{asmone} for ASM-One 1.48, @samp{devpac} for Devpac 3, @samp{genam} for
+GenAm 2.14, @samp{phxass} for PhxAss 4.40 and @samp{vasm} for the Motorola
+syntax of vasm.  The option also
 enables @option{-l} and makes word the default size of an index register.
 It is only available for the Amiga Hunk format.
 
@@ -102,11 +103,19 @@ Floating-point data, immediates and equates can be expressions with the
 operators @samp{+}, @samp{-}, @samp{*} and @samp{/}, which are calculated in
 double precision.  Their symbols must have a value already.
 
+With @samp{asmone}, @samp{^} is a power instead of exclusive or, the constant
+of @samp{4(pc)} counts from the instruction, and displacements of memory
+indirect operands without a size are longwords.  These directives are
+available, too: @code{blk}, @code{cmexit}, @code{endoff}, @code{entry},
+@code{equs}, @code{equd}, @code{equx}, @code{equp}, @code{extrn},
+@code{line_a}, @code{line_f}, @code{odd}, @code{regf}, @code{setcpu},
+@code{setfpu}, @code{setmmu} and @code{text} with @code{etext}.
+
 @cindex @samp{--amiga-no-opt} option, M680x0
 @item --amiga-no-opt
 With @option{--amiga-compat}, encode each instruction as written until the
 source enables optimization with @code{opt o+}.  This is the default for
-@samp{devpac} and @samp{genam}.
+@samp{asmone}, @samp{devpac} and @samp{genam}.
 
 @cindex @samp{--register-prefix-optional} option, M680x0
 @item --register-prefix-optional

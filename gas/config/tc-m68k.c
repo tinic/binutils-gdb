@@ -2910,7 +2910,7 @@ m68k_ip (char *instring)
 		  break;
 		}
 #ifdef AMIGA_MOT
-	      if (amiga_native_phx && outro == 15)
+	      if ((amiga_native_phx || amiga_asmone) && outro == 15)
 		{
 		  amiga_add_extended ();
 		  break;
@@ -8458,7 +8458,7 @@ md_show_usage (FILE *stream)
 
 #ifdef AMIGA_MOT
   fprintf (stream, _("\
---amiga-compat=devpac|genam|phxass|vasm\n\
+--amiga-compat=asmone|devpac|genam|phxass|vasm\n\
 			accept Motorola syntax as this Amiga assembler does\n\
 --amiga-no-opt		keep instructions and branch sizes as written\n"));
 #endif

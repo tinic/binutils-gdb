@@ -44,6 +44,7 @@ static bool amiga_no_zero_disp, amiga_no_addq, amiga_no_lea_quick;
 static bool amiga_no_lea;
 static bool amiga_no_pc, amiga_no_abs_short;
 bool amiga_genam;
+static bool amiga_asmone;
 bool amiga_devpac, amiga_native_phx, amiga_no_reloc;
 static bool amiga_no_branch_opt;
 static symbolS *amiga_movem_regs;
@@ -103,6 +104,7 @@ static bool amiga_fp_integer (struct m68k_op *opP, int words, bool packed);
 static void amiga_add_extended (void);
 static bool amiga_defer_displacement
   (struct m68k_op *opP, bool destination, int *mode);
+static void amiga_asmone_pc_operand (const char *, struct m68k_op *);
 static void amiga_keep_zero_fields (struct m68k_op *opP);
 static enum m68k_size amiga_base_size
   (struct m68k_op *opP, enum m68k_size siz1);

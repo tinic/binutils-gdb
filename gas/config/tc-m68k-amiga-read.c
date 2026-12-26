@@ -317,9 +317,11 @@ amiga_if (int test)
 static void
 amiga_if_pass (int pass)
 {
+  /* What ASM-One writes comes from its second pass.  */
+  int assumed = amiga_asmone ? 2 : 1;
   if (!amiga_skipping ())
-    as_warn (_("assuming pass 1 for IF%d"), pass);
-  amiga_open_cond (pass == 1);
+    as_warn (_("assuming pass %d for IF%d"), assumed, pass);
+  amiga_open_cond (pass == assumed);
   ignore_rest_of_line ();
 }
 
@@ -1064,6 +1066,55 @@ amiga_mexit (int unused ATTRIBUTE_UNUSED)
   s_mexit (0);
 }
 
+/* CMEXIT N: leave the macro if at least N macros are open.  */
+static void
+amiga_cmexit (int unused ATTRIBUTE_UNUSED)
+{
+  offsetT limit = get_absolute_expression (), depth = 0;
+
+  demand_empty_rest_of_line ();
+  for (struct amiga_call *call = amiga_calls; call; call = call->outer)
+    ++depth;
+  if (!depth)
+    as_bad (_("CMEXIT outside of a macro"));
+  else if (depth >= limit)
+    amiga_mexit (0);
+}
+
+/* TEXT: the lines up to ETEXT, each with a zero byte at the end.  Between
+   two | the characters are digits, stored as their values.  */
+static void
+amiga_text_block (int unused ATTRIBUTE_UNUSED)
+{
+  bool digits = false;
+  sb line;
+
+  ignore_rest_of_line ();
+  sb_new (&line);
+  while (get_macro_line_sb (&line))
+    {
+      const char *p = sb_terminate (&line), *end = p + line.len;
+      const char *word = p + strspn (p, " \t");
+      while (end > p && (end[-1] == '\n' || end[-1] == '\r'))
+	--end;
+      if (!strncasecmp (word, "etext", 5)
+	  && (is_end_of_stmt (word[5]) || is_whitespace (word[5])))
+	{
+	  sb_kill (&line);
+	  return;
+	}
+      for (; p < end; ++p)
+	if (*p == '|')
+	  digits = !digits;
+	else
+	  FRAG_APPEND_1_CHAR (digits ? *p - '0' : *p);
+      FRAG_APPEND_1_CHAR (0);
+      sb_reset (&line);
+    }
+  sb_kill (&line);
+  as_bad (_("%s without %s"), "TEXT", "ETEXT");
+}
+
 /* The argument that CARG selects.  \+ and \- also step CARG.  */
 static const char *
 amiga_current_argument (char selector)
@@ -1331,18 +1382,43 @@ amiga_float_unary (struct amiga_float_parser *f, double *value)
   return true;
 }
 
+/* ASM-One's power, with an integer as the exponent.  */
 static bool
-amiga_float_product (struct amiga_float_parser *f, double *value)
+amiga_float_power (struct amiga_float_parser *f, double *value)
 {
   double right;
 
   if (!amiga_float_unary (f, value))
     return false;
+  while (amiga_asmone && *f->p == '^')
+    {
+      ++f->p;
+      f->compound = true;
+      if (!amiga_float_unary (f, &right)
+	  || !(right > -INT_MAX && right < INT_MAX)
+	  || right != (int) right)
+	return false;
+      double power = 1, base = *value;
+      for (int n = abs ((int) right); n; n >>= 1, base *= base)
+	if (n & 1)
+	  power *= base;
+      *value = right < 0 ? 1 / power : power;
+    }
+  return true;
+}
+
+static bool
+amiga_float_product (struct amiga_float_parser *f, double *value)
+{
+  double right;
+
+  if (!amiga_float_power (f, value))
+    return false;
   while (*f->p == '*' || *f->p == '/')
     {
       char operator = *f->p++;
       f->compound = true;
-      if (!amiga_float_unary (f, &right))
+      if (!amiga_float_power (f, &right))
 	return false;
       if (operator == '*')
 	*value *= right;
@@ -1794,6 +1870,9 @@ amiga_expr_operand (expressionS *exp, enum expr_mode mode)
   return true;
 }
 
+/* ASM-One's 2^3 is 8.  Nothing else uses this operator here.  */
+#define O_power O_bit_or_not
+
 /* Parse the operators that differ from MRI syntax.  */
 operatorT
 amiga_expr_operator (int *len)
@@ -1803,6 +1882,8 @@ amiga_expr_operator (int *len)
   *len = 1;
   if (*input_line_pointer == '=' && input_line_pointer[1] != '=')
     return O_eq;
+  if (amiga_asmone && *input_line_pointer == '^')
+    return O_power;
   /* Between two operands vasm reads this as exclusive or.  */
   if (*input_line_pointer == '~')
     return O_bit_exclusive_or;
@@ -1820,7 +1901,7 @@ amiga_expr_operator (int *len)
 static void
 amiga_set_precedence (void)
 {
-  bool old = amiga_old_precedence ();
+  bool old = amiga_old_precedence () || amiga_asmone;
   int multiply = amiga_native_phx ? 11 : 7;
   const struct { operatorT op; int rank; } ranks[] =
     {
@@ -1829,7 +1910,8 @@ amiga_set_precedence (void)
       { O_multiply, multiply }, { O_divide, multiply },
       { O_modulus, multiply },
       { O_bit_and, 10 }, { O_bit_exclusive_or, old ? 10 : 9 },
-      { O_bit_inclusive_or, old ? 10 : 8 }, { O_bit_or_not, old ? 10 : 8 },
+      { O_bit_inclusive_or, old ? 10 : 8 },
+      { O_bit_or_not, amiga_asmone ? 12 : old ? 10 : 8 },
       { O_add, 6 }, { O_subtract, 6 },
       { O_lt, 5 }, { O_le, 5 }, { O_ge, 5 }, { O_gt, 5 },
       { O_eq, old ? 5 : 4 }, { O_ne, old ? 5 : 4 }
@@ -1848,6 +1930,15 @@ amiga_fold (operatorT op, valueT *result, valueT operand)
 
   switch (op)
     {
+    case O_power:
+      {
+	uint32_t power = right >= 0, base = left;
+	for (uint32_t n = right < 0 ? 0 : right; n; n >>= 1, base *= base)
+	  if (n & 1)
+	    power *= base;
+	*result = (offsetT) (int32_t) power;
+	return true;
+      }
     case O_divide:
     case O_modulus:
       /* Leave the diagnostic to the caller.  */
@@ -1887,8 +1978,15 @@ amiga_fold_operator (operatorT op, valueT *left, valueT right)
 bool
 amiga_optimize_expr (expressionS *left, operatorT op, expressionS *right)
 {
-  if (!amiga_mot || !left || left->X_op != O_constant
-      || right->X_op != O_constant)
+  if (!amiga_mot || !left)
+    return false;
+  if (amiga_asmone && op == O_power
+      && (left->X_op != O_constant || right->X_op != O_constant))
+    {
+      as_bad (_("the operands of ^ must be constants"));
+      left->X_op = right->X_op = O_constant;
+    }
+  if (left->X_op != O_constant || right->X_op != O_constant)
     return false;
   valueT value = left->X_add_number;
   if (!amiga_fold (op, &value, right->X_add_number))
@@ -1919,7 +2017,7 @@ amiga_atof (int type, char *lit, int *size, const char **err)
 	for (int i = 0; i < 6; i++)
 	  md_number_to_chars (lit + 2 * i, words[i], 2);
     }
-  else if (amiga_native_phx && TOLOWER (type) == 'x')
+  else if ((amiga_native_phx || amiga_asmone) && TOLOWER (type) == 'x')
     {
       *err = ieee_md_atof ('d', lit, size, true);
       if (!*err)
@@ -2952,9 +3050,11 @@ amiga_float_equate (const char *p)
 {
   static const char *const names[] =
     { "fequ", "fequ.s", "fequ.d", "fequ.x", "fequ.p",
-      "equ.s", "equ.d", "equ.x", "equ.p" };
+      "equ.s", "equ.d", "equ.x", "equ.p",
+      /* Only of ASM-One.  */
+      "equs", "equd", "equx", "equp" };
 
-  for (size_t i = 0; i < ARRAY_SIZE (names); ++i)
+  for (size_t i = 0; i < ARRAY_SIZE (names) - (amiga_asmone ? 0 : 4); ++i)
     if (amiga_word (p, names[i]))
       return strlen (names[i]);
   return 0;
