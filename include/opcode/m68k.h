@@ -104,7 +104,7 @@ struct m68k_opcode_alias
    for operand processing.  */
 
 /* Kinds of operands:
-   Characters used: AaBbCcDdEeFfGgHIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz01234567|*~%;@!&$?/<>#^+-
+   Characters used: AaBbCcDdEeFfGgHIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz0123456789|*~%;@!&$?/<>#^+-
 
    D  data register only.  Stored as 3 bits.
    A  address register only.  Stored as 3 bits.
@@ -245,6 +245,11 @@ struct m68k_opcode_alias
    K  coprocessor command number.
    4						(modes 2,3,4,5)
   */
+
+/* For the 68080's instructions on b0 to b7:
+
+   8  one of b0 to b7.  Stored as 3 bits.
+   9  the same, register indirect.  Stored as 3 bits.  */
 
 /* For the 68080's AMMX instructions, whose vector registers are d0 to d7
    and e0 to e23, numbered from 0 to 31:

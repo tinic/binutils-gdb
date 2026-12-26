@@ -1206,6 +1206,15 @@ print_insn_arg (const char *d,
       print_vector_reg (val + 1, info);
       break;
 
+    case '8':
+    case '9':
+      FETCH_ARG (3, val);
+      (*info->fprintf_styled_func) (info->stream, dis_style_register,
+				    "%s", reg_names[val + FIRST_B_REG]);
+      if (*d == '9')
+	(*info->fprintf_styled_func) (info->stream, dis_style_text, "@");
+      break;
+
     case '7':
       FETCH_ARG (5, val);
       print_vector_reg (val, info);
