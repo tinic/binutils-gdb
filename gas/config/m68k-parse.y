@@ -850,8 +850,8 @@ yylex (void)
 
       if (reg >= DATA0 && reg <= DATA7)
 	ret = DR;
-	  else if (reg >= DATA8 && reg <= DATA23)
-	ret = DR;	
+      else if (reg >= DATA8 && reg <= DATA31)
+	ret = DR;
       else if (reg >= ADDR0 && reg <= ADDR7)
 	ret = AR;
       else if (reg >= ADDR8 && reg <= ADDR15)

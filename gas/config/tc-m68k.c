@@ -1519,6 +1519,51 @@ gen_to_packed (LITTLENUM_TYPE *words)
   return true;
 }
 
+/* Return the prefix that selects the 68080's additional registers for the
+   instruction in the_ins, which has COUNT operands of the kinds ARGS, or 0
+   if it uses none.  */
+
+static int
+m68080_bank_prefix (const char *args, int count)
+{
+  const struct m68k_op *op = the_ins.operands;
+  int prefix = 0x7100;
+  int regs = 0;
+  int i, n;
+
+  /* Branch targets and the offset and width of a bit field have no
+     bank.  */
+  for (i = 0; i < count; i++)
+    if (strchr ("IBO", args[i * 2]) == NULL)
+      regs++;
+
+  for (i = n = 0; i < count; i++)
+    {
+      if (strchr ("IBO", args[i * 2]) != NULL
+	  /* A selector in front of a source and a destination.  */
+	  || (args[i * 2] == '#' && regs > 2))
+	continue;
+      if (op[i].bank != 0 && n > 1)
+	the_ins.error = _("this operand cannot be one of the additional "
+			  "registers of the 68080");
+      else if (n <= 1)
+	/* The source is in bits 2 and 3, the destination in bits 0 and 1.
+	   A single operand is in both.  */
+	prefix |= op[i].bank << (n == 0 ? 2 : 0) | (regs == 1 ? op[i].bank : 0);
+      n++;
+    }
+  return prefix == 0x7100 ? 0 : prefix;
+}
+
+/* The bits of the bank prefix for an instruction that has SIZE bytes with
+   the prefix.  They go up to 10 bytes; the CPU doesn't need them.  */
+
+static int
+m68080_bank_size (int size)
+{
+  return (size < 10 ? size / 2 - 2 : 3) << 6;
+}
+
 /* Assemble an m68k instruction.  */
 
 static void
@@ -2167,7 +2212,9 @@ m68k_ip (char *instring)
 
 		case 'l':
 		case 'L':
-		  if (opP->mode == DREG
+		  if (opP->bank != 0)
+		    losing++;
+		  else if (opP->mode == DREG
 		      || opP->mode == AREG
 		      || opP->mode == FPREG)
 		    {
@@ -2607,23 +2654,7 @@ m68k_ip (char *instring)
   the_ins.opcode[0] = getone (opcode);
   the_ins.opcode[1] = gettwo (opcode);
 
-  {
-    // 68080 support
-    int k;
-    int bank = 0xf7100;
-    /* The source and the destination of perm follow its selector.  */
-    int first = startswith (the_ins.args, "#K") ? 1 : 0;
-    for (k = 0, opP = &the_ins.operands[first]; k < opsfound - first; ++k, ++opP) {
-	bank |= (int)opP->bank << (2 - k*2);
-    }
-    if (bank != 0xf7100)
-      {
-	/* For a single operand instruction, both AA and BB should be the same. */
-	if (opsfound == 1)
-	  bank |= (bank >> 2) & 3;
-	the_ins.bank = bank;
-      } else
-	the_ins.bank = 0;
+  the_ins.bank = m68080_bank_prefix (the_ins.args, opsfound);
 
   for (s = the_ins.args, opP = &the_ins.operands[0]; *s; s += 2, opP++)
     {
@@ -3921,7 +3952,6 @@ m68k_ip (char *instring)
 	  abort ();
 	}
     }
-  }
   /* By the time when get here (FINALLY) the_ins contains the complete
      instruction, ready to be emitted. . .  */
 }
@@ -4306,7 +4336,7 @@ static const struct init_entry init_table[] =
   { "e7", DATA15 },
   { "e8", DATA16 },
   { "e9", DATA17 },
-  { "e10", DATA19 },
+  { "e10", DATA18 },
   { "e11", DATA19 },
   { "e12", DATA20 },
   { "e13", DATA21 },
@@ -4659,7 +4689,7 @@ md_assemble (char *str)
 
       if (the_ins.bank)
 	{
-  	  the_ins.bank |= (numc / 2 - 2) << 6;
+	  the_ins.bank |= m68080_bank_size (numc);
 	  md_number_to_chars (toP, (long) the_ins.bank, 2);
 	  toP += 2;
 	}
@@ -4722,16 +4752,15 @@ md_assemble (char *str)
 	wid = 2 * (the_ins.numo - the_ins.fragb[n - 1].fragoff);
 
       if (the_ins.bank)
-        wid += 2;
+	{
+	  /* The size of the part that isn't relaxed.  */
+	  the_ins.bank |= m68080_bank_size (wid + 2);
+	  toP = frag_more (2);
+	  md_number_to_chars (toP, (long) the_ins.bank, 2);
+	  the_ins.bank = 0;
+	}
 
       toP = frag_more (wid);
-
-      if (the_ins.bank)
-  	{
-  	  the_ins.bank |= (wid / 2 - 2) << 6;
-  	  md_number_to_chars (toP, (long) the_ins.bank, 2);
-  	  toP += 2;
-  	}
 
       to_beg_P = toP;
       shorts_this_frag = 0;
