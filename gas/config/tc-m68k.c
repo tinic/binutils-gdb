@@ -1695,7 +1695,10 @@ m68080_bank_prefix (const char *args, int count)
 	  /* A selector in front of a source and a destination.  */
 	  || (args[i * 2] == '#' && regs > 2))
 	continue;
-      if (op[i].bank != 0 && n > 1)
+      if (strchr ("89", args[i * 2]) != NULL)
+	/* The instruction itself says that this is one of b0 to b7.  */
+	;
+      else if (op[i].bank != 0 && n > 1)
 	the_ins.error = _("this operand cannot be one of the additional "
 			  "registers of the 68080");
       else if (n <= 1)
@@ -2025,6 +2028,16 @@ m68k_ip (char *instring)
 
 		case '7':
 		  if (m68080_vector_group (opP) < 0)
+		    losing++;
+		  break;
+
+		case '8':
+		  if (opP->mode != AREG || opP->bank != BANK1)
+		    losing++;
+		  break;
+
+		case '9':
+		  if (opP->mode != AINDR || opP->bank != BANK1)
 		    losing++;
 		  break;
 
@@ -3581,6 +3594,8 @@ m68k_ip (char *instring)
 	case '-':
 	case 'A':
 	case 'a':
+	case '8':
+	case '9':
 	  install_operand (s[1], opP->reg - ADDR);
 	  break;
 

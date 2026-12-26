@@ -61,6 +61,8 @@ const struct m68k_opcode m68k_opcodes[] =
 
 {"addqb", 2,	one(0050000),	one(0170700), "Qd$b", m68000up },
 {"addqw", 2,	one(0050100),	one(0170700), "Qd%w", m68000up },
+/* The Apollo 68080 has these for b0 to b7.  */
+{"addql", 2,	one(0050010),	one(0170770), "Qd8s", m68080 },
 {"addql", 2,	one(0050200),	one(0170700), "Qd%l", m68000up | mcfisa_a },
 
 /* The add opcode can generate the adda, addi, and addq instructions.  */
@@ -326,6 +328,7 @@ const struct m68k_opcode m68k_opcodes[] =
 {"cmpw", 4,	one(0006100),	one(0177700), "#wDs", mcfisa_b | mcfisa_c },
 {"cmpw", 2,	one(0130510),	one(0170770), "+s+d", m68000up },
 {"cmpw", 2,	one(0130100),	one(0170700), "*wDd", m68000up | mcfisa_b | mcfisa_c },
+{"cmpl", 2,	one(0140600),	one(0170770), "8sDd", m68080 }, /* Apollo 68080 */
 {"cmpl", 2,	one(0130700),	one(0170700), "*lAd", m68000up | mcfisa_a },
 {"cmpl", 6,	one(0006200),	one(0177700), "#l$s", m68000 | m68010 },
 {"cmpl", 6,	one(0006200),	one(0177700), "#l@s", m68020up | cpu32 | fido_a },
@@ -1576,6 +1579,9 @@ const struct m68k_opcode m68k_opcodes[] =
 {"jbsr", 2,	one(0060400),	one(0177400), "Bs", m68000up | mcfisa_a },
 {"jbsr", 2,	one(0047200),	one(0177700), "!s", m68000up | mcfisa_a },
 
+/* The Apollo 68080 has these for b0 to b7.  */
+{"lea", 2,	one(0040500),	one(0170700), "!s8d", m68080 },
+{"lea", 2,	one(0040710),	one(0170770), "9sAd", m68080 },
 {"lea", 2,	one(0040700),	one(0170700), "!sAd", m68000up | mcfisa_a },
 
 {"lpstop", 6,	two(0174000,0000700),two(0177777,0177777),"#w", cpu32 | fido_a | m68060 },
@@ -1659,6 +1665,7 @@ const struct m68k_opcode m68k_opcodes[] =
 
 	jtc@cygnus.com - 97/01/24.  */
 
+{"moveal", 2,	one(0010100),	one(0170700), ";l8d", m68080 }, /* Apollo 68080 */
 {"moveal", 2,	one(0020100),	one(0170700), "*lAd", m68000up | mcfisa_a },
 {"moveaw", 2,	one(0030100),	one(0170700), "*wAd", m68000up | mcfisa_a },
 
@@ -1721,6 +1728,9 @@ const struct m68k_opcode m68k_opcodes[] =
 {"movew", 2,	one(0043300),	one(0177770), "DsSd", mcfisa_a },
 {"movew", 4,	one(0043374),	one(0177777), "#wSd", mcfisa_a },
 
+/* The Apollo 68080 has these for b0 to b7.  */
+{"movel", 2,	one(0010100),	one(0170700), ";l8d", m68080 },
+{"movel", 2,	one(0010010),	one(0170070), "8s$d", m68080 },
 {"movel", 2,	one(0070000),	one(0170400), "MsDd", m68000up | mcfisa_a },
 {"movel", 2,	one(0020000),	one(0170000), "*l%d", m68000up },
 {"movel", 2,	one(0020000),	one(0170000), "ms%d", mcfisa_a },
@@ -2362,6 +2372,7 @@ AMMX ("unpack1632", two(0xfe00, 0x1e), two(0xfe80, 0xf1ff), "5Y6Y"),
 
 {"subqb", 2,	one(0050400),	one(0170700), "Qd$b", m68000up },
 {"subqw", 2,	one(0050500),	one(0170700), "Qd%w", m68000up },
+{"subql", 2,	one(0050410),	one(0170770), "Qd8s", m68080 }, /* Apollo 68080 */
 {"subql", 2,	one(0050600),	one(0170700), "Qd%l", m68000up | mcfisa_a },
 
 /* The sub opcode can generate the suba, subi, and subq instructions.  */
