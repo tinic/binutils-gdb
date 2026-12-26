@@ -1519,6 +1519,87 @@ gen_to_packed (LITTLENUM_TYPE *words)
   return true;
 }
 
+/* The number, from 0 to 31, of the vector register in OP: d0 to d7 and e0
+   to e23.  */
+
+static int
+m68080_vector_reg (const struct m68k_op *op)
+{
+  return op->bank * 8 + op->reg - DATA0;
+}
+
+/* The number of the first of four consecutive vector registers in the
+   register list OP, or -1 if it is something else.  The first one must be
+   a multiple of four.  */
+
+static int
+m68080_vector_group (const struct m68k_op *op)
+{
+  int first;
+
+  if (op->mode != REGLST)
+    return -1;
+  if (op->mask == 0x0f)
+    return 0;
+  if (op->mask == 0xf0)
+    return 4;
+  first = (op->mask & 0xff) + 8;
+  if ((op->mask & M68080_REGLST) == 0
+      || first % 4 != 0
+      || ((op->mask >> 8) & 0xff) + 8 != (unsigned) first + 3)
+    return -1;
+  return first;
+}
+
+/* Return true if OP can be the effective address of an AMMX instruction.
+   KIND and PLACE are its codes in the opcode table.  */
+
+static bool
+m68080_vector_ea_ok (const struct m68k_op *op, char kind, char place)
+{
+  const expressionS *exp = &op->disp.exp;
+
+  if (op->mode == IMMED)
+    {
+      if (kind != 'N')
+	return false;
+      if (place == 'w')
+	return (exp->X_op != O_constant
+		? exp->X_op != O_big && exp->X_op != O_absent
+		: exp->X_add_number >= -0x8000 && exp->X_add_number <= 0xffff);
+      return (exp->X_op == O_constant
+	      || (exp->X_op == O_big && exp->X_add_number > 0
+		  && exp->X_add_number <= 4));
+    }
+
+  /* Only immediate data has a size.  */
+  if (kind == 'N' && place == 'w')
+    return false;
+
+  switch (op->mode)
+    {
+    case DREG:
+      return place != 'i';
+    case AINDR:
+    case AINC:
+    case ADEC:
+    case DISP:
+    case ABSL:
+      return place != 'i' && (op->bank & BANK2) == 0;
+    case BASE:
+      /* The touch instruction has only this mode.  */
+      if (place == 'i')
+	return (op->bank == BANK0 && op->reg >= ADDR0 && op->reg <= ADDR7
+		&& op->index.reg >= DATA0 && op->index.reg <= ADDR7);
+      /* Fall through.  */
+    case POST:
+    case PRE:
+      return place != 'i' && (op->bank & BANK2) == 0;
+    default:
+      return false;
+    }
+}
+
 /* Return the prefix that selects the 68080's additional registers for the
    instruction in the_ins, which has COUNT operands of the kinds ARGS, or 0
    if it uses none.  */
@@ -1539,6 +1620,11 @@ m68080_bank_prefix (const char *args, int count)
       op++;
       count--;
     }
+
+  /* AMMX instructions have room for all the registers.  */
+  if (strpbrk (args, "NP567") != NULL
+      && (the_ins.opcode[0] & 0xfe00) == 0xfe00)
+    return 0;
 
   /* Branch targets and the offset and width of a bit field have no
      bank.  */
@@ -1848,6 +1934,30 @@ m68k_ip (char *instring)
 		    }
 		  break;
 
+		case 'N':
+		case 'P':
+		  if (!m68080_vector_ea_ok (opP, s[0], s[1]))
+		    losing++;
+		  break;
+
+		case '5':
+		  if (opP->mode != DREG)
+		    losing++;
+		  break;
+
+		case '6':
+		  if (opP->mode != DREG
+		      || m68080_vector_reg (opP) % 2 != 1
+		      || (m68080_vector_reg (opP)
+			  != m68080_vector_reg (opP - 1) + 1))
+		    losing++;
+		  break;
+
+		case '7':
+		  if (m68080_vector_group (opP) < 0)
+		    losing++;
+		  break;
+
 		case 'q':
 		  switch (opP->mode)
 		    {
@@ -1907,6 +2017,10 @@ m68k_ip (char *instring)
 			   && ! isvar (&opP->disp)
 			   && (opP->disp.exp.X_op != O_constant
 			       || ! issword (opP->disp.exp.X_add_number)))
+		    losing++;
+		  else if (s[1] == 'Y'
+			   && (opP->disp.exp.X_op != O_constant
+			       || (valueT) opP->disp.exp.X_add_number > 3))
 		    losing++;
 		  else if (s[1] == 'K'
 			   && (opP->disp.exp.X_op != O_constant
@@ -2219,7 +2333,9 @@ m68k_ip (char *instring)
 
 		case 'l':
 		case 'L':
-		  if (opP->bank != 0)
+		  if (opP->bank != 0
+		      || (opP->mode == REGLST
+			  && (opP->mask & M68080_REGLST) != 0))
 		    losing++;
 		  else if (opP->mode == DREG
 		      || opP->mode == AREG
@@ -2704,6 +2820,8 @@ m68k_ip (char *instring)
 	case 'y':
 	case 'z':
 	case '4':
+	case 'N':
+	case 'P':
 #ifndef NO_68851
 	case '|':
 #endif
@@ -2711,6 +2829,22 @@ m68k_ip (char *instring)
 	    {
 	    case IMMED:
 	      tmpreg = 0x3c;	/* 7.4 */
+	      if (s[0] == 'N' && s[1] == 'q')
+		{
+		  /* A quadword.  */
+		  if (op (&opP->disp) == O_big)
+		    for (baseo = 3; baseo >= 0; baseo--)
+		      addword (baseo < offs (&opP->disp)
+			       ? generic_bignum[baseo] : 0);
+		  else
+		    {
+		      uint64_t val = (int64_t) offs (&opP->disp);
+
+		      for (baseo = 48; baseo >= 0; baseo -= 16)
+			addword (val >> baseo);
+		    }
+		  break;
+		}
 	      if (strchr ("bwl", s[1]))
 		nextword = get_num (&opP->disp, 90);
 	      else
@@ -2823,6 +2957,8 @@ m68k_ip (char *instring)
 	      break;
 	    case DREG:
 	      tmpreg = opP->reg - DATA;	/* 0.dreg */
+	      if (s[0] == 'N' || s[0] == 'P')
+		tmpreg = m68080_vector_reg (opP) & 15;
 	      break;
 	    case AREG:
 	      tmpreg = 0x08 + opP->reg - ADDR;	/* 1.areg */
@@ -3216,7 +3352,7 @@ m68k_ip (char *instring)
 		      && opP->disp.pic_reloc == pic_none
 #endif
 		      && !flag_long_jumps
-		      && !strchr ("~%&$?", s[0]))
+		      && !strchr ("~%&$?P", s[0]))
 		    {
 		      tmpreg = 0x3A;	/* 7.2 */
 		      add_frag (adds (&opP->disp),
@@ -3263,6 +3399,16 @@ m68k_ip (char *instring)
 	      if (opP->trailing_ampersand)
 		tmpreg |= 0x100;
 	    }
+	  if (s[0] == 'N' || s[0] == 'P')
+	    {
+	      /* Bit 8 selects e8 to e23, b0 to b7 and word data.  */
+	      if (opP->mode == DREG
+		  ? m68080_vector_reg (opP) >= 16
+		  : opP->mode == IMMED ? s[1] == 'w' : opP->bank == BANK1)
+		tmpreg |= 0x100;
+	      install_gen_operand ('s', tmpreg);
+	      break;
+	    }
 	  install_gen_operand (s[1], tmpreg);
 	  break;
 
@@ -3286,9 +3432,17 @@ m68k_ip (char *instring)
 	    }
 	  tmpreg = get_num (&opP->disp, tmpreg);
 	  if (isvar (&opP->disp))
-	    add_fix (s[1], &opP->disp, 0, 0, opP->disp.baserel);
+	    add_fix (s[1] == 'V' ? 'l' : s[1], &opP->disp, 0, 0,
+		     opP->disp.baserel);
 	  switch (s[1])
 	    {
+	    case 'V':
+	      addword (tmpreg >> 16);
+	      addword (tmpreg);
+	      break;
+	    case 'Y':
+	      install_operand (s[1], tmpreg);
+	      break;
 	    case 'b':		/* Danger:  These do no check for
 				   certain types of overflow.
 				   user beware! */
@@ -3515,6 +3669,17 @@ m68k_ip (char *instring)
 
 	case 'D':
 	  install_operand (s[1], opP->reg - DATA);
+	  break;
+
+	case '5':
+	  install_operand (s[1], m68080_vector_reg (opP));
+	  break;
+
+	case '6':		/* Follows from the operand before it.  */
+	  break;
+
+	case '7':
+	  install_operand (s[1], m68080_vector_group (opP));
 	  break;
 
 	case 'e':  /* EMAC ACCx, reg/reg.  */
@@ -4143,6 +4308,21 @@ install_operand (int mode, int val)
       break;
     case ']':
       the_ins.opcode[0] |= (val & 0x1) <<10;
+      break;
+    case 'X':
+      the_ins.opcode[0] |= (val & 0x10) << (7 - 4);
+      the_ins.opcode[1] |= (val & 0xf) << 12;
+      break;
+    case 'Y':
+      the_ins.opcode[0] |= (val & 0x10) << (6 - 4);
+      the_ins.opcode[1] |= (val & 0xf) << 8;
+      break;
+    case 'U':
+      the_ins.opcode[0] |= (val & 0x10) << (8 - 4);
+      the_ins.opcode[1] |= val & 0xf;
+      break;
+    case 'u':
+      the_ins.opcode[0] |= (val & 0x10) << (8 - 4) | (val & 0xf);
       break;
     case 'c':
     default:

@@ -372,7 +372,10 @@ struct m68k_op
 
   enum m68080_bank bank;
 
-  /* The register mask for mode REGLST.  */
+  /* The register mask for mode REGLST.  A range of the 68080's additional
+     data registers has M68080_REGLST set instead, the number of the first
+     one in bits 0 to 7 and of the last one in bits 8 to 15.  */
+#define M68080_REGLST 0x80000000
   unsigned long mask;
 
   /* An error message.  */

@@ -1,0 +1,12 @@
+	load.q	%a0,%d1
+	load	(%a0,%e1.l),%d1
+	load.w	(%a0),%d1
+	load.w	#70000,%d1
+	store	%d0,#5
+	vperm	#5,%a0,%d1,%d2
+	minterm	%d1-%d4,%d5
+	minterm	%e1-%e4,%d5
+	bflyw	(%a0),%d1,%d2:%d4
+	bflyw	(%a0),%d1,%d3:%d4
+	storem3	%d0,#4,(%a0)
+	paddb	(%a0),(%a1),%d2

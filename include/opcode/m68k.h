@@ -104,7 +104,7 @@ struct m68k_opcode_alias
    for operand processing.  */
 
 /* Kinds of operands:
-   Characters used: AaBbCcDdEeFfGgHIiJjKkLlMmnOopQqRrSsTtUuVvWwXxYyZz01234|*~%;@!&$?/<>#^+-
+   Characters used: AaBbCcDdEeFfGgHIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz01234567|*~%;@!&$?/<>#^+-
 
    D  data register only.  Stored as 3 bits.
    A  address register only.  Stored as 3 bits.
@@ -128,7 +128,8 @@ struct m68k_opcode_alias
 
    #  immediate data.  Stored in special places (b, w or l)
       which say how many bits to store.  K is the low 12 bits of the
-      second word, for the 68080's perm.
+      second word, for the 68080's perm.  V is a longword after the second
+      word, for vperm.  Y is 0 to 3, for storem3.
    ^  immediate data for floating point instructions.   Special places
       are offset by 2 bytes from '#'...
    B  pc-relative address, converted to an offset
@@ -244,6 +245,20 @@ struct m68k_opcode_alias
    K  coprocessor command number.
    4						(modes 2,3,4,5)
   */
+
+/* For the 68080's AMMX instructions, whose vector registers are d0 to d7
+   and e0 to e23, numbered from 0 to 31:
+
+   5  vector register.  Stored as 5 bits.
+   6  the second one of a pair.  Not stored; the first one, which is even,
+      is the operand before it.
+   7  four vector registers in a row.  Stores the first one, a multiple of
+      four, as 5 bits.
+   N  an effective address: like ; but with all the vector registers and
+      b0 to b7.  The place is w for word data, which matches nothing else,
+      or q for quadword data and all the other modes.
+   P  like N but without immediate data.  The place is s, or i for only the
+      indexed mode, for touch.  */
 
 /* For the 68851:  */
 /* I didn't use much imagination in choosing the
@@ -369,6 +384,12 @@ struct m68k_opcode_alias
    I  MAC/EMAC scale factor
    /  Like 's', but set 2nd word, bit 5 if trailing_ampersand set
    ]  first word, bit 10
+
+ Places to put the AMMX vector registers, high bit and 4 low bits:
+   X  first word, bit 7; second word, shifted 12
+   Y  first word, bit 6; second word, shifted 8
+   U  first word, bit 8; second word, shifted 0
+   u  first word, bit 8; first word, shifted 0
 */
 
 extern const struct m68k_opcode m68k_opcodes[];
