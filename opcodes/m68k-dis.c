@@ -998,8 +998,12 @@ print_insn_arg (const char *d,
 
     case 'F':
       FETCH_ARG (3, val);
-      (*info->fprintf_styled_func) (info->stream, dis_style_register,
-				    "%%fp%d", val);
+      if (priv->bank != 0)
+	(*info->fprintf_styled_func) (info->stream, dis_style_register,
+				      "%s", bank_reg_name (val, info));
+      else
+	(*info->fprintf_styled_func) (info->stream, dis_style_register,
+				      "%%fp%d", val);
       break;
 
     case 'O':
@@ -1714,6 +1718,87 @@ set_operand_bank (const char *args, const char *d, disassemble_info *info)
   return regs != 1 || source == destination;
 }
 
+/* Return true if the 68080 has the floating-point operation OPMODE, the low
+   bits of the second word, in hardware.  Only these can use e0 to e23.  */
+
+static bool
+hard_fpu_op (int opmode)
+{
+  switch (opmode & 0x7f)
+    {
+    case 0x00: case 0x40: case 0x44:	/* fmove */
+    case 0x01: case 0x03:		/* fint, fintrz */
+    case 0x04: case 0x41: case 0x45:	/* fsqrt */
+    case 0x18: case 0x58: case 0x5c:	/* fabs */
+    case 0x1a: case 0x5a: case 0x5e:	/* fneg */
+    case 0x38: case 0x3a:		/* fcmp, ftst */
+      return true;
+    default:
+      return false;
+    }
+}
+
+/* Likewise for the operations that can have a third operand.  */
+
+static bool
+hard_fpu_op3 (int opmode)
+{
+  switch (opmode & 0x7f)
+    {
+    case 0x20: case 0x60: case 0x64:	/* fdiv */
+    case 0x22: case 0x62: case 0x66:	/* fadd */
+    case 0x23: case 0x63: case 0x67:	/* fmul */
+    case 0x28: case 0x68: case 0x6c:	/* fsub */
+    case 0x24: case 0x27:		/* fsgldiv, fsglmul */
+      return true;
+    default:
+      return false;
+    }
+}
+
+/* Return true if the instruction OPC in BUFFER can have the bank prefix
+   PREFIX.  Set *THIRD to the third operand that it adds, from 0 for fp0 to 31
+   for e23, or to -1.  */
+
+static bool
+bank_prefix_ok (const struct m68k_opcode *opc, const bfd_byte *buffer,
+		int prefix, int *third)
+{
+  int difference = ((prefix >> 9) & 7) | ((prefix >> 1) & 0x18);
+  int opclass = -1;
+
+  *third = -1;
+  /* AMMX instructions have room for all the registers.  */
+  if ((buffer[0] & 0xfe) == 0xfe)
+    return false;
+
+  if (buffer[0] == 0xf2 && (buffer[1] & 0xc0) == 0
+      && (opc->match & 0xffff) != 0)
+    opclass = buffer[2] >> 5;
+
+  /* With two of the additional registers, it is floadi or fstorei that moves
+     between a data register and a floating-point register, not fmove.  */
+  if ((opclass == 2 || opclass == 3) && (buffer[1] & 0x38) == 0
+      && (prefix & 0xc) != 0 && (prefix & 3) != 0
+      && startswith (opc->name, "fmove") && strlen (opc->name) == 6)
+    return false;
+
+  /* Anything but a floating-point operation with a source and a
+     destination.  */
+  if (opclass != 0 && opclass != 2)
+    return difference == 0;
+
+  if (difference != 0)
+    {
+      if (!hard_fpu_op3 (buffer[3]))
+	return false;
+      *third = (((buffer[2] << 1 | buffer[3] >> 7) & 7) | (prefix & 3) << 3)
+	       ^ difference;
+      return true;
+    }
+  return hard_fpu_op (buffer[3]) || hard_fpu_op3 (buffer[3]);
+}
+
 /* Try to match the current instruction to best and if so, return the
    number of bytes consumed from the instruction stream, else zero.
    Return -1 on memory error.  */
@@ -1727,6 +1812,7 @@ match_insn_m68k (bfd_vma memaddr,
   unsigned char *p;
   const char *d;
   const char *args = best->args;
+  int third = -1;
 
   struct private *priv = (struct private *) info->private_data;
   bfd_byte *buffer = priv->the_buffer;
@@ -1816,11 +1902,10 @@ match_insn_m68k (bfd_vma memaddr,
   if (!FETCH_DATA (info, p))
     return -1;
 
-  /* A prefix needs an operand that can have a bank.  AMMX instructions have
-     room for all the registers.  */
+  /* A prefix needs an operand that can have a bank.  */
   if (priv->prefix != 0)
     {
-      if ((buffer[0] & 0xfe) == 0xfe)
+      if (!bank_prefix_ok (best, buffer, priv->prefix, &third))
 	return 0;
       for (d = args; *d && strchr ("IBO", *d) != NULL; d += 2)
 	;
@@ -1888,6 +1973,16 @@ match_insn_m68k (bfd_vma memaddr,
 
       if (*d && *(d - 2) != 'I' && *d != 'k')
 	info->fprintf_styled_func (info->stream, dis_style_text, ",");
+    }
+
+  if (third >= 0)
+    {
+      info->fprintf_styled_func (info->stream, dis_style_text, ",");
+      if (third < 8)
+	info->fprintf_styled_func (info->stream, dis_style_register,
+				   "%%fp%d", third);
+      else
+	print_vector_reg (third, info);
     }
 
   return p - buffer;
@@ -2061,9 +2156,8 @@ print_insn_m68k (bfd_vma memaddr, disassemble_info *info)
 	{
 	  if (!FETCH_DATA (info, buffer + 2))
 	    return -1;
-	  if (buffer[0] == 0x71
-	      && (buffer[1] & 0x30) == 0
-	      && (buffer[1] & 0xf) != 0)
+	  if ((buffer[0] & 0xf1) == 0x71
+	      && ((buffer[0] & 0xe) != 0 || (buffer[1] & 0x3f) != 0))
 	    {
 	      /* The 68080's prefix for its additional registers.  Print it
 		 as data if it isn't part of an instruction that the
