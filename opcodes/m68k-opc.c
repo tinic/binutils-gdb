@@ -965,6 +965,7 @@ const struct m68k_opcode m68k_opcodes[] =
 {"fmoveb", 4,	two(0xF000, 0x7800), two(0xF1C0, 0xFC7F), "IiF7$b", mfloat },
 {"fmoved", 4,	two(0xF000, 0x5400), two(0xF1C0, 0xFC7F), "Ii;FF7", mfloat },
 {"fmoved", 4,	two(0xF000, 0x7400), two(0xF1C0, 0xFC7F), "IiF7~F", mfloat },
+{"fmoved", 4,	two(0xF000, 0x7400), two(0xF1F8, 0xFC7F), "IiF7Ds", m68080 },
 {"fmoved", 4,	two(0xF000, 0x0000), two(0xF1C0, 0xE07F), "IiF8F7", cfloat },
 {"fmoved", 4,	two(0xF000, 0x5400), two(0xF1C0, 0xFC7F), "IiwsF7", cfloat },
 {"fmoved", 4,	two(0xF000, 0x7400), two(0xF1C0, 0xFC7F), "IiF7ws", cfloat },
@@ -1033,6 +1034,25 @@ const struct m68k_opcode m68k_opcodes[] =
 {"fdmovex", 4,	two(0xF000, 0x0044), two(0xF1C0, 0xE07F), "IiF8F7", m68040up },
 {"fdmovex", 4,	two(0xF000, 0x4844), two(0xF1C0, 0xFC7F), "Ii;xF7", m68040up },
 {"fdmovep", 4,	two(0xF000, 0x4C44), two(0xF1C0, 0xFC7F), "Ii;pF7", m68040up },
+
+/* Apollo 68080.  */
+{"fmoveurzb", 4,	two(0xF000, 0x7803), two(0xF1C0, 0xFC7F), "IiF7$b", m68080 },
+{"fmoveurzw", 4,	two(0xF000, 0x7003), two(0xF1C0, 0xFC7F), "IiF7$w", m68080 },
+{"fmoveurzl", 4,	two(0xF000, 0x6003), two(0xF1C0, 0xFC7F), "IiF7$l", m68080 },
+{"fmoverzb", 4,	two(0xF000, 0x7801), two(0xF1C0, 0xFC7F), "IiF7$b", m68080 },
+{"fmoverzw", 4,	two(0xF000, 0x7001), two(0xF1C0, 0xFC7F), "IiF7$w", m68080 },
+{"fmoverzl", 4,	two(0xF000, 0x6001), two(0xF1C0, 0xFC7F), "IiF7$l", m68080 },
+/* fmove between two of e0 to e23: from and to the floating-point register.  */
+{"floadib", 4,	two(0xF000, 0x5800), two(0xF1C0, 0xFC7F), "IiDsF7", m68080 },
+{"floadid", 4,	two(0xF000, 0x5400), two(0xF1C0, 0xFC7F), "IiDsF7", m68080 },
+{"floadil", 4,	two(0xF000, 0x4000), two(0xF1C0, 0xFC7F), "IiDsF7", m68080 },
+{"floadis", 4,	two(0xF000, 0x4400), two(0xF1C0, 0xFC7F), "IiDsF7", m68080 },
+{"floadiw", 4,	two(0xF000, 0x5000), two(0xF1C0, 0xFC7F), "IiDsF7", m68080 },
+{"fstoreib", 4,	two(0xF000, 0x7800), two(0xF1C0, 0xFC7F), "IiF7Ds", m68080 },
+{"fstoreid", 4,	two(0xF000, 0x7400), two(0xF1C0, 0xFC7F), "IiF7Ds", m68080 },
+{"fstoreil", 4,	two(0xF000, 0x6000), two(0xF1C0, 0xFC7F), "IiF7Ds", m68080 },
+{"fstoreis", 4,	two(0xF000, 0x6400), two(0xF1C0, 0xFC7F), "IiF7Ds", m68080 },
+{"fstoreiw", 4,	two(0xF000, 0x7000), two(0xF1C0, 0xFC7F), "IiF7Ds", m68080 },
 
 {"fmovecrx", 4,	two(0xF000, 0x5C00), two(0xF1FF, 0xFC00), "Ii#CF7", mfloat },
 

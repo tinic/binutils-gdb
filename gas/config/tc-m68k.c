@@ -1600,6 +1600,72 @@ m68080_vector_ea_ok (const struct m68k_op *op, char kind, char place)
     }
 }
 
+/* Return true if OPMODE, the low bits of the second word, is one of the
+   floating-point operations that the 68080 has in hardware.  Only these can
+   use e0 to e23.  */
+
+static bool
+m68080_hard_fpu_op (int opmode)
+{
+  switch (opmode & 0x7f)
+    {
+    case 0x00: case 0x40: case 0x44:	/* fmove */
+    case 0x01: case 0x03:		/* fint, fintrz */
+    case 0x04: case 0x41: case 0x45:	/* fsqrt */
+    case 0x18: case 0x58: case 0x5c:	/* fabs */
+    case 0x1a: case 0x5a: case 0x5e:	/* fneg */
+    case 0x20: case 0x60: case 0x64:	/* fdiv */
+    case 0x22: case 0x62: case 0x66:	/* fadd */
+    case 0x23: case 0x63: case 0x67:	/* fmul */
+    case 0x28: case 0x68: case 0x6c:	/* fsub */
+    case 0x24: case 0x27:		/* fsgldiv, fsglmul */
+    case 0x38: case 0x3a:		/* fcmp, ftst */
+      return true;
+    default:
+      return false;
+    }
+}
+
+/* Return true if OP is one of e0 to e23, which are also floating-point
+   registers.  */
+
+static bool
+m68080_e_reg_p (const struct m68k_op *op)
+{
+  return op->mode == DREG && op->bank != BANK0;
+}
+
+/* The 68080 has forms of these with a third operand for the result.  If
+   there is one, OP[2], take it away and return the bits of the bank prefix
+   that select it: its difference to OP[1].  */
+
+static int
+m68080_third_fpu_operand (const char *name, struct m68k_op *op)
+{
+  static const char *const names[] =
+    { "fadd", "fsub", "fmul", "fdiv", "fsadd", "fssub", "fsmul", "fsdiv",
+      "fdadd", "fdsub", "fdmul", "fddiv", "fsglmul", "fsgldiv" };
+  int reg[2];
+  unsigned int i;
+
+  for (i = 0; i < ARRAY_SIZE (names); i++)
+    if (startswith (name, names[i]))
+      break;
+  if (i == ARRAY_SIZE (names))
+    return -1;
+
+  for (i = 0; i < 2; i++)
+    if (op[i + 1].mode == FPREG)
+      reg[i] = op[i + 1].reg - FP0;
+    else if (m68080_e_reg_p (&op[i + 1]))
+      reg[i] = op[i + 1].bank * 8 + op[i + 1].reg - DATA0;
+    else
+      return -1;
+
+  reg[0] ^= reg[1];
+  return (reg[0] & 7) << 9 | (reg[0] >> 3) << 4;
+}
+
 /* Return the prefix that selects the 68080's additional registers for the
    instruction in the_ins, which has COUNT operands of the kinds ARGS, or 0
    if it uses none.  */
@@ -1665,6 +1731,7 @@ m68k_ip (char *instring)
   char c;
   int losing;
   int opsfound;
+  int third_operand = 0;
   struct m68k_op operands_backup[ARRAY_SIZE (the_ins.operands)];
   LITTLENUM_TYPE words[6];
   LITTLENUM_TYPE *wordp;
@@ -1782,6 +1849,16 @@ m68k_ip (char *instring)
       the_ins.operands[0].mode = CONTROL;
       the_ins.operands[0].reg = m68k_float_copnum;
       opsfound++;
+
+      if (opsfound == 4 && (current_architecture & m68080) != 0)
+	{
+	  n = m68080_third_fpu_operand (instring, &the_ins.operands[1]);
+	  if (n >= 0)
+	    {
+	      third_operand = n;
+	      opsfound--;
+	    }
+	}
     }
 
   /* We've got the operands.  Find an opcode that'll accept them.  */
@@ -2112,6 +2189,10 @@ m68k_ip (char *instring)
 		  break;
 
 		case ';':
+		  /* This would be a floating-point register, but the
+		     instruction can't use it.  */
+		  if (s[1] == 'x' && m68080_e_reg_p (opP))
+		    losing++;
 		  switch (opP->mode)
 		    {
 		    case AREG:
@@ -2260,7 +2341,18 @@ m68k_ip (char *instring)
 		  break;
 
 		case 'F':
-		  if (opP->mode != FPREG)
+		  if (m68080_e_reg_p (opP))
+		    {
+		      if (!m68080_hard_fpu_op (gettwo (opcode)))
+			losing++;
+		      /* With two of them, fmove could go either way.  */
+		      else if ((gettwo (opcode) & 0x407f) == 0x4000
+			       && startswith (instring, "fmov")
+			       && m68080_e_reg_p (&operands_backup[1])
+			       && m68080_e_reg_p (&operands_backup[2]))
+			losing++;
+		    }
+		  else if (opP->mode != FPREG)
 		    losing++;
 		  break;
 
@@ -2771,6 +2863,8 @@ m68k_ip (char *instring)
   the_ins.opcode[1] = gettwo (opcode);
 
   the_ins.bank = m68080_bank_prefix (the_ins.args, opsfound);
+  if (third_operand != 0)
+    the_ins.bank |= 0x7100 | third_operand;
 
   for (s = the_ins.args, opP = &the_ins.operands[0]; *s; s += 2, opP++)
     {
@@ -3680,7 +3774,7 @@ m68k_ip (char *instring)
 	  break;
 
 	case 'F':
-	  install_operand (s[1], opP->reg - FP0);
+	  install_operand (s[1], opP->reg - (opP->mode == DREG ? DATA0 : FP0));
 	  break;
 
 	case 'g':  /* EMAC ACCEXTx.  */
