@@ -6319,6 +6319,10 @@ struct save_opts
   int keep_locals;
   int short_refs;
   int architecture;
+  int not_architecture;
+  const struct m68k_cpu *arch;
+  const struct m68k_cpu *cpu;
+  int initialized;
   const enum m68k_register *control_regs;
   int quick;
   int rel32;
@@ -6344,6 +6348,10 @@ s_save (int ignore ATTRIBUTE_UNUSED)
   s->keep_locals = flag_keep_locals;
   s->short_refs = flag_short_refs;
   s->architecture = current_architecture;
+  s->not_architecture = not_current_architecture;
+  s->arch = selected_arch;
+  s->cpu = selected_cpu;
+  s->initialized = initialized;
   s->control_regs = control_regs;
   s->quick = m68k_quick;
   s->rel32 = m68k_rel32;
@@ -6378,7 +6386,17 @@ s_restore (int ignore ATTRIBUTE_UNUSED)
   flag_keep_locals = s->keep_locals;
   flag_short_refs = s->short_refs;
   current_architecture = s->architecture;
+  not_current_architecture = s->not_architecture;
+  selected_arch = s->arch;
+  selected_cpu = s->cpu;
   control_regs = s->control_regs;
+  if (initialized && !s->initialized)
+    {
+      /* .save came before the CPU was settled.  Settle it again from the
+	 options that were saved; .cpu stays invalid from here on.  */
+      initialized = 0;
+      m68k_finish_arch ();
+    }
   m68k_quick = s->quick;
   m68k_rel32 = s->rel32;
   listing = s->listing;
