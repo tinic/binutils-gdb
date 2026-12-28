@@ -23,6 +23,44 @@ if { ![istarget "powerpc*-*-*"]	} {
     return
 }
 
+# MorphOS uses its own ELF loader and linker emulations.
+if { [istarget "powerpc-*-morphos*"] } {
+    foreach test {loader drel drel-data drel-bss drel-sbss resident
+		  branch-local branch-global branch-same emit emit-r sdk mixed} {
+	run_dump_test "morphos-$test"
+    }
+    foreach test {relax relax-undef} {
+	run_dump_test "morphos-$test"
+	run_dump_test "morphos-$test" {{ld "-q"} {name "with -q"}}
+    }
+    run_dump_test "morphos-relax-final"
+    run_ld_link_tests {
+	{"MorphOS final link" "" "" "" {morphos.s} {} "morphos-exec"}
+	{"MorphOS partial link" "-r" "" "" {morphos.s} {} "morphos-rel"}
+    }
+    # ET_REL is also used for executables on MorphOS.
+    if { ![is_remote host] && $tcl_platform(platform) eq "unix"
+	 && [file exists tmpdir/morphos-exec] && [file exists tmpdir/morphos-rel] } {
+	set test "MorphOS sets execute permissions only on final links"
+	if { ([file attributes tmpdir/morphos-exec -permissions] & 0o100)
+	     && !([file attributes tmpdir/morphos-rel -permissions] & 0o111) } {
+	    pass $test
+	} else {
+	    fail $test
+	}
+    }
+    run_cc_link_tests {
+	{"MorphOS two-file GCC link" "" "-O2"
+	 {morphos-main.c morphos-value.c} {} "morphos-gcc"}
+    }
+    return
+}
+
+if { [istarget "powerpc-*-amigaos*"] } {
+    run_dump_test "amigaos-brel"
+    run_dump_test "amigaos-brel-strip"
+}
+
 if {[istarget "*-*-vxworks"]} {
     set ppcvxtests {
 	{"VxWorks shared library test 1 (default script)" "-shared" ""

@@ -122,6 +122,12 @@ enum {
   H_ABS8=0,H_ABS16,H_ABS32,H_ABS32SHORT,H_PC8,H_PC16,H_PC32,H_PC32SHORT,H_SD8,H_SD16,H_SD32,H_PC26
 };
 
+/* Shared howto_table indices for hunk, m68k ELF and PowerPC ELF relocs.  */
+enum {
+  R_ABS32, R_ABS16, R_ABS8, R_PC32, R_PC16, R_PC8,
+  R_SD32, R_SD16, R_SD8, R_PC26, R__MAX
+};
+
 /* Various structures.  */
 
 typedef struct amiga_reloc {
@@ -171,6 +177,7 @@ typedef struct amiga_per_section {
   raw_reloc_type *relocs;
   aname_list_type * sym_names;
   unsigned int gc_count;
+  bool ppc_code; /* Explicit HUNK_PPC_CODE rather than HUNK_CODE.  */
   bool strong_def; /* writer: a non-weak EXT_DEF is written for this section */
 } amiga_per_section_type;
 

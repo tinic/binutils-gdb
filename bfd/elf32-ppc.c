@@ -718,6 +718,23 @@ static reloc_howto_type ppc_elf_howto_raw[] = {
   /* Phony reloc to handle AIX style TOC entries.  */
   HOW (R_PPC_TOC16, 2, 16, 0xffff, 0, false, signed,
        ppc_elf_unhandled_reloc),
+
+  /* 32-bit relocation relative to _SDA_BASE_ */
+  HOW (R_PPC_MORPHOS_DREL, 4, 32, 0xffffffff, 0, false, bitfield,
+       bfd_elf_generic_reloc),
+
+  /* Lower 16 bits of a relocation relative to _SDA_BASE */
+  HOW (R_PPC_MORPHOS_DREL_LO, 2, 16, 0xffff, 0, false, dont,
+       bfd_elf_generic_reloc),
+
+  /* Upper 16 bits of a relocation relative to _SDA_BASE */
+  HOW (R_PPC_MORPHOS_DREL_HI, 2, 16, 0xffff, 16, false, dont,
+       bfd_elf_generic_reloc),
+
+  /* Upper 16 bits of a relocation relative to _SDA_BASE */
+  HOW (R_PPC_MORPHOS_DREL_HA, 2, 16, 0xffff, 16, false, dont,
+       bfd_elf_generic_reloc),
+
 };
 
 /* Initialize the ppc_elf_howto_table, so that linear accesses can be done.  */
@@ -885,6 +902,12 @@ ppc_elf_reloc_type_lookup (bfd *abfd ATTRIBUTE_UNUSED,
     case BFD_RELOC_PPC_REL16DX_HA:	r = R_PPC_REL16DX_HA;		break;
     case BFD_RELOC_VTABLE_INHERIT:	r = R_PPC_GNU_VTINHERIT;	break;
     case BFD_RELOC_VTABLE_ENTRY:	r = R_PPC_GNU_VTENTRY;		break;
+
+    /* Special MorphOS relocs. */
+    case BFD_RELOC_PPC_MORPHOS_DREL:	r = R_PPC_MORPHOS_DREL;		break;
+    case BFD_RELOC_PPC_MORPHOS_DREL_LO:	r = R_PPC_MORPHOS_DREL_LO;	break;
+    case BFD_RELOC_PPC_MORPHOS_DREL_HI:	r = R_PPC_MORPHOS_DREL_HI;	break;
+    case BFD_RELOC_PPC_MORPHOS_DREL_HA:	r = R_PPC_MORPHOS_DREL_HA;	break;
     }
 
   return ppc_elf_howto_table[r];
@@ -3158,6 +3181,10 @@ ppc_elf_check_relocs (bfd *abfd,
 	    }
 	  break;
 
+	case R_PPC_MORPHOS_DREL:
+	case R_PPC_MORPHOS_DREL_LO:
+	case R_PPC_MORPHOS_DREL_HI:
+	case R_PPC_MORPHOS_DREL_HA:
 	case R_PPC_SDAREL16:
 	  htab->sdata[0].sym->ref_regular = 1;
 	  /* Fall through.  */
@@ -6980,6 +7007,41 @@ count_and_swap_reloc_out (bfd *obfd, Elf_Internal_Rela *rel, asection *s)
   return swap_reloc_out (obfd, rel, loc, s);
 }
 
+/* MorphOS loads sections independently.  Retain the section-relative
+   relocation for the loader, with the addend relative to the symbol's
+   output section.  */
+static bool
+morphos_copy_reloc (bfd *obfd, asection *in, asection *sec,
+		    enum elf_ppc_reloc_type type, bfd_vma value,
+		    bfd_vma addend, bfd_vma offset)
+{
+  Elf_Internal_Rela out;
+  asection *os = in->output_section;
+  Elf_Internal_Shdr *hdr = _bfd_elf_single_rel_hdr (os);
+
+  if (sec == NULL || sec->output_section == NULL || hdr == NULL
+      || os->reloc_count >= hdr->sh_size / sizeof (Elf32_External_Rela))
+    {
+      bfd_set_error (bfd_error_bad_value);
+      return false;
+    }
+
+  if (in->sec_info_type == SEC_INFO_TYPE_STABS)
+    {
+      offset = _bfd_stab_section_offset (in, offset);
+      if (offset == (bfd_vma) -1)
+	return true;
+    }
+
+  out.r_offset = offset + in->output_offset;
+  out.r_info = ELF32_R_INFO (sec->output_section->target_index, type);
+  out.r_addend = value + addend - sec->output_section->vma;
+  bfd_elf32_swap_reloca_out (obfd, &out, hdr->contents
+			    + os->reloc_count * sizeof (Elf32_External_Rela));
+  ++os->reloc_count;
+  return true;
+}
+
 /* The RELOCATE_SECTION function is called by the ELF backend linker
    to handle the relocations for a section.
 
@@ -7033,6 +7095,13 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
   bool is_vxworks_tls;
   unsigned int picfixup_size = 0;
   struct ppc_elf_relax_info *relax_info = NULL;
+  /* The generic ELF writer handles all partial-link relocations,
+     including the HA/LO pair produced from an R_PPC_RELAX stub.  */
+  bool morphos = (!bfd_link_relocatable (info)
+		  && get_elf_backend_data (info->output_bfd)->target_os == is_morphos);
+  asection *ddr_sec = NULL;
+  asection *sdata_sec = NULL;
+  asection *sbss_sec = NULL;
 
 #ifdef DEBUG
   _bfd_error_handler ("ppc_elf_relocate_section called for %pB section %pA, "
@@ -7053,6 +7122,13 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
   /* Initialize howto table if not already done.  */
   if (!ppc_elf_howto_table[R_PPC_ADDR32])
     ppc_elf_howto_init ();
+
+  if (morphos)
+    {
+      ddr_sec = bfd_get_section_by_name (info->output_bfd, "ddrelocs");
+      sdata_sec = bfd_get_section_by_name (info->output_bfd, ".sdata");
+      sbss_sec = bfd_get_section_by_name (info->output_bfd, ".sbss");
+    }
 
   htab = ppc_elf_hash_table (info);
   local_got_offsets = elf_local_got_offsets (input_bfd);
@@ -7076,6 +7152,8 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
       asection *sec;
       struct elf_link_hash_entry *h;
       const char *sym_name;
+      bool copy = false;
+      bfd_vma offset2 = rel->r_offset;
       reloc_howto_type *howto;
       unsigned long r_symndx;
       bfd_vma relocation;
@@ -8159,6 +8237,19 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
 	case R_PPC_REL14:
 	case R_PPC_REL14_BRTAKEN:
 	case R_PPC_REL14_BRNTAKEN:
+	  /* MorphOS loads sections independently.  Even local branches
+	     have no fixed displacement across output sections.  */
+	  if (morphos && sec && sec->output_section
+	      && !bfd_is_abs_section (sec)
+	      && sec->output_section != input_section->output_section)
+	    {
+	      _bfd_error_handler
+		(_("%pB: %s relocation against %s crosses sections"),
+		 input_bfd, howto->name, sym_name);
+	      bfd_set_error (bfd_error_bad_value);
+	      return false;
+	    }
+
 	  /* If these relocations are not to a named symbol, they can be
 	     handled right here, no need to bother the dynamic linker.  */
 	  if (SYMBOL_CALLS_LOCAL (info, h)
@@ -8175,8 +8266,8 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
 	  /* fall through */
 
 	dodyn:
-	  if ((input_section->flags & SEC_ALLOC) == 0
-	      || is_vxworks_tls)
+	  if (!morphos && ((input_section->flags & SEC_ALLOC) == 0
+			   || is_vxworks_tls))
 	    break;
 
 	  if (bfd_link_pic (info)
@@ -8334,6 +8425,33 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
 		  break;
 		}
 	    }
+	  else if (morphos && sec && sec->output_section
+		   && !bfd_is_abs_section (sec))
+	    {
+	      asection *dst = sec->output_section;
+	      asection *src = input_section->output_section;
+
+	      if (r_type == R_PPC_REL32 && dst == src)
+		break;
+
+	      /* A resident image needs the offsets of all pointers
+		 within the per-instance data block.  */
+	      if (ddr_sec && r_type == R_PPC_ADDR32
+		  && (dst == sdata_sec || dst == sbss_sec)
+		  && (src == sdata_sec || src == sbss_sec))
+		{
+		  if (ddr_sec->size >= ddr_sec->rawsize)
+		    {
+		      bfd_set_error (bfd_error_bad_value);
+		      return false;
+		    }
+		  bfd_put_32 (info->output_bfd,
+			      src->vma + input_section->output_offset + offset2,
+			      ddr_sec->contents + ddr_sec->size);
+		  ddr_sec->size += 4;
+		}
+	      copy = true;
+	    }
 	  break;
 
 	case R_PPC_RELAX_PLT:
@@ -8397,12 +8515,14 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
 
 	      /* First insn is HA, second is LO.  */
 	      insn = *stub++;
-	      insn |= ((relocation + 0x8000) >> 16) & 0xffff;
+	      if (!morphos)
+		insn |= ((relocation + 0x8000) >> 16) & 0xffff;
 	      bfd_put_32 (input_bfd, insn, contents + insn_offset);
 	      insn_offset += 4;
 
 	      insn = *stub++;
-	      insn |= relocation & 0xffff;
+	      if (!morphos)
+		insn |= relocation & 0xffff;
 	      bfd_put_32 (input_bfd, insn, contents + insn_offset);
 	      insn_offset += 4;
 	      size -= 2;
@@ -8422,10 +8542,23 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
 	      wrel->r_offset = rel->r_offset + d_offset;
 	      wrel->r_info = ELF32_R_INFO (r_symndx, R_PPC_ADDR16_HA);
 	      wrel->r_addend = rel->r_addend;
+
+	      if (morphos
+		  && !morphos_copy_reloc (info->output_bfd, input_section, sec,
+				       R_PPC_ADDR16_HA, relocation, 0,
+				       offset2 + 2))
+		return false;
+
 	      memmove (wrel + 1, wrel, (relend - wrel - 1) * sizeof (*wrel));
 	      wrel++, rel++;
 	      wrel->r_offset += 4;
 	      wrel->r_info = ELF32_R_INFO (r_symndx, R_PPC_ADDR16_LO);
+
+	      if (morphos
+		  && !morphos_copy_reloc (info->output_bfd, input_section, sec,
+				       R_PPC_ADDR16_LO, relocation, 0,
+				       offset2 + 6))
+		return false;
 	    }
 	  else
 	    goto de_fault;
@@ -8583,6 +8716,8 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
 	      }
 	    addend -= SYM_VAL (sda);
 
+	    if (morphos)
+	      addend += sda->root.u.def.section->output_offset;
 	    name = bfd_section_name (sec->output_section);
 	    if (!(strcmp (name, ".sdata") == 0
 		  || strcmp (name, ".sbss") == 0))
@@ -8596,6 +8731,35 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
 		   howto->name,
 		   name);
 	      }
+	  }
+	  break;
+
+	case R_PPC_MORPHOS_DREL:
+	case R_PPC_MORPHOS_DREL_LO:
+	case R_PPC_MORPHOS_DREL_HI:
+	case R_PPC_MORPHOS_DREL_HA:
+	  {
+	    struct elf_link_hash_entry *sda = htab->sdata[0].sym;
+	    if (!sec || !sec->output_section || !is_static_defined (sda))
+	      {
+		unresolved_reloc = true;
+		break;
+	      }
+	    /* Only these two output sections share the r13 base.  The
+	       baserel script folds .data and .bss into them.  */
+	    const char *name = sec->output_section->name;
+	    if (strcmp (name, ".sdata") != 0 && strcmp (name, ".sbss") != 0)
+	      {
+		_bfd_error_handler
+		  (_("%pB: %s relocation against %s in wrong section %s"),
+		   input_bfd, howto->name, sym_name, name);
+		bfd_set_error (bfd_error_bad_value);
+		return false;
+	      }
+	    addend -= sda->root.u.def.value
+	      + sda->root.u.def.section->output_section->vma;
+	    if (r_type == R_PPC_MORPHOS_DREL_HA)
+	      addend += 0x8000;
 	  }
 	  break;
 
@@ -9058,6 +9222,9 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
 	case R_PPC_GOT_DTPREL16_HA:
 	  /* Add 0x10000 if sign bit in 0:15 is set.
 	     Bits 0:15 are not used.  */
+	  /* A retained relocation is adjusted by the loader.  */
+	  if (copy)
+	    break;
 	  addend += 0x8000;
 	  break;
 
@@ -9169,7 +9336,13 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
 	      howto = &alt_howto;
 	    }
 	}
-
+      if (copy)
+	{
+	  if (!morphos_copy_reloc (info->output_bfd, input_section, sec, r_type,
+				    relocation, addend, offset2))
+	    return false;
+	  continue;
+	}
       if (r_type == R_PPC_REL16DX_HA)
 	{
 	  /* Split field reloc isn't handled by _bfd_final_link_relocate.  */
@@ -10530,6 +10703,20 @@ ppc_elf_finish_dynamic_sections (struct bfd_link_info *info,
 #define elf_backend_action_discarded		ppc_elf_action_discarded
 #define elf_backend_init_index_section		_bfd_elf_init_1_index_section
 #define elf_backend_lookup_section_flags_hook	ppc_elf_lookup_section_flags
+
+#include "elf32-target.h"
+
+/* MorphOS Target */
+#undef TARGET_LITTLE_SYM
+#undef TARGET_LITTLE_NAME
+#undef TARGET_BIG_SYM
+#undef TARGET_BIG_NAME
+#undef ELF_TARGET_OS
+#undef elf32_bed
+#define TARGET_BIG_SYM		powerpc_elf32_morphos_vec
+#define TARGET_BIG_NAME		"elf32-morphos"
+#define ELF_TARGET_OS		is_morphos
+#define elf32_bed		elf32_powerpc_morphos_bed
 
 #include "elf32-target.h"
 

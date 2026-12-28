@@ -36,7 +36,7 @@ Disassembly of section .text:
 0+04a <foo\+(0x|)4a> movec %mbo,%d5
 0+04e <foo\+(0x|)4e> movec %mbo,%a5
 0+052 <foo\+(0x|)52> movec %d6,%cac
-0+056 <foo\+(0x|)56> movec %fp,%cac
+0+056 <foo\+(0x|)56> movec %a6,%cac
 0+05a <foo\+(0x|)5a> movec %d7,%mbo
 0+05e <foo\+(0x|)5e> movec %sp,%mbo
 0+062 <foo\+(0x|)62> movec %mbo,%d0

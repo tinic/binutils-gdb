@@ -1099,6 +1099,10 @@ case "${targ}" in
     targ_selvecs="rs6000_xcoff_vec powerpc_elf32_vec powerpc_elf32_le_vec powerpc_boot_vec"
     targ64_selvecs="powerpc_elf64_vec powerpc_elf64_le_vec"
     ;;
+  powerpc-*-warpos*)
+    targ_defvec=amiga_vec
+    targ_selvecs="aout_amiga_vec powerpc_elf32_vec"
+    ;;
   powerpcle-*-nto*)
     targ_defvec=powerpc_elf32_le_vec
     targ_selvecs="rs6000_xcoff_vec powerpc_elf32_vec powerpc_boot_vec"
@@ -1112,6 +1116,9 @@ case "${targ}" in
 
   pru-*-*)
     targ_defvec=pru_elf32_vec
+    ;;
+  powerpc-*-morphos*)
+    targ_defvec=powerpc_elf32_morphos_vec
     ;;
 
 #ifdef BFD64

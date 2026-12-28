@@ -662,6 +662,8 @@ powerpc-*-amigaos*)
 			targ_emul=amigaos
 			targ_extra_emuls=elf32ppc
 			;;
+powerpc-*-warpos*)	targ_emul=warpos
+			;;
 powerpc-*-freebsd* | powerpc-*-kfreebsd*-gnu)
 			targ_emul=elf32ppc_fbsd
 			targ_extra_emuls=elf32ppcsim
@@ -772,6 +774,8 @@ powerpc-*-beos*)	targ_emul=aixppc
 			targ_extra_ofiles=
 			;;
 powerpc-*-haiku*)	targ_emul=elf32ppchaiku
+			;;
+    powerpc-*-morphos*)	targ_emul=morphos ; targ_extra_emuls=morphos_baserel
 			;;
 powerpc-*-windiss*)	targ_emul=elf32ppcwindiss
 			;;

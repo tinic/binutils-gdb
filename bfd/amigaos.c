@@ -305,7 +305,6 @@ error_print (const char *fmt, ...)
 #define DPRINT(L,x)
 #endif
 
-enum {R_ABS32=0,R_ABS16,R_ABS8,R_PC32,R_PC16,R_PC8,R_SD32,R_SD16,R_SD8,R_PC26,R__MAX};
 reloc_howto_type howto_table[R__MAX] =
 {
 	HOWTO(H_ABS32,   /* type */
@@ -509,9 +508,11 @@ amiga_object_p (bfd * abfd)
 	  }
     }
 
-  /* Set default architecture to m68k:68000.  */
-  /* So we can link on 68000 AMIGAs... */
+  /* Hunk headers do not encode the processor.  Prefer the traditional
+     m68k default where supported, falling back to PowerPC for WarpOS.  */
   abfd->arch_info = bfd_scan_arch ("m68k:68000");
+  if (abfd->arch_info == NULL)
+    abfd->arch_info = bfd_scan_arch ("powerpc:common");
 
   return _bfd_no_cleanup;
 }
@@ -621,6 +622,8 @@ amiga_skip_loadfile_section (const char *name)
 	  && (strcmp (name, ".stab") == 0
 	      || strcmp (name, ".stabstr") == 0
 	      || strcmp (name, ".dwarf2") == 0
+	      || strcmp (name, ".comment") == 0
+	      || strcmp (name, ".gnu.attributes") == 0
 	      || amiga_is_lto_section_name (name)));
 }
 
@@ -1277,6 +1280,8 @@ amiga_handle_cdb_hunk (
 
       amiga_per_section(current_section)->disk_size = len; /* size on disk */
       amiga_per_section(current_section)->attribute = hunk_attribute;
+      amiga_per_section (current_section)->ppc_code
+	= HUNK_VALUE (hunk_type) == HUNK_PPC_CODE;
 
       /* SBF: reserve symbol space for parsed stabs. */
       if (HUNK_VALUE (hunk_type) == HUNK_DEBUG && current_name && (0 == strcmp (current_name, ".stab")))
@@ -2219,7 +2224,7 @@ amiga_write_object_contents (
 	}
       n[3] = 0;
       n[4] = n[2] > 0 ? n[2]-1 : 0;
-      if (!write_longs (n, 5, abfd))
+      if (bfd_seek (abfd, 0, SEEK_SET) != 0 || !write_longs (n, 5, abfd))
 	return false;
 
       /* The table of a -resident program, written at the end of .text.  */
@@ -4268,6 +4273,8 @@ amiga_set_arch_mach (
      unsigned long machine)
 {
   bfd_default_set_arch_mach(abfd, arch, machine);
+  if (arch == bfd_arch_powerpc)
+    return true;
   if (arch == bfd_arch_m68k)
     {
       switch (machine)
@@ -4597,6 +4604,8 @@ amiga_archive_p (
   if (bfd_seek (abfd, 0, SEEK_SET) != 0)
     return NULL;
   abfd->arch_info = bfd_scan_arch ("m68k:68000");
+  if (abfd->arch_info == NULL)
+    abfd->arch_info = bfd_scan_arch ("powerpc:common");
 
   if (amiga_mkarchive (abfd))
     {
@@ -5211,7 +5220,8 @@ const bfd_target amiga_vec =
   0,				/* match priority.  */
 
   false, // do not keep unused symbols
-  true,
+  false, /* merge_sections: the hunk writer has no _bfd_write_merged_section
+	    path, so SEC_MERGE sections must be copied verbatim.  */
   bfd_getb64, bfd_getb_signed_64, bfd_putb64,
   bfd_getb32, bfd_getb_signed_32, bfd_putb32,
   bfd_getb16, bfd_getb_signed_16, bfd_putb16, /* data */

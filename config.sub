@@ -2150,6 +2150,7 @@ case $os in
 	| vsta* \
 	| vxsim* \
 	| vxworks* \
+	| warpos* \
 	| wasi* \
 	| watchos* \
 	| wince* \

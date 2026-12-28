@@ -10,7 +10,7 @@
 .*: +file format amiga
 #...
 0+ <.*>:
- +0:	203c 0000 0000 	movel #0,d0
+ +0:	203c 0000 0000 	movel #0,%d0
  +6:	6706           	beqs .*
  +8:	4eb9 0000 0000 	jsr 0 .*
  +e:	4e75           	rts

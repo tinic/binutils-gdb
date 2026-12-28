@@ -266,7 +266,11 @@ const pseudo_typeS md_pseudo_table[] =
 /* Structure to hold information about predefined registers.  */
 struct pd_reg
   {
+#ifdef TE_MORPHOS
+    char name[7];
+#else
     char name[6];
+#endif
     unsigned short value;
     unsigned short flags;
   };
@@ -648,6 +652,10 @@ static const struct pd_reg pre_defined_registers[] =
   { "v7", 7, PPC_OPERAND_VR },
   { "v8", 8, PPC_OPERAND_VR },
   { "v9", 9, PPC_OPERAND_VR },
+
+#ifdef TE_MORPHOS
+  { "vrsave", 256, PPC_OPERAND_SPR },
+#endif
 
   /* Vector Scalar (VSX) registers (ISA 2.06).  */
   { "vs.0", 0, PPC_OPERAND_VSR },
@@ -1098,6 +1106,17 @@ const struct option md_longopts[] = {
 };
 const size_t md_longopts_size = sizeof (md_longopts);
 
+/* Keep the MorphOS SDK spelling local to the assembler.  */
+static const char *
+ppc_cpu_alias (const char *name)
+{
+#ifdef TE_MORPHOS
+  if (strcmp (name, "vec") == 0)
+    return "altivec";
+#endif
+  return name;
+}
+
 int
 md_parse_option (int c, const char *arg)
 {
@@ -1170,7 +1189,7 @@ md_parse_option (int c, const char *arg)
       break;
 
     case 'm':
-      new_cpu = ppc_parse_cpu (ppc_cpu, &sticky, arg);
+      new_cpu = ppc_parse_cpu (ppc_cpu, &sticky, ppc_cpu_alias (arg));
       /* "raw" is only valid for the disassembler.  */
       if (new_cpu != 0 && (new_cpu & PPC_OPCODE_RAW) == 0)
 	{
@@ -1382,6 +1401,10 @@ PowerPC options:\n"));
 -many                   generate code for any architecture (PWR/PWRX/PPC)\n"));
   fprintf (stream, _("\
 -maltivec               generate code for AltiVec\n"));
+#ifdef TE_MORPHOS
+  fprintf (stream, _("\
+-mvec                   alias for -maltivec\n"));
+#endif
   fprintf (stream, _("\
 -mvsx                   generate code for Vector-Scalar (VSX) instructions\n"));
   fprintf (stream, _("\
@@ -1522,7 +1545,9 @@ ppc_target_format (void)
 #endif
 #endif
 #ifdef OBJ_ELF
-# if TE_AMIGAOS
+# ifdef TE_MORPHOS
+  return "elf32-morphos";
+# elif defined (TE_AMIGAOS)
   return "elf32-powerpc-amigaos";
 # else
 #  ifdef TE_FreeBSD
@@ -2142,6 +2167,18 @@ ppc_elf_suffix (char **str_p, expressionS *exp_p)
     MAP ("got@tprel@l",		BFD_RELOC_PPC_GOT_TPREL16_LO),
     MAP ("got@tprel@h",		BFD_RELOC_PPC_GOT_TPREL16_HI),
     MAP ("got@tprel@ha",	BFD_RELOC_PPC_GOT_TPREL16_HA),
+
+#ifdef TE_MORPHOS
+    /* MorphOS specific relocs */
+    MAP ("drel",			BFD_RELOC_PPC_MORPHOS_DREL),
+    MAP ("drell",			BFD_RELOC_PPC_MORPHOS_DREL_LO),
+    MAP ("drelh",			BFD_RELOC_PPC_MORPHOS_DREL_HI),
+    MAP ("drelha",			BFD_RELOC_PPC_MORPHOS_DREL_HA),
+    MAP ("drel@l",			BFD_RELOC_PPC_MORPHOS_DREL_LO),
+    MAP ("drel@h",			BFD_RELOC_PPC_MORPHOS_DREL_HI),
+    MAP ("drel@ha",			BFD_RELOC_PPC_MORPHOS_DREL_HA),
+
+#endif
     MAP32 ("fixup",		BFD_RELOC_CTOR),
     MAP32 ("plt",		BFD_RELOC_24_PLT_PCREL),
     MAP32 ("pltrel24",		BFD_RELOC_24_PLT_PCREL),
@@ -3097,6 +3134,11 @@ fixup_size (bfd_reloc_code_real_type reloc, bool *pc_relative)
     case BFD_RELOC_PPC_TPREL16_HA:
     case BFD_RELOC_PPC_TPREL16_HI:
     case BFD_RELOC_PPC_TPREL16_LO:
+#ifdef TE_MORPHOS
+    case BFD_RELOC_PPC_MORPHOS_DREL_LO:
+    case BFD_RELOC_PPC_MORPHOS_DREL_HI:
+    case BFD_RELOC_PPC_MORPHOS_DREL_HA:
+#endif
 #ifdef TE_AMIGAOS
     case BFD_RELOC_PPC_AMIGAOS_BREL_LO:
     case BFD_RELOC_PPC_AMIGAOS_BREL_HI:
@@ -3166,6 +3208,9 @@ fixup_size (bfd_reloc_code_real_type reloc, bool *pc_relative)
     case BFD_RELOC_PPC_VLE_SDAREL_LO16D:
     case BFD_RELOC_PPC64_TLS_PCREL:
     case BFD_RELOC_RVA:
+#ifdef TE_MORPHOS
+    case BFD_RELOC_PPC_MORPHOS_DREL:
+#endif
 #ifdef TE_AMIGAOS
     case BFD_RELOC_PPC_AMIGAOS_BREL:
 #endif
@@ -5965,7 +6010,7 @@ ppc_machine (int ignore ATTRIBUTE_UNUSED)
 	    }
 	  new_cpu = ppc_parse_cpu (ppc_cpu,
 				   sec == NULL ? &sticky : &machine_sticky,
-				   cpu_string);
+				   ppc_cpu_alias (cpu_string));
 	  if (new_cpu != 0)
 	    ppc_cpu = new_cpu;
 	  else
@@ -7690,6 +7735,12 @@ md_apply_fix (fixS *fixP, valueT *valP, segT seg)
 	case BFD_RELOC_16:
 	case BFD_RELOC_16_PCREL:
 	case BFD_RELOC_8:
+#ifdef TE_MORPHOS
+	case BFD_RELOC_PPC_MORPHOS_DREL:
+	case BFD_RELOC_PPC_MORPHOS_DREL_LO:
+	case BFD_RELOC_PPC_MORPHOS_DREL_HI:
+	case BFD_RELOC_PPC_MORPHOS_DREL_HA:
+#endif
 	  break;
 
 	default:

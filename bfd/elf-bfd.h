@@ -613,7 +613,8 @@ enum elf_target_os
   is_normal,
   is_solaris,	/* Solaris.  */
   is_vxworks,	/* VxWorks.  */
-  is_amigaos	/* AmigaOS.  */
+  is_amigaos,	/* AmigaOS.  */
+  is_morphos	/* MorphOS.  */
 };
 
 /* Used by bfd_sym_from_r_symndx to cache a small number of local
@@ -1022,7 +1023,7 @@ struct elf_backend_data
   ENUM_BITFIELD (elf_target_id) target_id : 8;
 
   /* Target OS.  */
-  ENUM_BITFIELD (elf_target_os) target_os : 2;
+  ENUM_BITFIELD (elf_target_os) target_os : 3;
 
   /* True if object files must have exactly matching osabi.  False if
      other osabi values are allowed.  */

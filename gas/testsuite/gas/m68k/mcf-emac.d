@@ -1,6 +1,7 @@
 #name: mcf-emac
 #objdump: -d --architecture=m68k:cfv4e
 #as: -mcfv4e
+#notarget: m68k-*-amigaos*
 
 .*:     file format .*
 

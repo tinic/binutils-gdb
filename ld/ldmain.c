@@ -983,6 +983,11 @@ main (int argc, char **argv)
 
     /* Print error messages for any missing symbols, for any warning
      symbols, and possibly multiple definitions.  */
+  bool morphos = strcmp (bfd_get_target (link_info.output_bfd),
+			 "elf32-morphos") == 0;
+  if (morphos)
+    link_info.output_bfd->flags &= ~EXEC_P;
+  else
 #ifdef __amigaos4__
   /* Make all files executable, even relocatable files */
     link_info.output_bfd->flags |= EXEC_P;
@@ -1055,6 +1060,10 @@ main (int argc, char **argv)
   else
     {
       bfd *obfd = link_info.output_bfd;
+      /* MorphOS executables use ET_REL.  After writing the ELF header,
+	 mark final links executable for bfd_close.  */
+      if (morphos && bfd_link_executable (&link_info))
+	obfd->flags |= EXEC_P;
       link_info.output_bfd = NULL;
       if (!bfd_close (obfd))
 	fatal (_("%P: %s: final close failed: %E\n"), output_filename);
@@ -1588,6 +1597,14 @@ multiple_definition (struct bfd_link_info *info,
       && bfd_is_abs_section (osec)
       && bfd_is_abs_section (nsec)
       && nval == oval)
+    return;
+
+  /* GCC 4 and 5 use --defsym for __abox__.  Accept the same marker
+     from a MorphOS object file.  */
+  if (strcmp (bfd_get_target (info->output_bfd), "elf32-morphos") == 0
+      && strcmp (h->root.string, "__abox__") == 0
+      && h->type == bfd_link_hash_defined
+      && bfd_is_abs_section (osec))
     return;
 
   /* If either section has the output_section field set to

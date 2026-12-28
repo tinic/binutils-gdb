@@ -1,6 +1,7 @@
 #name: mcf-mac
 #objdump: -d --architecture=m68k:5407
 #as: -m5407
+#notarget: m68k-*-amigaos*
 
 .*:     file format .*
 

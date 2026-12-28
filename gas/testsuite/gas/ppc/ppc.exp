@@ -53,6 +53,11 @@ if { [is_xcoff_format] } then {
     run_dump_test "groupnop"
 }
 
+if { [istarget powerpc-*-morphos*] } then {
+    run_dump_test "morphos-drel"
+    run_dump_test "morphos-vec"
+}
+
 # These tests are currently ELF specific, only because nobody has
 # converted them to look for XCOFF relocations.
 if { ![is_elf_format] } then {

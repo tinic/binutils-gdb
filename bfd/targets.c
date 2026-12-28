@@ -853,6 +853,7 @@ extern const bfd_target powerpc_elf32_amigaos_vec;
 extern const bfd_target powerpc_elf32_vec;
 extern const bfd_target powerpc_elf32_le_vec;
 extern const bfd_target powerpc_elf32_fbsd_vec;
+extern const bfd_target powerpc_elf32_morphos_vec;
 extern const bfd_target powerpc_elf32_vxworks_vec;
 extern const bfd_target powerpc_elf64_vec;
 extern const bfd_target powerpc_elf64_le_vec;
@@ -1241,6 +1242,7 @@ static const bfd_target * const _bfd_target_vector[] =
 	&powerpc_elf32_vec,
 	&powerpc_elf32_le_vec,
 	&powerpc_elf32_fbsd_vec,
+	&powerpc_elf32_morphos_vec,
 	&powerpc_elf32_vxworks_vec,
 #ifdef BFD64
 	&powerpc_elf64_vec,

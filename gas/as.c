@@ -104,6 +104,11 @@ int verbose = 0;
    MD_AFTER_PARSE_ARGS.  */
 int flag_dwarf_cie_version = -1;
 
+#if defined(MORPHOS_TARGET) && defined(MORPHOS_SDK_RELEASE_ID)
+extern void morphos_add_sdkid_if_missing (void);
+int flag_no_inject_sdkid = 0;
+#endif
+
 /* The maximum level of DWARF DEBUG information we should manufacture.
    This defaults to 3 unless overridden by a command line option.  */
 unsigned int dwarf_level = 3;
@@ -531,6 +536,9 @@ parse_args (int * pargc, char *** pargv)
       OPTION_RELOC_SECTION_SYM
     /* When you add options here, check that they do
        not collide with OPTION_MD_BASE.  See as.h.  */
+#if defined(MORPHOS_TARGET) && defined(MORPHOS_SDK_RELEASE_ID)
+     ,OPTION_NO_INJECT_SDKID
+#endif
     };
 
   static const struct option std_longopts[] =
@@ -621,6 +629,9 @@ parse_args (int * pargc, char *** pargv)
     ,{"info", no_argument, NULL, OPTION_INFO}
     ,{"warn", no_argument, NULL, OPTION_WARN}
     ,{"multibyte-handling", required_argument, NULL, OPTION_MULTIBYTE_HANDLING}
+#if defined(MORPHOS_TARGET) && defined(MORPHOS_SDK_RELEASE_ID)
+    ,{"no-inject-sdkid", no_argument, NULL, OPTION_NO_INJECT_SDKID}
+#endif
   };
 
   /* Construct the option lists from the standard list and the target
@@ -1204,6 +1215,12 @@ This program has absolutely no warranty.\n"));
 
 	case OPTION_HASH_TABLE_SIZE:
 	  break;
+
+#if defined(MORPHOS_TARGET) && defined(MORPHOS_SDK_RELEASE_ID)
+	case OPTION_NO_INJECT_SDKID:
+	  flag_no_inject_sdkid = 1;
+	  break;
+#endif
 	}
     }
 
@@ -1531,6 +1548,11 @@ main (int argc, char ** argv)
 
 #ifdef md_finish
   md_finish ();
+#endif
+
+#if defined(MORPHOS_TARGET) && defined(MORPHOS_SDK_RELEASE_ID)
+  if (! flag_no_inject_sdkid)
+    morphos_add_sdkid_if_missing ();
 #endif
 
 #if defined OBJ_ELF || defined OBJ_MAYBE_ELF

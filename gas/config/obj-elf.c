@@ -2471,6 +2471,80 @@ obj_elf_ident (int ignore ATTRIBUTE_UNUSED)
 #endif
 }
 
+#if defined(MORPHOS_TARGET) && defined(MORPHOS_SDK_RELEASE_ID)
+void morphos_add_sdkid_if_missing(void);
+void morphos_add_sdkid_if_missing(void)
+{
+  bool morphos_sdkid_seen = false;
+
+  if (comment_section && seg_not_empty_p (comment_section))
+    {
+      segT old_section = now_seg;
+      int old_subsection = now_subseg;
+      size_t sz;
+      fragS *f;
+      subseg_set (comment_section, 0);
+
+      /* Get last fragment size */
+      size_t last_size = frag_now_fix_octets ();
+      sz = last_size;
+      /* Calculate total size of the comment section so far */
+      for (f = frchain_now->frch_root; f; f = f->fr_next)
+	{
+	  if (f->fr_type != rs_fill)
+	    continue;
+	  if (frchain_now->frch_last != f)
+	    sz += f->fr_fix;
+	}
+
+      if (sz)
+	{
+	  char *msg = xmalloc (sz);
+	  char *ptr = msg;
+	  for (f = frchain_now->frch_root; f; f = f->fr_next)
+	    {
+	      size_t fix = f == frchain_now->frch_last ? last_size : f->fr_fix;
+	      if (f->fr_type != rs_fill)
+		continue;
+
+	      memcpy (ptr, f->fr_literal, fix);
+	      ptr += fix;
+	    }
+
+	  /* Only count SDK IDs at the start of a .comment record.  */
+	  ptr = msg;
+	  while (ptr < msg + sz)
+	    {
+	      char *nul = memchr (ptr, 0, msg + sz - ptr);
+	      if (!nul)
+		break;
+	      if (startswith (ptr, "MorphOS_SDK: "))
+		{
+		  morphos_sdkid_seen = true;
+		  break;
+		}
+	      ptr = nul + 1;
+	    }
+
+	  free (msg);
+	}
+      subseg_set (old_section, old_subsection);
+    }
+
+  /* If there isn't the SDK ID yet, add it to a .comment section */
+  if (! morphos_sdkid_seen)
+    {
+      char *oldlineptr = input_line_pointer;
+#define xstr_(s) str_(s)
+#define str_(s) #s
+      char data[] = "\"MorphOS_SDK: " xstr_(MORPHOS_SDK_RELEASE_ID) "\"";
+      input_line_pointer = data;
+      obj_elf_ident (0);
+      input_line_pointer = oldlineptr;
+    }
+}
+#endif
+
 #ifdef INIT_STAB_SECTION
 
 /* The first entry in a .stabs section is special.  */

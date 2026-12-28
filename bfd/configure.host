@@ -97,4 +97,6 @@ mips*-*-riscos*)	HDEFINES="-G 4" ;;
 			ac_cv_header_sys_time_h=no
 			ac_cv_header_unistd_h=no
 			;;
+
+    powerpc-*-morphos*)	HDEFINES="-D_LARGEFILE64_SOURCE" ;;
 esac

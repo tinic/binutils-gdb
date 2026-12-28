@@ -348,7 +348,8 @@ struct m68k_it
 
   short bank;
 
-  struct m68k_op operands[6];
+  /* Up to six, and the coprocessor number that m68k_ip adds.  */
+  struct m68k_op operands[7];
 #ifdef AMIGA_MOT
   bool source_disp;
   bool raw_fp_immediate;
@@ -1622,7 +1623,7 @@ m68k_ip (char *instring)
   char c;
   int losing;
   int opsfound;
-  struct m68k_op operands_backup[6];
+  struct m68k_op operands_backup[ARRAY_SIZE (the_ins.operands)];
   LITTLENUM_TYPE words[6];
   LITTLENUM_TYPE *wordp;
   unsigned long ok_arch = 0;
@@ -1724,6 +1725,12 @@ m68k_ip (char *instring)
 #endif
   for (opP = &the_ins.operands[0]; *p; opP++)
     {
+      if (opP == &the_ins.operands[ARRAY_SIZE (the_ins.operands) - 1])
+	{
+	  the_ins.error = _("too many operands");
+	  return;
+	}
+
       p = crack_operand (p, opP);
 
       if (opP->error)
@@ -2869,16 +2876,12 @@ m68k_ip (char *instring)
 		  valueT val;
 		  int gencnt;
 
-#ifdef AMIGA_MOT
-		  if (amiga_mot && op (&opP->disp) != O_constant)
+		  if (op (&opP->disp) != O_constant)
 		    {
-		      opP->error = _("floating-point immediate must be constant");
+		      opP->error
+			= _("floating-point immediate must be a constant");
 		      break;
 		    }
-#endif
-		  /* Can other cases happen here?  */
-		  if (op (&opP->disp) != O_constant)
-		    abort ();
 
 		  val = (valueT) offs (&opP->disp);
 		  gencnt = 0;

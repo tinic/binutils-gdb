@@ -9756,6 +9756,9 @@ elf_link_adjust_relocs (bfd *abfd,
   unsigned int count = reldata->count;
   struct elf_link_hash_entry **rel_hash = reldata->hashes;
 
+  if (bed->target_os == is_morphos && !bfd_link_relocatable (info))
+    reldata->hdr->sh_size = sec->reloc_count * reldata->hdr->sh_entsize;
+
   if (reldata->hdr->sh_entsize == bed->s->sizeof_rel)
     {
       swap_in = bed->s->swap_reloc_in;
@@ -10920,7 +10923,8 @@ elf_link_output_extsym (struct bfd_hash_entry *bh, void *data)
 	    sym.st_value = h->root.u.def.value + input_sec->output_offset;
 	    if (!bfd_link_relocatable (flinfo->info))
 	      {
-		sym.st_value += input_sec->output_section->vma;
+		if (bed->target_os != is_morphos)
+		  sym.st_value += input_sec->output_section->vma;
 		if (h->type == STT_TLS)
 		  {
 		    asection *tls_sec = elf_hash_table (flinfo->info)->tls_sec;
@@ -11580,7 +11584,8 @@ elf_link_input_bfd (struct elf_final_link_info *flinfo, bfd *input_bfd)
       osym.st_value += isec->output_offset;
       if (!bfd_link_relocatable (flinfo->info))
 	{
-	  osym.st_value += isec->output_section->vma;
+	  if (bed->target_os != is_morphos)
+	    osym.st_value += isec->output_section->vma;
 	  if (ELF_ST_TYPE (osym.st_info) == STT_TLS)
 	    {
 	      /* STT_TLS symbols are relative to PT_TLS segment base.  */
@@ -12135,7 +12140,8 @@ elf_link_input_bfd (struct elf_final_link_info *flinfo, bfd *input_bfd)
 			  sym.st_value += sec->output_offset;
 			  if (!bfd_link_relocatable (flinfo->info))
 			    {
-			      sym.st_value += osec->vma;
+			      if (bed->target_os != is_morphos)
+				sym.st_value += osec->vma;
 			      if (ELF_ST_TYPE (sym.st_info) == STT_TLS)
 				{
 				  struct elf_link_hash_table *htab
@@ -12624,6 +12630,11 @@ _bfd_elf_final_link (bfd *obfd, struct bfd_link_info *info)
   Elf_Internal_Shdr *symtab_shndx_hdr;
   elf_backend_data *obed = get_elf_backend_data (obfd);
   struct elf_outext_info eoinfo;
+  bool morphos = obed->target_os == is_morphos;
+  bfd_size_type max_datadata_reloc_count = 0;
+  asection *ddr_sec = NULL;
+  asection *sdata_sec = NULL;
+  asection *sbss_sec = NULL;
   bool merged;
   size_t relativecount;
   size_t relr_entsize;
@@ -12638,10 +12649,24 @@ _bfd_elf_final_link (bfd *obfd, struct bfd_link_info *info)
   if (bfd_link_pic (info))
     obfd->flags |= DYNAMIC;
 
+  if (morphos)
+    {
+      /* A final MorphOS link already emits the loader's subset of
+	 relocations.  Generic ELF emission would overwrite that table.  */
+      if (info->emitrelocations && !bfd_link_relocatable (info))
+	{
+	  _bfd_error_handler
+	    (_("--emit-relocs is not supported for MorphOS final links"));
+	  bfd_set_error (bfd_error_bad_value);
+	  return false;
+	}
+      bfd_set_start_address (obfd, 0);
+    }
+
   dynamic = htab->dynamic_sections_created;
   dynobj = htab->dynobj;
 
-  emit_relocs = (bfd_link_relocatable (info)
+  emit_relocs = (morphos || bfd_link_relocatable (info)
 		 || info->emitrelocations);
 
   memset (&flinfo, 0, sizeof (flinfo));
@@ -12727,6 +12752,9 @@ _bfd_elf_final_link (bfd *obfd, struct bfd_link_info *info)
     }
   if (sections_removed)
     bfd_fix_excluded_sec_syms (info);
+
+  if (morphos)
+    ddr_sec = bfd_get_section_by_name (obfd, "ddrelocs");
 
   /* Count up the number of relocations we will output for each output
      section, so that we know the sizes of the reloc sections.  We
@@ -12899,6 +12927,18 @@ _bfd_elf_final_link (bfd *obfd, struct bfd_link_info *info)
 	    }
 	}
 
+      if (morphos)
+	{
+	  if (strcmp (o->name, ".sdata") == 0)
+	    sdata_sec = o;
+	  else if (strcmp (o->name, ".sbss") == 0)
+	    sbss_sec = o;
+	  else
+	    bfd_set_section_vma (o, 0);
+	  if (o == sdata_sec || o == sbss_sec)
+	    max_datadata_reloc_count += o->reloc_count;
+	}
+
       if (o->reloc_count > 0)
 	o->flags |= SEC_RELOC;
       else
@@ -12920,6 +12960,20 @@ _bfd_elf_final_link (bfd *obfd, struct bfd_link_info *info)
 
   if (! bfd_link_relocatable (info) && merged)
     elf_link_hash_traverse (htab, _bfd_elf_link_sec_merge_syms, obfd);
+
+  /* The loader allocates .sdata and .sbss as one r13-relative block.  */
+  if (sdata_sec)
+    {
+      if (sbss_sec)
+	{
+	  unsigned int align = bfd_section_alignment (sbss_sec);
+	  if (align > bfd_section_alignment (sdata_sec))
+	    bfd_set_section_alignment (sdata_sec, align);
+	  sdata_sec->rawsize = align_power (sdata_sec->size, align);
+	  bfd_set_section_vma (sbss_sec, sdata_sec->rawsize);
+	}
+      bfd_set_section_vma (sdata_sec, 0);
+    }
 
   /* Figure out the file positions for everything but the symbol table
      and the relocs.  We set symcount to force assign_section_numbers
@@ -12952,6 +13006,10 @@ _bfd_elf_final_link (bfd *obfd, struct bfd_link_info *info)
 	 to count upwards while actually outputting the relocations.  */
       esdo->rel.count = 0;
       esdo->rela.count = 0;
+
+      /* Only final MorphOS links append loader relocations.  */
+      if (morphos && !bfd_link_relocatable (info))
+	o->reloc_count = 0;
 
       if ((esdo->this_hdr.sh_offset == (file_ptr) -1)
 	  && !bfd_section_is_ctf (o))
@@ -13041,7 +13099,7 @@ _bfd_elf_final_link (bfd *obfd, struct bfd_link_info *info)
 		{
 		  o->target_index = bfd_get_symcount (obfd);
 		  elfsym.st_shndx = i;
-		  if (!bfd_link_relocatable (info))
+		  if (!morphos && !bfd_link_relocatable (info))
 		    elfsym.st_value = o->vma;
 		  if (name_local_sections)
 		    name = o->name;
@@ -13155,6 +13213,16 @@ _bfd_elf_final_link (bfd *obfd, struct bfd_link_info *info)
       && !obed->finish_relative_relocs (info))
     info->callbacks->fatal
       (_("%P: %pB: failed to finish relative relocations\n"), obfd);
+
+  if (ddr_sec)
+    {
+      /* Size tracks bytes used, rawsize the capacity including the count.  */
+      ddr_sec->size = 4;
+      ddr_sec->rawsize = (max_datadata_reloc_count + 1) * 4;
+      ddr_sec->contents = bfd_malloc (ddr_sec->rawsize);
+      if (!ddr_sec->contents)
+	goto error_return;
+    }
 
   /* Since ELF permits relocations to be against local symbols, we
      must have the local symbols available when we do the relocations.
@@ -13276,6 +13344,12 @@ _bfd_elf_final_link (bfd *obfd, struct bfd_link_info *info)
 						     elf_link_output_symstrtab))
 	goto error_return;
     }
+
+  /* MorphOS loads sections independently.  Wait until the r13 offsets
+     into .sbss have been resolved before zeroing the section addresses.  */
+  if (morphos)
+    for (i = 1; i < elf_numsections (obfd); ++i)
+      elf_elfsections (obfd)[i]->sh_addr = 0;
 
   /* That wrote out all the local symbols.  Finish up the symbol table
      with the global symbols. Even if we want to strip everything we
@@ -13421,6 +13495,18 @@ _bfd_elf_final_link (bfd *obfd, struct bfd_link_info *info)
 	 section.  */
       Elf_Internal_Shdr *symstrtab_hdr = NULL;
       file_ptr off = symtab_hdr->sh_offset + symtab_hdr->sh_size;
+      if (ddr_sec)
+	{
+	  Elf_Internal_Shdr *hdr = &elf_section_data (ddr_sec)->this_hdr;
+	  bfd_size_type count = ddr_sec->size / 4 - 1;
+	  bfd_put_32 (obfd, count ? count : 0xffffffff, ddr_sec->contents);
+	  hdr->sh_size = ddr_sec->rawsize = ddr_sec->size;
+	  hdr->sh_addralign = 4;
+	  off = _bfd_elf_assign_file_position_for_section (hdr, off, true, 0);
+	  if (!bfd_set_section_contents (obfd, ddr_sec, ddr_sec->contents,
+					 0, hdr->sh_size))
+	    goto error_return;
+	}
 
       if (elf_symtab_shndx_list (obfd))
 	{

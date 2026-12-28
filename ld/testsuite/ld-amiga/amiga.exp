@@ -18,6 +18,59 @@
 # Foundation, Inc., 51 Franklin Street - Fifth Floor, Boston,
 # MA 02110-1301, USA.
 
+if { [istarget powerpc-*-warpos*] } {
+    run_dump_test "warpos"
+    run_dump_test "warpos-fixed"
+    run_dump_test "warpos-weak"
+    run_dump_test "warpos-rel32"
+    run_dump_test "warpos-rel32-load"
+    run_dump_test "warpos-eh"
+    run_dump_test "warpos-unsupported"
+
+    # The WarpOS assembler writes PowerPC ELF.  Supply a 68k HUNK_UNIT
+    # directly: bsr.l to another hunk must become an absolute jsr.
+    set test "WarpOS cross-hunk branch in a 68k startup stub"
+    set stub {
+	999 0
+	1000 2 0x2e746578 0x74000000
+	1001 2 0x61ff0000 0x00004e75
+	1021 1 1 2 0
+	1007 0x01000002 0x5f737461 0x72740000 0 0
+	1010
+	1000 2 0x2e646174 0x61000000
+	1002 1 0
+	1010
+    }
+    set f [open tmpdir/stub.o wb]
+    puts -nonewline $f [binary format I* $stub]
+    close $f
+    if { [ld_link $ld tmpdir/stub "-e _start tmpdir/stub.o"] } {
+	set f [open tmpdir/stub rb]
+	set contents [read $f]
+	close $f
+	if { [string first [binary format H* 4eb9000000004e75] $contents] >= 0 } {
+	    pass $test
+	} else {
+	    fail $test
+	}
+    } else {
+	fail $test
+    }
+    # The same bytes in HUNK_PPC_CODE (1257) must never be rewritten
+    # as a 68k instruction.  Its cross-hunk reference is out of range.
+    set test "WarpOS skips the 68k rewrite in HUNK_PPC_CODE"
+    set f [open tmpdir/ppc-stub.o wb]
+    puts -nonewline $f [binary format I* [lreplace $stub 6 6 1257]]
+    close $f
+    if { ![ld_link $ld tmpdir/ppc-stub "-e _start tmpdir/ppc-stub.o"]
+	 && [string match "*RELRELOC32*goes out of range*" $exec_output] } {
+	pass $test
+    } else {
+	fail $test
+    }
+    return
+}
+
 if { ![istarget m68k-*-amigaos*] } {
     return
 }

@@ -48,12 +48,6 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.  */
 #define PARAMS(a) a
 #endif
 
-/* shared functions */
-void amiga_add_options PARAMS ((int, char **, int, struct option **, int, struct option **));
-bool amiga_handle_option PARAMS ((int));
-void amiga_after_open PARAMS ((void));
-void amiga_list_options PARAMS ((FILE *));
-
 /* amigaoslink.c variables */
 
 /* 1 means, write out debug hunk, when producing a load file */
@@ -71,11 +65,9 @@ extern int amiga_pcrel32_reloc;
 static void gld${EMULATION_NAME}_before_parse PARAMS ((void));
 static char *gld${EMULATION_NAME}_get_script PARAMS ((int *isfile));
 
-#if defined(TARGET_IS_amiga)
-
 /* Handle amiga specific options; their OPTION_* values are in ldlex.h.  */
 
-void
+static void
 amiga_add_options (int ns ATTRIBUTE_UNUSED,
 		   char **shortopts ATTRIBUTE_UNUSED,
 		   int nl,
@@ -96,7 +88,7 @@ amiga_add_options (int ns ATTRIBUTE_UNUSED,
   memcpy (*longopts + nl, &xtra_long, sizeof (xtra_long));
 }
 
-bool
+static bool
 amiga_handle_option (int optc)
 {
   switch (optc)
@@ -128,13 +120,33 @@ amiga_handle_option (int optc)
   return true;
 }
 
-void
-amiga_after_open ()
+static void
+amiga_after_open (void)
 {
   ldctor_build_sets ();
 }
 
-void
+static void
+amiga_finish (void)
+{
+#ifdef TARGET_IS_warpos
+  /* -Ttext, --section-start and a constant script address can coincide
+     with the natural alignment after the 68k stub.  BFD sees only the
+     resulting VMA, so preserve the explicit address here.  */
+  if (!bfd_link_relocatable (&link_info)
+      && bfd_get_flavour (link_info.output_bfd) == bfd_target_amiga_flavour)
+    {
+      lang_output_section_statement_type *os
+	= lang_output_section_find (".text");
+      if (os != NULL && os->bfd_section != NULL && os->addr_tree != NULL
+	  && os->addr_tree->type.node_class == etree_value)
+	AMIGA_DATA (link_info.output_bfd)->vma_reloc = true;
+    }
+#endif
+  finish_default ();
+}
+
+static void
 amiga_list_options (FILE *file)
 {
   fprintf (file, _("\
@@ -153,8 +165,6 @@ amiga_list_options (FILE *file)
                                 hunk as HUNK_RELRELOC32; the program then\n\
                                 needs AmigaOS 3.0 (dos.library V39)\n"));
 }
-
-#endif
 
 static void
 gld${EMULATION_NAME}_before_parse ()
@@ -257,7 +267,7 @@ struct ld_emulation_xfer_struct ld_${EMULATION_NAME}_emulation =
   gld${EMULATION_NAME}_get_script,	/* get_script */
   "${EMULATION_NAME}",			/* emulation_name */
   "${OUTPUT_FORMAT}",			/* target_name */
-  finish_default,					/* finish */
+  amiga_finish,				/* finish */
   NULL,					/* create_output_section_statements */
   NULL,					/* open_dynamic_library */
   NULL,					/* place_orphan */

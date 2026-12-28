@@ -486,6 +486,7 @@ enum option_values
   OPTION_AMIGA_DATADATA_RELOC,
   OPTION_AMIGA_PCREL32_RELOC,
   OPTION_FLAVOR,
+  OPTION_MORPHOS_ALLOW_MIXED_SDKID,
 };
 
 /* The initial parser states.  */
