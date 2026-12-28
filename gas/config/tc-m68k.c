@@ -2875,6 +2875,14 @@ m68k_ip (char *instring)
   the_ins.opcode[0] = getone (opcode);
   the_ins.opcode[1] = gettwo (opcode);
 
+  if ((current_architecture & m68080) == 0)
+    for (int i = 0; i < opsfound; i++)
+      if (the_ins.operands[i].bank != 0)
+	{
+	  the_ins.error = _("registers b0 to b7 and e0 to e23 need a 68080");
+	  return;
+	}
+
   the_ins.bank = m68080_bank_prefix (the_ins.args, opsfound);
   if (third_operand != 0)
     the_ins.bank |= 0x7100 | third_operand;
