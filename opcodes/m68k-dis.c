@@ -181,6 +181,13 @@ struct private
   bfd_byte *max_fetched;
   bfd_byte the_buffer[MAXLEN];
   bfd_vma insn_start;
+  /* The bank prefix of the 68080 in front of the instruction, or 0.  */
+  int prefix;
+  /* The bank of the current operand and that of its index register.  */
+  int bank;
+  int index_bank;
+  /* Set if the operand can't have its bank.  */
+  bool bank_error;
 };
 
 /* Make sure that bytes from INFO->PRIVATE_DATA->BUFFER (inclusive)
@@ -224,6 +231,13 @@ dummy_printer (void *file ATTRIBUTE_UNUSED,
 static void
 dummy_print_address (bfd_vma vma ATTRIBUTE_UNUSED,
 		     struct disassemble_info *info ATTRIBUTE_UNUSED)
+{
+}
+
+static void
+dummy_memory_error (int status ATTRIBUTE_UNUSED,
+		    bfd_vma memaddr ATTRIBUTE_UNUSED,
+		    struct disassemble_info *info ATTRIBUTE_UNUSED)
 {
 }
 
@@ -504,6 +518,36 @@ m68k_valid_ea (char code, int val)
   return (mask & (1 << mode)) != 0;
 }
 
+/* Return the name of register REGNO, from 0 for d0 to 15 for sp, in the bank
+   of the current operand.  */
+
+static const char *
+bank_reg_name (int regno, disassemble_info *info)
+{
+  static const char *const b_reg_names[] =
+    {
+      "%b0", "%b1", "%b2", "%b3", "%b4", "%b5", "%b6", "%b7"
+    };
+  static const char *const e_reg_names[] =
+    {
+      "%e0", "%e1", "%e2", "%e3", "%e4", "%e5", "%e6", "%e7",
+      "%e8", "%e9", "%e10", "%e11", "%e12", "%e13", "%e14", "%e15",
+      "%e16", "%e17", "%e18", "%e19", "%e20", "%e21", "%e22", "%e23"
+    };
+  struct private *priv = (struct private *) info->private_data;
+  int bank = priv->bank;
+
+  if (bank == 0)
+    return reg_names[regno];
+  priv->bank = 0;
+  if (regno < 8)
+    return e_reg_names[(bank - 1) * 8 + regno];
+  if (bank == 1 && regno < 16)
+    return b_reg_names[regno - 8];
+  priv->bank_error = true;
+  return reg_names[regno];
+}
+
 /* Print a base register REGNO and displacement DISP, on INFO->STREAM.
    REGNO = -1 for pc, -2 for none (suppressed).  */
 
@@ -523,7 +567,7 @@ print_base (int regno, bfd_vma disp, disassemble_info *info)
 				      "%%zpc");
       else if (regno != -2)
 	(*info->fprintf_styled_func) (info->stream, dis_style_register,
-				      "%s", reg_names[regno]);
+				      "%s", bank_reg_name (regno, info));
       (*info->fprintf_styled_func) (info->stream, dis_style_text, "@(");
       (*info->fprintf_styled_func) (info->stream, dis_style_immediate,
 				    "%" PRIx64, (uint64_t) disp);
@@ -536,8 +580,15 @@ print_base (int regno, bfd_vma disp, disassemble_info *info)
 static void
 print_index_register (int ext, disassemble_info *info)
 {
+  struct private *priv = (struct private *) info->private_data;
+
+  /* A base register that is left out has no bank.  */
+  if (priv->bank != 0)
+    priv->bank_error = true;
+  priv->bank = priv->index_bank;
+  priv->index_bank = 0;
   (*info->fprintf_styled_func) (info->stream, dis_style_register,
-				"%s", reg_names[(ext >> 12) & 0xf]);
+				"%s", bank_reg_name ((ext >> 12) & 0xf, info));
   (*info->fprintf_styled_func) (info->stream, dis_style_text,
 				":%c", ext & 0x800 ? 'l' : 'w');
   if ((ext >> 9) & 3)
@@ -680,6 +731,7 @@ print_insn_arg (const char *d,
   int flt_p;
   bfd_signed_vma disp;
   unsigned int uval;
+  struct private *priv = (struct private *) info->private_data;
 
   switch (*d)
     {
@@ -696,7 +748,7 @@ print_insn_arg (const char *d,
       {
 	FETCH_ARG (3, val);
 	(*info->fprintf_styled_func) (info->stream, dis_style_register, "%s",
-				      reg_names[val + 8]);
+				      bank_reg_name (val + 8, info));
 	(*info->fprintf_styled_func) (info->stream, dis_style_text, "@");
         break;
       }
@@ -856,19 +908,19 @@ print_insn_arg (const char *d,
     case 'D':
       FETCH_ARG (3, val);
       (*info->fprintf_styled_func) (info->stream, dis_style_register,
-				    "%s", reg_names[val]);
+				    "%s", bank_reg_name (val, info));
       break;
 
     case 'A':
       FETCH_ARG (3, val);
       (*info->fprintf_styled_func) (info->stream, dis_style_register,
-				    "%s", reg_names[val + 010]);
+				    "%s", bank_reg_name (val + 010, info));
       break;
 
     case 'R':
       FETCH_ARG (4, val);
       (*info->fprintf_styled_func) (info->stream, dis_style_register,
-				    "%s", reg_names[val]);
+				    "%s", bank_reg_name (val, info));
       break;
 
     case 'r':
@@ -876,14 +928,14 @@ print_insn_arg (const char *d,
       if (regno > 7)
 	{
 	  (*info->fprintf_styled_func) (info->stream, dis_style_register,
-					"%s", reg_names[regno]);
+					"%s", bank_reg_name (regno, info));
 	  (*info->fprintf_styled_func) (info->stream, dis_style_text, "@");
 	}
       else
 	{
 	  (*info->fprintf_styled_func) (info->stream, dis_style_text, "@(");
 	  (*info->fprintf_styled_func) (info->stream, dis_style_register,
-					"%s", reg_names[regno]);
+					"%s", bank_reg_name (regno, info));
 	  (*info->fprintf_styled_func) (info->stream, dis_style_text, ")");
 	}
       break;
@@ -907,14 +959,14 @@ print_insn_arg (const char *d,
     case '+':
       FETCH_ARG (3, val);
       (*info->fprintf_styled_func) (info->stream, dis_style_register,
-				    "%s", reg_names[val + 8]);
+				    "%s", bank_reg_name (val + 8, info));
       (*info->fprintf_styled_func) (info->stream, dis_style_text, "@+");
       break;
 
     case '-':
       FETCH_ARG (3, val);
       (*info->fprintf_styled_func) (info->stream, dis_style_register,
-				    "%s", reg_names[val + 8]);
+				    "%s", bank_reg_name (val + 8, info));
       (*info->fprintf_styled_func) (info->stream, dis_style_text, "@-");
       break;
 
@@ -1006,7 +1058,7 @@ print_insn_arg (const char *d,
 	NEXTWORD (p, val, PRINT_INSN_ARG_MEMORY_ERROR);
 	FETCH_ARG (3, val1);
 	(*info->fprintf_styled_func) (info->stream, dis_style_register,
-				      "%s", reg_names[val1 + 8]);
+				      "%s", bank_reg_name (val1 + 8, info));
 	(*info->fprintf_styled_func) (info->stream, dis_style_text, "@(");
 	(*info->fprintf_styled_func) (info->stream, dis_style_address_offset,
 				      "%d", val);
@@ -1098,12 +1150,21 @@ print_insn_arg (const char *d,
 
       /* Get register number assuming address register.  */
       regno = (val & 7) + 8;
+      /* An indexed operand has a bank for either register, and an operand
+	 without a register none.  */
+      if (val >> 3 == 6 || val == 0x3b)
+	{
+	  priv->index_bank = priv->bank >> 1;
+	  priv->bank &= 1;
+	}
       regname = reg_names[regno];
+      if (val >= 8 && val < 0x30)
+	regname = bank_reg_name (regno, info);
       switch (val >> 3)
 	{
 	case 0:
 	  (*info->fprintf_styled_func) (info->stream, dis_style_register,
-					"%s", reg_names[val]);
+					"%s", bank_reg_name (val, info));
 	  break;
 
 	case 1:
@@ -1468,6 +1529,53 @@ m68k_opcode_to_insn_type (const struct m68k_opcode *opc)
   return dis_condbranch;
 }
 
+/* Set the bank of the operand at D, from the ones of the instruction ARGS,
+   for print_insn_arg.  The source is in bits 2 and 3 of the prefix and the
+   destination in bits 0 and 1.  A single operand is in both.  Return false
+   if the prefix isn't one that the assembler writes.  */
+
+static bool
+set_operand_bank (const char *args, const char *d, disassemble_info *info)
+{
+  struct private *priv = (struct private *) info->private_data;
+  int source = (priv->prefix >> 2) & 3;
+  int destination = priv->prefix & 3;
+  const char *a;
+  int regs = 0, n = 0;
+
+  priv->bank = 0;
+  priv->index_bank = 0;
+  priv->bank_error = false;
+  if (priv->prefix == 0)
+    return true;
+
+  /* Skip the selector in front of the source and the destination of
+     perm.  */
+  if (startswith (args, "#K"))
+    {
+      if (d == args)
+	return true;
+      args += 2;
+    }
+
+  /* Branch targets, the coprocessor and the offset and width of a bit field
+     have no bank.  */
+  for (a = args; *a; a += 2)
+    if (strchr ("IBO", *a) == NULL)
+      regs++;
+  if (strchr ("IBO", *d) != NULL)
+    return true;
+  for (a = args; a < d; a += 2)
+    if (strchr ("IBO", *a) == NULL)
+      n++;
+
+  if (n == 0)
+    priv->bank = source;
+  else if (n == 1)
+    priv->bank = destination;
+  return regs != 1 || source == destination;
+}
+
 /* Try to match the current instruction to best and if so, return the
    number of bytes consumed from the instruction stream, else zero.
    Return -1 on memory error.  */
@@ -1563,6 +1671,15 @@ match_insn_m68k (bfd_vma memaddr,
   if (!FETCH_DATA (info, p))
     return -1;
 
+  /* A prefix needs an operand that can have a bank.  */
+  if (priv->prefix != 0)
+    {
+      for (d = args; *d && strchr ("IBO", *d) != NULL; d += 2)
+	;
+      if (*d == '\0')
+	return 0;
+    }
+
   save_p = p;
   info->print_address_func = dummy_print_address;
   info->fprintf_styled_func = dummy_printer;
@@ -1571,11 +1688,18 @@ match_insn_m68k (bfd_vma memaddr,
      but look for errors.  */
   for (d = args; *d; d += 2)
     {
-      int eaten = print_insn_arg (d, buffer, p, memaddr + (p - buffer), info);
+      int eaten = PRINT_INSN_ARG_INVALID_OPERAND;
+
+      if (set_operand_bank (args, d, info))
+	eaten = print_insn_arg (d, buffer, p, memaddr + (p - buffer), info);
+      if (eaten >= 0
+	  && (priv->bank != 0 || priv->index_bank != 0 || priv->bank_error))
+	eaten = PRINT_INSN_ARG_INVALID_OPERAND;
 
       if (eaten >= 0)
 	p += eaten;
       else if (eaten == PRINT_INSN_ARG_INVALID_OPERAND
+	       || priv->prefix != 0
 	       || eaten == PRINT_INSN_ARG_MEMORY_ERROR)
 	{
 	  info->fprintf_styled_func = save_printer;
@@ -1610,6 +1734,7 @@ match_insn_m68k (bfd_vma memaddr,
 
   while (*d)
     {
+      set_operand_bank (args, d, info);
       p += print_insn_arg (d, buffer, p, memaddr + (p - buffer), info);
       d += 2;
 
@@ -1766,6 +1891,7 @@ print_insn_m68k (bfd_vma memaddr, disassemble_info *info)
   info->display_endian = BFD_ENDIAN_BIG;
   priv.max_fetched = priv.the_buffer;
   priv.insn_start = memaddr;
+  priv.prefix = 0;
 
   arch_mask = bfd_m68k_mach_to_features (info->mach);
   if (!arch_mask)
@@ -1778,6 +1904,34 @@ print_insn_m68k (bfd_vma memaddr, disassemble_info *info)
     }
   else
     {
+      if ((arch_mask & m68080) != 0)
+	{
+	  if (!FETCH_DATA (info, buffer + 2))
+	    return -1;
+	  if (buffer[0] == 0x71
+	      && (buffer[1] & 0x30) == 0
+	      && (buffer[1] & 0xf) != 0)
+	    {
+	      /* The 68080's prefix for its additional registers.  Print it
+		 as data if it isn't part of an instruction that the
+		 assembler can write.  */
+	      void (*save_memory_error) (int, bfd_vma,
+					 struct disassemble_info *)
+		= info->memory_error_func;
+
+	      info->memory_error_func = dummy_memory_error;
+	      priv.prefix = buffer[0] << 8 | buffer[1];
+	      priv.max_fetched = buffer;
+	      priv.insn_start = memaddr + 2;
+	      val = m68k_scan_mask (memaddr + 2, info, arch_mask);
+	      info->memory_error_func = save_memory_error;
+	      if (val > 0)
+		return val + 2;
+	      priv.prefix = 0;
+	      priv.max_fetched = buffer;
+	      priv.insn_start = memaddr;
+	    }
+	}
       val = m68k_scan_mask (memaddr, info, arch_mask);
     }
 

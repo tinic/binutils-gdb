@@ -97,6 +97,8 @@ if { [istarget m68*-*-*] || [istarget fido*-*-*] } then {
     run_dump_test 68080-regs-68040
     run_dump_test 68080-regs-68020
     run_dump_test 68080-regs-default
+    run_dump_test 68080-dis
+    run_dump_test 68080-dis-68040
     run_dump_test perm
     run_dump_test perm-range
     run_dump_test ctrl-2
