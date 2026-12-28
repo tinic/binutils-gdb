@@ -91,6 +91,7 @@ if { [istarget m68*-*-*] || [istarget fido*-*-*] } then {
     run_dump_test fixup-byte-relax
     run_dump_test fixup-byte-range
 
+    run_dump_test last-word
     run_dump_test ctrl-1
     run_dump_test 68080-regs
     run_dump_test 68080-regs-err
