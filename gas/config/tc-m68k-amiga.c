@@ -915,8 +915,9 @@ amiga_select_encoding (const char *mnemonic)
       the_ins.numo = 0;
       return;
     }
-  /* Native PhxAss preserves the CMPA size, including when a zero
-     immediate turns into TST on the 68020 and later.  */
+  /* Native PhxAss preserves the CMPA size.  A zero immediate turns into
+     TST on the 68020 and later, always TST.L: CMPA.W compares the whole
+     register.  PhxAss itself writes a wrong TST.W for it.  */
   if (amiga_native_phx && (op & 0xf0ff) == 0xb0fc)
     {
       bool wide = (op & 0x0100) != 0;
@@ -924,7 +925,7 @@ amiga_select_encoding (const char *mnemonic)
 	  && the_ins.numo == (wide ? 3 : 2) && !the_ins.opcode[1]
 	  && (!wide || !the_ins.opcode[2]))
 	{
-	  the_ins.opcode[0] = (wide ? 0x4a88 : 0x4a48) | reg;
+	  the_ins.opcode[0] = 0x4a88 | reg;
 	  the_ins.numo = 1;
 	}
       return;

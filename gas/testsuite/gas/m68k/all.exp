@@ -52,6 +52,8 @@ if { [istarget m68*-*-*] || [istarget fido*-*-*] } then {
 
 	run_dump_test amiga-mot
 	run_dump_test amiga-mot-macro
+	run_dump_test amiga-mot-cmpa
+	run_dump_test amiga-mot-cmpa-68000
 	run_dump_test amiga-mot-cond
 	run_dump_test amiga-mot-label
 	run_dump_test amiga-mot-data
